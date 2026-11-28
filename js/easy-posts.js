@@ -136,6 +136,7 @@ const EASY_POST_IDS = [
   'embedding-model-finetuning',
   'rlhf-rlaif-grpo-reward-model',
   'generative-retrieval-semantic-id',
+  'exploration-exploitation',
 ];
 
 // 처음부터 쉬운 판 말투로 쓴 글. 원래 글이 곧 쉬운 판이라 posts-easy 파일도, 판을 바꾸는 링크도 없다.

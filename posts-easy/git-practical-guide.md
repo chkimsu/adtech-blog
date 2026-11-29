@@ -10,7 +10,7 @@ Git 은 코드의 각 시점 상태를 커밋(commit)이라는 기록으로 남�
 
 Working Directory 는 에디터에서 열어 보고 수정, 추가, 삭제하는 실제 파일이 있는 작업 폴더입니다. Staging Area 는 Index 라고도 부릅니다. Local Repository 는 내 컴퓨터의 `.git/` 폴더로, 여기에 커밋이 차례로 쌓인 기록을 커밋 히스토리라고 합니다. Remote Repository(원격 저장소)는 GitHub 나 GitLab 같은 서버의 저장소로 팀원 모두가 공유합니다. 아래 그림의 `origin` 은 이 원격 저장소에 붙는 기본 이름이고 `origin/main` 과 `origin/feature` 는 origin 의 `main`, `feature` 브랜치를 가리키는 이름입니다.
 
-그림에서 위로 향하는 화살표는 `git add`, `git commit`, `git push` 가 변경을 한 공간씩 위로 올리는 방향입니다. 아래로 향하는 화살표 가운데 `git fetch` 와 `git checkout` 은 위 공간의 내용을 아래 공간으로 가져오고 `git restore` 는 파일 내용을 되돌립니다. Local Repository 칸의 `main` 과 `feature/login` 은 브랜치 이름이고 `HEAD` 는 지금 작업 중인 위치를 가리키는 표시인데, 둘 다 바로 아래 HEAD 절에서 자세히 봅니다.
+그림에서 위로 향하는 화살표는 `git add`, `git commit`, `git push` 가 변경을 한 공간씩 위로 올리는 방향입니다. 아래로 향하는 화살표 가운데 `git fetch` 와 `git checkout` 은 위 공간의 내용을 아래 공간으로 가져오고 `git restore` 는 아래 공간을 위 공간의 상태로 되돌리는데, `--staged` 를 붙이면 Working Directory 는 그대로 두고 Staging Area 만 마지막 커밋 상태로 되돌립니다. Local Repository 칸의 `main` 과 `feature/login` 은 브랜치 이름이고 `HEAD` 는 지금 작업 중인 위치를 가리키는 표시인데, 둘 다 바로 아래 HEAD 절에서 자세히 봅니다.
 
 <div class="chart-layer">
   <div class="chart-layer-title">REMOTE REPOSITORY (origin)</div>
@@ -36,7 +36,7 @@ Working Directory 는 에디터에서 열어 보고 수정, 추가, 삭제하는
       </div>
     </div>
   </div>
-  <div class="chart-layer-arrow">&#8595; git checkout / restore &nbsp;&nbsp;&nbsp; &#8593; git commit</div>
+  <div class="chart-layer-arrow">&#8595; git checkout / restore --staged &nbsp;&nbsp;&nbsp; &#8593; git commit</div>
   <div class="chart-layer-title">STAGING AREA (Index)</div>
   <div class="chart-layer-row">
     <div class="chart-layer-group">
@@ -47,7 +47,7 @@ Working Directory 는 에디터에서 열어 보고 수정, 추가, 삭제하는
       </div>
     </div>
   </div>
-  <div class="chart-layer-arrow">&#8595; git restore --staged &nbsp;&nbsp;&nbsp; &#8593; git add</div>
+  <div class="chart-layer-arrow">&#8595; git restore &nbsp;&nbsp;&nbsp; &#8593; git add</div>
   <div class="chart-layer-title">WORKING DIRECTORY</div>
   <div class="chart-layer-row">
     <div class="chart-layer-group">
@@ -187,7 +187,7 @@ git log HEAD~5..HEAD   # 최근 5개 커밋 보기
 | `git add <file>` | 특정 파일만 스테이징 | 정확히 원하는 파일만 커밋할 때 |
 | `git add -p` | 파일 내 변경을 hunk 단위로 선택 | 하나의 파일에 여러 변경이 섞여 있을 때 |
 | `git add .` | 현재 디렉토리 하위 전체 | 모든 변경을 한 번에 커밋할 때 |
-| `git add -A` | 전체 리포지토리의 모든 변경 | 루트에서 전체 커밋 (삭제 포함) |
+| `git add -A` | 전체 리포지토리의 모든 변경 | 어느 디렉토리에서 실행하든 저장소 전체를 커밋할 때 |
 
 ### 좋은 커밋 메시지의 구조
 
@@ -243,10 +243,10 @@ graph LR
 | `git diff` | Working Dir vs Staging | 아직 `add`하지 않은 변경 확인 |
 | `git diff --staged` | Staging vs HEAD | `commit` 전 최종 점검 |
 | `git diff HEAD` | Working Dir vs HEAD | 전체 변경을 한눈에 |
-| `git diff main..feature` | 두 브랜치 간 차이 | PR 전 변경 범위 확인 |
+| `git diff main...feature` | main과 갈라진 뒤 feature의 변경 | PR 전 변경 범위 확인 |
 | `git diff HEAD~3..HEAD` | 최근 3개 커밋의 변경 | 작업 범위 리뷰 |
 
-표의 마지막 두 줄은 이 세 자리가 아니라 두 브랜치나 두 커밋을 비교합니다. PR(pull request)은 내 브랜치를 `main` 에 합치기 전에 팀원에게 변경을 리뷰받으려고 올리는 요청입니다.
+표의 마지막 두 줄은 이 세 자리가 아니라 브랜치나 커밋끼리 비교합니다. `main...feature` 처럼 점이 3개면 `main` 과 갈라진 지점부터 `feature` 끝까지의 변경만 보여 주므로 `main` 에 새로 쌓인 커밋은 섞이지 않습니다. PR(pull request)은 내 브랜치를 `main` 에 합치기 전에 팀원에게 변경을 리뷰받으려고 올리는 요청입니다.
 
 ### diff 출력 읽는 법
 
@@ -257,7 +257,7 @@ diff --git a/src/model.py b/src/model.py
 index 3a1b2c3..4d5e6f7 100644
 --- a/src/model.py        ← 변경 전 파일
 +++ b/src/model.py        ← 변경 후 파일
-@@ -10,7 +10,8 @@        ← 10번째 줄부터 7줄 → 8줄로 변경
+@@ -10,4 +10,5 @@        ← 10번째 줄부터 4줄 → 5줄로 변경
  class CTRModel:
      def __init__(self):
 -        self.lr = 0.01    ← 삭제된 줄 (빨강)
@@ -266,7 +266,7 @@ index 3a1b2c3..4d5e6f7 100644
          self.epochs = 10
 ```
 
-`@@ -10,7 +10,8 @@` 는 변경 전 파일의 10번째 줄부터 7줄이 변경 후 파일에서는 10번째 줄부터 8줄이 되었다는 뜻인데, 7줄에서 `-` 로 시작하는 1줄(`self.lr = 0.01`)이 빠지고 `+` 로 시작하는 2줄(`self.lr = 0.001`, `self.dropout = 0.3`)이 들어와 7 - 1 + 2 = 8줄이 됩니다. 공백으로 시작하는 줄은 바뀌지 않은 앞뒤 줄입니다. `@@` 줄부터 다음 `@@` 줄 전까지가 2절에서 말한 hunk 하나입니다.
+`@@ -10,4 +10,5 @@` 는 변경 전 파일의 10번째 줄부터 4줄이 변경 후 파일에서는 10번째 줄부터 5줄이 되었다는 뜻인데, 4줄에서 `-` 로 시작하는 1줄(`self.lr = 0.01`)이 빠지고 `+` 로 시작하는 2줄(`self.lr = 0.001`, `self.dropout = 0.3`)이 들어와 4 - 1 + 2 = 5줄이 됩니다. 공백으로 시작하는 줄은 바뀌지 않은 앞뒤 줄입니다. `@@` 줄부터 다음 `@@` 줄 전까지가 2절에서 말한 hunk 하나입니다.
 
 ---
 
@@ -274,7 +274,7 @@ index 3a1b2c3..4d5e6f7 100644
 
 **`git stash` 는 작업 중인 변경을 커밋하지 않고 임시로 저장해 Working Directory 를 깨끗하게 만들므로, 작업 도중 급한 일이 생겨도 다른 브랜치로 옮겨 갈 수 있습니다.**
 
-브랜치를 옮기려는데 작업 중인 변경이 남아 있으면 그 변경이 옮겨 갈 브랜치의 파일과 충돌할 수 있어 Git 이 이동을 막습니다. 그렇다고 「일단 커밋」을 하면 **미완성 코드가 히스토리에 남습니다.** stash 는 막힌 이동과 미완성 커밋 사이의 선택지입니다.
+브랜치를 옮기려는데 작업 중에 고친 파일이 옮겨 갈 브랜치에서 내용이 다르면 고친 내용과 그 브랜치의 파일이 충돌할 수 있어 Git 이 이동을 막습니다. 그렇다고 「일단 커밋」을 하면 **미완성 코드가 히스토리에 남습니다.** stash 는 막힌 이동과 미완성 커밋 사이의 선택지입니다.
 
 아래 그림은 `feature/login` 에서 작업하다 긴급 버그 리포트를 받았을 때 `git stash -u` 로 변경을 임시 저장하고 `hotfix/urgent` 에서 버그를 고친 뒤 돌아와 `git stash pop` 으로 복원하는 순서입니다. `-u` 는 Untracked 파일까지 함께 저장하는 옵션입니다.
 
@@ -314,7 +314,7 @@ stash 에는 함정도 있습니다. **stash 에 넣은 변경은 잊힙니다.*
 | `git stash pop` | 최근 stash 적용 + 삭제 | 가장 많이 사용 |
 | `git stash apply` | 적용만 (삭제 안 함) | 여러 브랜치에 같은 변경 적용 시 |
 | `git stash drop stash@{n}` | 특정 stash 삭제 | 불필요한 stash 정리 |
-| `git stash clear` | 전체 stash 삭제 | 주의: 복구 불가 |
+| `git stash clear` | 전체 stash 삭제 | 주의: 복구가 어려움 |
 
 > **Tip:** stash 는 마지막에 넣은 것이 먼저 나오는 스택(stack) 구조입니다. stash 를 2번 하면 먼저 넣은 것이 `stash@{1}`, 가장 최근에 넣은 것이 `stash@{0}` 이 되므로 `pop` 하면 가장 최근에 넣은 `stash@{0}` 부터 나옵니다.
 
@@ -433,7 +433,10 @@ hint:   git config pull.rebase true   # rebase
 hint:   git config pull.ff only       # fast-forward only
 hint:
 hint: You can replace "git config" with "git config --global" to set a default
-hint: preference for all repositories.
+hint: preference for all repositories. You can also pass --rebase, --no-rebase,
+hint: or --ff-only on the command line to override the configured default per
+hint: invocation.
+fatal: Need to specify how to reconcile divergent branches.
 ```
 
 메시지는 두 갈래를 합칠 방법을 merge(`pull.rebase false`), rebase(`pull.rebase true`), fast-forward only(`pull.ff only`) 가운데 하나로 정해 두라고 안내합니다. 이 경고는 로컬과 원격이 같은 커밋에서 출발해 **각자 따로 커밋을 쌓은 상태**, 곧 분기(diverge)된 상태일 때 뜹니다. 아래 그림에서는 로컬 `main` 이 B 다음에 C 를 쌓는 동안 원격 `origin/main` 은 B 다음에 D 와 E 를 쌓았습니다.
@@ -449,7 +452,7 @@ gitGraph
     commit id: "C (local)"
 ```
 
-이 상태에서 `git pull` 은 두 갈래를 합쳐야 하는데, **merge 로 합칠지 rebase 로 합칠지 아예 거부할지를 Git 이 알 수 없어** 사용자에게 묻습니다. 이 경고는 Git 2.27 부터 추가되었고 기본 전략을 설정하지 않으면 매번 출력됩니다.
+이 상태에서 `git pull` 은 두 갈래를 합쳐야 하는데, **merge 로 합칠지 rebase 로 합칠지 아예 거부할지를 Git 이 알 수 없어** 사용자에게 묻습니다. Git 2.33.1 부터는 기본 전략을 정하지 않은 채 두 갈래가 분기됐을 때만 이 메시지를 띄우고 pull 을 멈춥니다.
 
 ### git pull의 3가지 전략: merge vs rebase vs ff-only
 
@@ -510,7 +513,7 @@ git config pull.rebase true
 
 **브랜치는 특정 커밋을 가리키는 포인터라 새로 만들어도 커밋 해시를 적은 41바이트짜리 파일 하나만 생기므로, 실험할 때마다 만들고 지워도 됩니다.**
 
-다른 버전 관리 도구에서는 브랜치를 만들 때 파일 전체를 복사했기 때문에 브랜치를 아끼는 문화가 생겼습니다. Git 에서는 브랜치를 만드는 일이 포인터 하나를 추가하는 일이라 비용이 거의 없는데, 이 차이는 작아 보여도 작업 방식까지 바꿉니다. 브랜치가 싸므로 「이 방법이 될까?」 싶을 때마다 브랜치를 만들어 해 보고 안 되면 지웁니다. 지울 때도 Git 은 포인터만 없앱니다.
+일부 버전 관리 도구는 브랜치를 만들 때 파일 전체를 복사했기 때문에 브랜치를 아끼는 문화가 생겼습니다. Git 에서는 브랜치를 만드는 일이 포인터 하나를 추가하는 일이라 비용이 거의 없는데, 이 차이는 작아 보여도 작업 방식까지 바꿉니다. 브랜치가 싸므로 「이 방법이 될까?」 싶을 때마다 브랜치를 만들어 해 보고 안 되면 지웁니다. 지울 때도 Git 은 포인터만 없앱니다.
 
 이때 **브랜치를 지우면 커밋도 사라지는지** 헷갈리기 쉬운데, 커밋은 그대로 남고 커밋을 가리키던 이름만 없어집니다. 다만 아무 이름도 가리키지 않는 커밋은 시간이 지나면 Git 이 정리하는데, 이 정리를 garbage collection 이라고 부릅니다. 실수로 브랜치를 지웠다면 HEAD 가 옮겨 다닌 기록을 보여 주는 `git reflog` 로 그 커밋의 해시를 찾아 되살릴 수 있습니다. 대개 몇 주 안에는 가능합니다.
 
@@ -677,7 +680,7 @@ gitGraph
   </div>
 </div>
 
-> **Golden Rule:** 이미 원격 저장소에 push 한 커밋은 rebase 하지 않습니다. rebase 는 커밋을 새 해시로 다시 만들므로 그 커밋을 이미 가진 다른 팀원의 히스토리와 충돌합니다.
+> **Golden Rule:** 다른 사람이 그 브랜치를 받아 쓰고 있다면 이미 원격 저장소에 push 한 커밋은 rebase 하지 않습니다. rebase 는 커밋을 새 해시로 다시 만들므로 그 커밋을 이미 가진 다른 팀원의 히스토리와 충돌합니다.
 
 ### 상황별 선택
 
@@ -708,11 +711,11 @@ Updates were rejected because the remote contains work that you do not have loca
 
 그래서 **받고(pull) → 합치고 → 올리는(push)** 순서가 정해집니다. `git pull` 은 원격에서 가져오는 fetch 와 내 것과 합치는 merge 또는 rebase 를 한 번에 실행하므로 앞의 두 단계를 명령 하나로 끝냅니다.
 
-합치는 단계에서는 **merge 와 rebase 가운데 하나**를 고릅니다. merge 는 「합쳤다」는 커밋을 하나 남기고 rebase 는 내 커밋을 상대 커밋 위로 옮겨 붙여 히스토리를 한 줄로 만듭니다. 혼자 쓰는 브랜치라면 rebase 가 히스토리를 깔끔하게 유지해 주지만 여러 사람이 같이 쓰는 브랜치에서 rebase 하면 커밋 해시가 바뀌어 남의 작업 기준이 흔들리므로 위험합니다.
+합치는 단계에서는 **merge 와 rebase 가운데 하나**를 고릅니다. merge 는 「합쳤다」는 커밋을 하나 남기고 rebase 는 내 커밋을 상대 커밋 위로 옮겨 붙여 히스토리를 한 줄로 만듭니다. 혼자 쓰는 브랜치라면 rebase 가 히스토리를 깔끔하게 유지해 주지만 이미 push 해서 남이 받아 쓰는 커밋을 rebase 하면 커밋 해시가 바뀌어 남의 작업 기준이 흔들리므로 위험합니다.
 
 **`--force` 로 밀어 버리는 일은 절대 하지 않습니다.** 거절을 힘으로 뚫으면 남의 커밋이 정말 사라지므로, 꼭 필요하면 내가 아는 원격의 상태와 지금 원격이 다를 때 멈춰 주는 `--force-with-lease` 를 씁니다.
 
-아래 그림은 push 의 3가지 경우입니다. Case 2 의 rejected (non-fast-forward) 는 원격이 앞서 있어 원격 브랜치를 fast-forward 로 옮길 수 없다는 뜻이라, `git pull --rebase origin main` 으로 원격의 커밋을 받고 내 커밋을 그 위로 옮긴 뒤 다시 push 하면 성공합니다. Case 3 의 `--force-with-lease` 는 원격을 강제로 덮어씁니다.
+아래 그림은 push 의 3가지 경우입니다. Case 2 의 rejected (fetch first) 는 원격에 내가 아직 받아 오지 않은 커밋이 있다는 뜻이라, `git pull --rebase origin main` 으로 원격의 커밋을 받고 내 커밋을 그 위로 옮긴 뒤 다시 push 하면 성공합니다. Case 3 의 `--force-with-lease` 는 원격을 강제로 덮어씁니다.
 
 ```mermaid
 sequenceDiagram
@@ -728,7 +731,7 @@ sequenceDiagram
     rect rgba(255, 159, 64, 0.1)
     Note over L,R: Case 2: Rejected (Remote가 앞서 있음)
     L->>R: git push
-    R-->>L: rejected (non-fast-forward)
+    R-->>L: rejected (fetch first)
     Note over L: git pull --rebase 로 동기화
     L->>L: git pull --rebase origin main
     L->>R: git push
@@ -761,7 +764,7 @@ sequenceDiagram
 
 **merge 나 rebase 도중 양쪽 브랜치가 같은 파일의 같은 부분을 고쳤으면 Git 이 자동으로 합칠 수 없어 충돌(conflict)이 나는데, 그때는 충돌한 자리를 직접 고친 뒤 `git add` 와 `git commit`(rebase 중이면 `git rebase --continue`)으로 마무리합니다.**
 
-충돌은 피할 수 없으므로 푸는 순서를 미리 익혀 둡니다. 아래 순서도에서 내 코드 유지, 상대 코드 수용, 둘 다 합치기는 모두 `git add` 를 거쳐 마무리됩니다. 포기하고 원복할 때만 `git merge --abort` 로 끝납니다.
+충돌은 피할 수 없으므로 푸는 순서를 미리 익혀 둡니다. 아래 순서도에서 내 코드 유지, 상대 코드 수용, 둘 다 합치기는 모두 `git add` 를 거쳐 마무리됩니다. 포기하고 원복할 때만 merge 중이면 `git merge --abort`, rebase 중이면 `git rebase --abort` 로 끝납니다.
 
 ```mermaid
 flowchart TD
@@ -774,7 +777,7 @@ flowchart TD
     G -->|"내 코드 유지"| H["상대 코드 삭제"]
     G -->|"상대 코드 수용"| I["내 코드 삭제"]
     G -->|"둘 다 합치기"| J["수동 편집"]
-    G -->|"포기하고 원복"| K["git merge --abort"]
+    G -->|"포기하고 원복"| K["git merge --abort / git rebase --abort"]
     H --> L["git add 충돌파일"]
     I --> L
     J --> L
@@ -799,7 +802,7 @@ learning_rate = 0.01
 >>>>>>> feature/experiment (들어오는 브랜치 — 상대 코드)
 ```
 
-`<<<<<<< HEAD` 와 `=======` 사이는 HEAD 쪽, 곧 지금 있는 브랜치의 내 코드 `learning_rate = 0.001` 입니다. `=======` 와 `>>>>>>> feature/experiment` 사이는 들어오는 브랜치 `feature/experiment` 의 상대 코드 `learning_rate = 0.01` 입니다. 두 값을 참고해 0.005 로 정했다면 마커 3줄과 두 값 줄을 지우고 그 자리에 아래 한 줄을 씁니다.
+`<<<<<<< HEAD` 와 `=======` 사이는 HEAD 쪽, 곧 merge 중이면 지금 있는 브랜치의 내 코드 `learning_rate = 0.001` 입니다. `=======` 와 `>>>>>>> feature/experiment` 사이는 들어오는 브랜치 `feature/experiment` 의 상대 코드 `learning_rate = 0.01` 입니다. rebase 중에는 Git 이 `main` 의 끝에서 출발해 내 커밋을 하나씩 다시 적용하므로 HEAD 쪽이 `main`, 아래쪽이 내 커밋입니다. 두 값을 참고해 0.005 로 정했다면 마커 3줄과 두 값 줄을 지우고 그 자리에 아래 한 줄을 씁니다.
 
 ```python
 # 하는 일: 두 브랜치가 다르게 고친 learning_rate 를 둘 다 참고해 0.005 로 정한, 충돌을 푼 뒤의 줄이다.
@@ -808,7 +811,7 @@ learning_rate = 0.005  # 둘 다 참고하여 결정
 
 그다음 `git add` 로 해결한 파일을 스테이징한 뒤 merge 중이면 `git commit` 으로, rebase 중이면 `git rebase --continue` 로 마무리합니다.
 
-> **Tip:** VS Code, IntelliJ 같은 대부분의 에디터는 충돌 마커를 알아보고 「Accept Current / Accept Incoming / Accept Both」 버튼을 띄웁니다. Current 는 HEAD 쪽 코드를, Incoming 은 들어오는 브랜치 쪽 코드를 받아들이고 Both 는 둘 다 남깁니다.
+> **Tip:** VS Code, IntelliJ 같은 대부분의 에디터는 충돌 마커를 알아보고 「Accept Current / Accept Incoming / Accept Both」(VS Code 기준) 버튼을 띄웁니다. Current 는 HEAD 쪽 코드를, Incoming 은 들어오는 브랜치 쪽 코드를 받아들이고 Both 는 둘 다 남깁니다.
 
 ---
 
@@ -1002,7 +1005,7 @@ learning_rate = 0.005  # 둘 다 참고하여 결정
 
 예를 들어 `git reset --soft HEAD~1` 은 마지막 커밋만 취소하고 Staging Area 와 Working Directory 는 그대로 두므로 담아 둔 변경으로 커밋을 다시 만들 수 있습니다. 반면 `--hard` 는 둘 다 초기화해 커밋하지 않은 변경까지 버립니다.
 
-> **`reset --hard` 를 쓰기 전에는 항상 `git stash` 로 백업합니다.** 아니면 `git reflog` 로 복구할 수 있는지 먼저 확인합니다.
+> **`reset --hard` 를 쓰기 전에는 항상 `git stash` 로 백업합니다.** `git reflog` 는 HEAD 가 옮겨 다닌 기록만 남기므로 커밋하지 않은 변경은 `git reflog` 로도 되살릴 수 없습니다.
 
 ---
 
@@ -1014,7 +1017,7 @@ learning_rate = 0.005  # 둘 다 참고하여 결정
 
 배포가 월 1회나 분기 1회처럼 드물면 배포 자체가 행사가 됩니다. 릴리스를 준비하는 기간이 필요하고 그 기간에도 다음 개발은 계속돼야 하므로 다음 개발을 모으는 `develop`, 릴리스를 준비하는 `release`, 긴급 수정을 하는 `hotfix` 같은 브랜치가 따로 생기는데, 이 방식이 **Git Flow** 입니다. 브랜치가 많아 복잡하지만 **드문 배포라는 상황이 그 복잡함을 요구하므로** 단점이 아닙니다.
 
-배포가 하루 여러 번처럼 잦으면 반대로 릴리스 브랜치를 만들 틈이 없어서 `main` 에서 브랜치를 만들어 리뷰받고 합친 뒤 바로 배포하는데, 이렇게 하는 방식을 **GitHub Flow** 라고 부릅니다. 브랜치가 며칠 이상 살아 있으면 충돌이 커지므로 작게 쪼개 자주 합치는 것을 전제로 합니다.
+배포가 주 단위로 잦으면 반대로 릴리스 브랜치를 만들 틈이 없어서 `main` 에서 브랜치를 만들어 리뷰받고 합친 뒤 바로 배포하는데, 이렇게 하는 방식을 **GitHub Flow** 라고 부릅니다. 브랜치가 며칠 이상 살아 있으면 충돌이 커지므로 작게 쪼개 자주 합치는 것을 전제로 합니다.
 
 **Trunk-Based** 는 여기서 한 걸음 더 나아가 브랜치를 거의 만들지 않고 모두가 함께 쓰는 줄기(trunk)인 `main` 에 바로 넣습니다. 그러면 미완성 기능도 배포되므로 그 기능을 코드로 켜고 끄는 스위치인 **기능 플래그(feature flag)** 로 숨깁니다. 이렇게 하면 코드를 내보내는 배포와 사용자에게 기능을 여는 공개가 분리됩니다.
 
@@ -1061,7 +1064,7 @@ gitGraph
       </div>
       <div class="chart-card-row">
         <span class="chart-card-row-label">배포 주기</span>
-        <span class="chart-card-row-value">주/월 단위 정기 릴리스</span>
+        <span class="chart-card-row-value">월 단위 정기 릴리스</span>
       </div>
       <div class="chart-card-row">
         <span class="chart-card-row-label">적합한 팀</span>
@@ -1137,7 +1140,7 @@ gitGraph
 
 **Git 은 명령이 많아서가 아니라 상황마다 명령의 조합과 순서가 달라서 어려우므로, 이 절에는 명령을 상황별 순서로 모았습니다. 외우는 표가 아니라 필요할 때 펼쳐 보는 표입니다.**
 
-`git pull` 을 언제 하는지, `rebase` 를 어느 시점에 넣는지는 명령 설명만 읽어서는 잡히지 않습니다. 그래서 아래 흐름은 명령별이 아니라 아침에 일을 시작할 때, 남의 변경을 받아올 때, 리뷰를 반영할 때, 사고를 되돌릴 때처럼 **상황별로** 묶었습니다. 흐름마다 한 번씩 따라 해 보면 순서가 손에 남습니다. 처음에는 그대로 베껴 쓰기를 권합니다. **왜 그 순서인지는 몇 번 해 본 뒤에 이해하는 편이 빠릅니다.** `Remote → Local Repo` 처럼 화살표가 있는 배지는 그 단계에서 데이터가 어느 공간에서 어느 공간으로 옮겨 가는지를 보여 줍니다.
+`git pull` 을 언제 하는지, `rebase` 를 어느 시점에 넣는지는 명령 설명만 읽어서는 잡히지 않습니다. 그래서 아래 흐름은 명령별이 아니라 아침에 일을 시작할 때, 작업 중에 긴급 핫픽스를 요청받을 때, PR 전에 브랜치를 정리할 때, 사고를 되돌릴 때처럼 **상황별로** 묶었습니다. 흐름마다 한 번씩 따라 해 보면 순서가 손에 남습니다. 처음에는 그대로 베껴 쓰기를 권합니다. **왜 그 순서인지는 몇 번 해 본 뒤에 이해하는 편이 빠릅니다.** `Remote → Local Repo` 처럼 화살표가 있는 배지는 그 단계에서 데이터가 어느 공간에서 어느 공간으로 옮겨 가는지를 보여 줍니다.
 
 ### Workflow A: 아침의 코드 동기화와 작업 시작
 
@@ -1246,7 +1249,7 @@ gitGraph
       <div class="chart-step-line"></div>
     </div>
     <div class="chart-step-content">
-      <div class="chart-step-title">수정 → git commit → git push</div>
+      <div class="chart-step-title">수정 → git commit → git push -u origin hotfix/urgent-fix</div>
       <div class="chart-step-desc">버그 수정하고 commit, push. PR 생성.</div>
       <span class="chart-step-badge yellow">Working Dir → Remote</span>
     </div>
@@ -1349,8 +1352,8 @@ PR 을 올리기 전에는 `main` 의 최신 커밋 위로 내 커밋을 재배�
     </div>
     <div class="chart-step-content">
       <div class="chart-step-title">git checkout main</div>
-      <div class="chart-step-desc">main 브랜치로 이동.</div>
-      <span class="chart-step-badge yellow">브랜치 이동</span>
+      <div class="chart-step-desc">main에 있는지 확인. 2단계의 git branch는 이동하지 않으므로 Already on 'main'이 출력됨.</div>
+      <span class="chart-step-badge yellow">위치 확인</span>
     </div>
   </div>
   <div class="chart-step">

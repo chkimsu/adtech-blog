@@ -951,7 +951,7 @@ Roaring Bitmap은 세그먼트 Overlap 분석(Jaccard 계산)에서 특히 유�
 
 - Fader, P., Hardie, B., & Lee, K. (2005). "RFM and CLV: Using Iso-Value Curves for Customer Base Analysis." *Journal of Marketing Research*, 42(4), 415-430.
 - Google Ads Help. "About audience segments." (2024). https://support.google.com/google-ads/answer/2497941
-- IAB Tech Lab. "Audience Taxonomy 1.1." (2023). https://iabtechlab.com/standards/audience-taxonomy/
+- IAB Tech Lab. "Audience Taxonomy 1.1." (2020). https://iabtechlab.com/standards/audience-taxonomy/
 - Segment (Twilio). "The CDP Report: Unifying Customer Data for Better Experiences." (2023).
 - McMahan, H.B., Holt, G., Sculley, D., et al. (2013). "Ad Click Prediction: a View from the Trenches." *Proceedings of the 19th ACM SIGKDD International Conference on Knowledge Discovery and Data Mining*.
 - Dwork, C. (2006). "Differential Privacy." *Proceedings of the 33rd International Colloquium on Automata, Languages and Programming (ICALP)*.

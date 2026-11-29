@@ -106,7 +106,7 @@
             { t: '4  exit 2  git commit -am …', cls: 'b' },
             { t: '5  exit 2  git push --force origin main  (규칙 둘)', cls: 'b' },
         ]);
-        s += T(40, 240, '권한 문서가 Bash(git push *) 로 못 막는다고 적은 꼴 셋: exit 2', 'lbl k');
+        s += T(40, 240, '권한 문서가 Bash(git push *) 로 못 막는다고 적은 꼴 둘과 따옴표 꼴: exit 2', 'lbl k');
         s += T(40, 257, '끝이 / 인 경로, 와일드카드, : 로 시작하는 경로, commit 의 . 도 exit 2', 'lbl');
         s += T(40, 274, '놓친 꼴: 브랜치 없는 push, / 없는 디렉터리, bash -c 안의 명령', 'lbl');
         s += T(40, 292, '이 글은 설정 파일을 바꾸지 않았음 (등록하는 꼴은 글의 더 깊이 보기)', 'lbl sm');

@@ -444,7 +444,7 @@ for n, (shown, command) in enumerate(EXAMPLES, 1):
 print(f'허용 {codes.count(0)}, 막힘 {codes.count(2)}')
 
 # 4단계: 같은 규칙의 다른 꼴과 놓치는 꼴을 넣는다
-# 앞 셋은 권한 문서가 Bash(git push *) 규칙으로는 막지 못한다고 적은 꼴이다. 줄바꿈은 (줄바꿈) 으로 찍는다.
+# 앞 둘은 권한 문서가 Bash(git push *) 규칙으로는 막지 못한다고 적은 꼴이고 셋째는 push 를 따옴표로 감싼 꼴이다. 줄바꿈은 (줄바꿈) 으로 찍는다.
 # 끝의 넷은 이 함수가 놓친다. git push 와 git push origin HEAD 는 지금 브랜치가 글자에 없고, posts 는 디렉터리인지
 # 파일인지 글자로 알 수 없고, bash -c 는 조각 맨 앞 낱말이 git 이 아니다. 마지막 줄은 JSON 이 아닌 입력을 run_hook 에 넣은 것이다.
 VARIANTS = [
@@ -500,7 +500,7 @@ print(f'exit {code}  {"-":12}  (JSON 이 아닌 입력) stderr: {err.getvalue().
 # 5. exit 2  git push --force origin main
 #    stderr: push 에 --force, -f, --force-with-lease, --mirror, + 를 쓰지 않는다. main 에는 직접 push 하지 않는다(--all, --mirror 포함). 병합과 push 는 사람이 승인한 뒤에 한다.
 # 허용 2, 막힘 3
-# 4단계 뜻: 문서의 세 꼴, 파일을 한꺼번에 가리키는 경로, 이어 쓴 명령은 막고, 끝의 넷은 놓치며, JSON 이 아닌 입력은 막는다.
+# 4단계 뜻: 문서의 두 꼴과 따옴표로 감싼 꼴, 파일을 한꺼번에 가리키는 경로, 이어 쓴 명령은 막고 끝의 넷은 놓치며 JSON 이 아닌 입력은 막는다.
 # exit 2  main          git -C . push origin main
 # exit 2  main          git -c push.default=current push origin main
 # exit 2  main          git 'push' origin main
@@ -532,7 +532,7 @@ print(f'exit {code}  {"-":12}  (JSON 이 아닌 입력) stderr: {err.getvalue().
 
 3단계 출력의 「허용 2, 막힘 3」은 예시 5개 가운데 2개가 종료 코드 0 을, 3개가 2 를 받았다는 뜻입니다. 예시 1 은 5절 발췌에 나오는 Task 4 의 커밋 명령인데 파일 13개를 이름으로 적어서 0 을 받았습니다. 예시 2 는 받는 쪽이 작업 브랜치 feat/llm-ads-track 이라 통과했습니다. 예시 3 은 add 의 -A 로 add 규칙에, 예시 4 는 -am 의 a 로 commit 규칙에 걸렸습니다. 예시 5 `git push --force origin main` 을 따라가 보겠습니다. 2단계의 `git_commands` 가 git 뒤의 하위 명령 push 와 나머지 낱말 `--force`, `origin`, `main` 을 꺼내면 1단계의 `push_breaks` 가 옵션 `--force` 에서 force 를, 원격 이름 origin 뒤의 refspec `main` 에서 main 을 찾습니다. 명령이 두 규칙에 함께 걸렸으므로 `decide` 는 2 와 두 규칙의 까닭을 차례로 붙인 글을 돌려줍니다. 그래서 출력의 stderr 줄에도 force 규칙과 main 규칙의 까닭이 이어서 찍혔습니다.
 
-4단계 출력은 줄마다 종료 코드, 걸린 규칙의 이름, 넣은 명령을 찍습니다. 앞 3줄은 권한 문서가 `Bash(git push *)` 같은 권한 규칙으로는 막지 못한다고 적은 꼴인데, 이 함수는 git 뒤의 `-C`, `-c` 옵션을 건너뛰고 따옴표를 풀어 3개를 모두 main 규칙으로 막았습니다. 셸처럼 줄과 명령을 이어 읽기 때문에 줄 끝 역슬래시로 다음 줄과 연결한 명령, `(cd posts && ls);` 뒤의 명령, `time` 뒤의 명령도 걸렸습니다. 커밋 메시지의 따옴표 안에서 줄을 바꾸거나 따옴표를 닫지 않은 명령에서도 -a 를 찾아내 commit 규칙을 적용했습니다. `--force-w` 처럼 긴 옵션의 앞부분만 쓴 꼴은 git 이 그 옵션으로 받아 주므로 force 규칙에 걸렸습니다. 반대로 heredoc(명령의 표준 입력으로 여러 줄 글을 그대로 넘기는 셸 문법) 본문에 적힌 `git push origin main` 은 명령이 아니라 글이라 통과했습니다. 파일을 이름으로 적은 `git commit -m "고침" -- posts/coding-agent-experiments.md` 도 막지 않았습니다.
+4단계 출력은 줄마다 종료 코드, 걸린 규칙의 이름, 넣은 명령을 찍습니다. 앞 2줄은 권한 문서가 `Bash(git push *)` 같은 권한 규칙으로는 막지 못한다고 적은 꼴이고 세 번째 줄은 push 를 따옴표로 감싼 꼴인데, 이 함수는 git 뒤의 `-C`, `-c` 옵션을 건너뛰고 따옴표를 풀어 3개를 모두 main 규칙으로 막았습니다. 셸처럼 줄과 명령을 이어 읽기 때문에 줄 끝 역슬래시로 다음 줄과 연결한 명령, `(cd posts && ls);` 뒤의 명령, `time` 뒤의 명령도 걸렸습니다. 커밋 메시지의 따옴표 안에서 줄을 바꾸거나 따옴표를 닫지 않은 명령에서도 -a 를 찾아내 commit 규칙을 적용했습니다. `--force-w` 처럼 긴 옵션의 앞부분만 쓴 꼴은 git 이 그 옵션으로 받아 주므로 force 규칙에 걸렸습니다. 반대로 heredoc(명령의 표준 입력으로 여러 줄 글을 그대로 넘기는 셸 문법) 본문에 적힌 `git push origin main` 은 명령이 아니라 글이라 통과했습니다. 파일을 이름으로 적은 `git commit -m "고침" -- posts/coding-agent-experiments.md` 도 막지 않았습니다.
 
 이 함수가 놓치는 꼴도 있습니다. 브랜치 이름 없이 `git push` 만 치거나 `HEAD` 로 보내면 지금 브랜치가 main 이어도 명령의 글자에는 main 이 없습니다. 끝에 / 가 없는 `git add posts` 에서는 posts 가 디렉터리인지 파일인지 글자로 알 수 없습니다. `bash -c` 안의 명령은 조각(명령을 &&, ;, | 같은 연산자에서 끊은 부분)의 맨 앞 낱말이 git 이 아니라 bash 라서 보지 못했습니다. 그래서 이 함수는 git 규칙을 지키는 장치 하나일 뿐 모든 꼴을 막지는 못합니다.
 

@@ -154,14 +154,14 @@
   const CONSUMERS = [
     {
       key: 'budget', name: '예산 소진 확인', deadline: '5초', deadlineSec: 5,
-      consumers: 6, store: '집계 결과', product: 'Flink', mode: 'stream', how: '붙어서 합계만',
+      consumers: 12, store: '집계 결과', product: 'Flink', mode: 'stream', how: '붙어서 합계만',
       why: '돈이 샙니다. 예산을 다 쓴 캠페인이 계속 나가면 그 광고비는 우리가 뭅니다',
       late: `5초 늦으면 노출 ${BUDGET_LATE_IMPRESSIONS.toLocaleString('en-US')}건이 더 나갑니다`,
       faster: '이득이 큽니다. 넷 중 여기가 제일 급합니다',
     },
     {
       key: 'dash', name: '실시간 대시보드', deadline: '2초', deadlineSec: 2,
-      consumers: 6, store: 'ClickHouse', product: 'Flink, Kafka Streams', mode: 'stream', how: '붙어서 한 건씩',
+      consumers: 12, store: 'ClickHouse', product: 'Flink, Kafka Streams', mode: 'stream', how: '붙어서 한 건씩',
       why: '운영자가 화면을 보며 지금 잘 나가는지 판단합니다',
       late: '멈춘 화면으로 보입니다',
       faster: '이득 없습니다. 사람 눈이 2초 아래를 못 구분합니다',

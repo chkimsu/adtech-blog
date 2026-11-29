@@ -519,7 +519,7 @@ $$\hat{V}_{\mathrm{SNIPS}} = \frac{\sum_i w_i r_i}{\sum_i w_i}$$
 
 외부 DSP가 결정하는 것은 입찰가와 크리에이티브까지다. 그 입찰이 노출로 이어질지는 거래소의 경매가 정하니, 우리 정책이 그 광고를 고를 확률과 실제로 노출될 확률이 다르다.
 
-뒤의 것은 경쟁 입찰가에 달려 있는데 우리는 그 값을 못 본다([Bid Shading과 검열된 데이터](post.html?id=bid-shading-censored)). 두 확률을 따로 모델링해 곱하면 뒤 항에 오차가 더해지고, 이런 자리에서 [이중 강건](post.html?id=doubly-robust)이 값을 한다.
+뒤의 것은 경쟁 입찰가에 달려 있는데 우리는 그 값을 못 본다([Bid Shading과 censored data](post.html?id=bid-shading-censored)). 두 확률을 따로 모델링해 곱하면 뒤 항에 오차가 더해지고, 이런 자리에서 [이중 강건](post.html?id=doubly-robust)이 값을 한다.
 
 전환이 늦게 도착하는 것도 이 무대에서 더 아프다. 포스트백(전환을 알려 주는 서버 호출)을 거쳐 오는 사이 일부는 안 들어온다. 그러면 값이 낮게 나와 멀쩡한 캠페인을 중단하게 된다([지연 피드백](post.html?id=online-learning-delayed-feedback)).
 

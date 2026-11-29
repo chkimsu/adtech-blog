@@ -824,7 +824,7 @@ def monitor_po_ratio(predictions, actuals, segments, threshold=0.2):
 
 열린 RTB 에서 DSP(광고주를 대신해 경매에 입찰하는 시스템)는 남의 지면에 입찰해서 광고 자리를 사 옵니다. 입찰만으로는 로그가 생기지 않고 경매에서 이겨 노출이 나야 그때 클릭과 무클릭이 찍히므로 결과를 모르는 대상이 두 겹으로 생깁니다. 첫째 겹은 내가 후보에서 떨어뜨린 광고로, 담장 안과 같습니다. 둘째 겹은 입찰까지 했는데 경매에서 진(패찰한) 노출로, 담장 안에는 없습니다.
 
-둘째 겹은 원인이 남의 손에 있으므로 특히 다루기 어렵습니다. 내가 경매에서 이겼는지는 경쟁 DSP 들이 얼마를 불렀는지에 달렸는데 그 값은 내 로그에 없으므로 propensity $e(x)$ 안에 추정할 수 없는 부분이 남습니다. 이긴 입찰가만 보이고 진 입찰가는 숨겨진 이 구조를 검열된 데이터라고 부릅니다. 그 성질과 대응은 [Bid Shading](post.html?id=bid-shading-censored) 글에 있습니다.
+둘째 겹은 원인이 남의 손에 있으므로 특히 다루기 어렵습니다. 내가 경매에서 이겼는지는 경쟁 DSP 들이 얼마를 불렀는지에 달렸는데 그 값은 내 로그에 없으므로 propensity $e(x)$ 안에 추정할 수 없는 부분이 남습니다. 이긴 입찰가만 보이고 진 입찰가는 숨겨진 이 구조를 censored data 라고 부릅니다. 그 성질과 대응은 [Bid Shading](post.html?id=bid-shading-censored) 글에 있습니다.
 
 실무에서는 negative 의 정의를 제일 먼저 챙깁니다. 「노출됐는데 클릭 안 됨」과 「입찰했는데 패찰」을 한 통에 담으면 안 되는데, 앞은 노출이 나서 클릭하지 않았다는 결과가 있는 진짜 negative 이고 뒤는 노출이 없어 결과를 모르는 미관측이기 때문입니다. 두 가지를 섞어 다운샘플링하면 보정식이 무엇을 되돌리는지 알 수 없게 되므로 $r$ 의 의미가 흐려집니다.
 
@@ -870,7 +870,7 @@ def monitor_po_ratio(predictions, actuals, segments, threshold=0.2):
 - 이 데이터를 먹고 자라는 모델 쪽 이야기 → [Deep CTR 모델](post.html?id=deep-ctr-models)
 - 로그가 학습 데이터가 되기까지의 경로 → [광고 로그 파이프라인](post.html?id=ad-log-pipeline)
 - $r$ 같은 보정 상수를 서빙까지 안전하게 나르기 → [피처 스토어와 서빙](post.html?id=feature-store-serving)
-- 패찰한 노출이 안 보이는 검열 구조 → [Bid Shading](post.html?id=bid-shading-censored)
+- 패찰한 노출이 안 보이는 censored data 구조 → [Bid Shading](post.html?id=bid-shading-censored)
 - 편향을 깨려면 얼마나 탐색해야 하나 → [탐색과 활용](post.html?id=exploration-exploitation)
 - 전환까지 이어질 때 겹치는 선택 편향 → [pCVR 모델링](post.html?id=pcvr-modeling)
 - 보정 왜곡을 슬라이더로 직접 확인 → [Calibration 데모](demo-calibration.html)

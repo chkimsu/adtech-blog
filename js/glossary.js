@@ -84,7 +84,6 @@ const GLOSSARY = [
   },
   {
     term: 'Censored Data',
-    abbr: '검열 데이터',
     body: '내가 패찰한 경매에서는 <strong>경쟁자 가격(Clearing Price)을 관측할 수 없다</strong>. 이로 인한 시장 분포 추정 편향(Selection Bias)을 Survival Analysis와 같은 Censored Regression 기법으로 보정한다.'
   },
   {

@@ -256,6 +256,6 @@ DSP 는 광고주를 대신해 광고를 사는 플랫폼입니다. DSP 가 외�
 
 - [Off-Policy Evaluation](post.html?id=offpolicy-evaluation) — 성향점수와 유효표본크기의 본론
 - [Calibration](post.html?id=calibration) — 예측한 확률의 크기가 실제와 맞는다는 말의 뜻
-- [Bid Shading과 검열된 데이터](post.html?id=bid-shading-censored) — 경매 통과 확률이 안 보이는 이유
+- [Bid Shading과 censored data](post.html?id=bid-shading-censored) — 경매 통과 확률이 안 보이는 이유
 - [pCTR 예측](post.html?id=pctr-prediction) — 여기서 재료로 쓴 예측 모델
 - [ML 엔지니어 트랙](ml-track.html) — pCTR/pCVR 실무 커리큘럼 전체

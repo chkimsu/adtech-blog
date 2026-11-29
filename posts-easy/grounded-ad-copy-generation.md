@@ -73,7 +73,7 @@ x02 부터 x08 까지는 이 트랙의 가상 세계에 있는 다른 광고주�
 
 근거를 구절의 글자로 받는 방식은 32주째 [LLM 라벨과 코드 랭커](post.html?id=llm-labels-code-ranker) 편과 다릅니다. 그 편은 근거를 문장 id 로 받았지만 이번에는 자산을 문장으로 나눠 보내지 않아 문장 id 가 없고 근거가 한 문장의 일부일 수도 있어서 구절의 글자를 그대로 받습니다.
 
-스키마는 JSON 에 어떤 이름의 필드가 어떤 값으로 들어가는지 정해 둔 꼴입니다. 답을 스키마대로 읽는 방법은 22주째 [구조화 출력](post.html?id=structured-output) 편의 방법과 같습니다. 이 글은 키가 status 와 candidates 2개뿐이고 카피가 5개 이하이며 항목마다 copy 와 quote 두 문자열이 있을 때 읽은 답으로 봅니다. status 와 카피 목록이 서로 맞지 않는 답, 즉 status 가 ok 인데 카피가 하나도 없거나 no_generation 인데 카피가 있는 답은 읽지 못한 답으로 셉니다.
+스키마는 JSON 에 어떤 이름의 필드가 어떤 값으로 들어가는지 정해 둔 꼴입니다. 답을 스키마대로 읽는 방법은 22주째 [구조화 출력](post.html?id=structured-output) 편에서 글 전체를 JSON 으로 읽고 스키마로 검증한 방법과 같습니다. 다만 그 글처럼 중괄호 사이만 잘라 읽거나 빠진 필드만 다시 묻지는 않습니다. 이 글은 키가 status 와 candidates 2개뿐이고 카피가 5개 이하이며 항목마다 copy 와 quote 두 문자열이 있을 때 읽은 답으로 봅니다. status 와 카피 목록이 서로 맞지 않는 답, 즉 status 가 ok 인데 카피가 하나도 없거나 no_generation 인데 카피가 있는 답은 읽지 못한 답으로 셉니다.
 
 10번의 요청은 모두 thinking 을 끄고 temperature 0 으로 보냈습니다. thinking 은 모델이 답 앞에 풀이를 먼저 쓰는 설정으로 20주째 [LLM 모델 고르기](post.html?id=llm-model-selection) 편에서 보았습니다. temperature 는 모델이 다음 토큰(모델이 글을 나눠 읽고 쓰는 단위)을 얼마나 흔들리게 뽑을지 정하는 값입니다.
 

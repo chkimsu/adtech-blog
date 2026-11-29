@@ -61,7 +61,7 @@ x09 와 x10 은 상품의 사실이 없는 얇은 자산입니다. x09 는 「�
 
 사실이 부족해 카피를 쓸 수 없으면 status 를 no_generation 으로 두고 카피 목록을 비우게 했습니다. no_generation 은 생성 없음이라는 뜻의 값입니다. 답의 꼴은 JSON 한 줄이고, 키는 status 와 candidates 둘입니다. candidates 의 항목마다 copy 와 quote 두 문자열이 있습니다. 32주째 [LLM 라벨과 코드 랭커](post.html?id=llm-labels-code-ranker) 편은 근거를 문장 id 로 받았습니다. 이번에는 자산을 문장으로 나눠 보내지 않았고 근거가 문장의 일부일 수 있어서, 구절의 글자를 그대로 받습니다.
 
-답을 스키마대로 읽는 법은 22주째 [구조화 출력](post.html?id=structured-output) 편과 같습니다. 키가 둘뿐이고 카피가 5개 이하이며, 항목마다 두 문자열이어야 읽은 답입니다. status 가 ok 인데 카피가 없거나, no_generation 인데 카피가 있으면 읽지 못한 답으로 셉니다. 10번 모두 thinking 을 끄고 temperature 0 으로 보냈습니다. thinking 은 모델이 답 앞에 풀이를 먼저 쓰는 설정이고, 20주째 [LLM 모델 고르기](post.html?id=llm-model-selection) 편에서 보았습니다.
+답을 스키마대로 읽는 법은 22주째 [구조화 출력](post.html?id=structured-output) 편에서 글 전체를 JSON 으로 읽고 스키마로 검증한 방법과 같습니다. 다만 그 글처럼 중괄호 사이만 잘라 읽거나 빠진 필드만 다시 묻지는 않습니다. 키가 둘뿐이고 카피가 5개 이하이며, 항목마다 두 문자열이어야 읽은 답입니다. status 가 ok 인데 카피가 없거나, no_generation 인데 카피가 있으면 읽지 못한 답으로 셉니다. 10번 모두 thinking 을 끄고 temperature 0 으로 보냈습니다. thinking 은 모델이 답 앞에 풀이를 먼저 쓰는 설정이고, 20주째 [LLM 모델 고르기](post.html?id=llm-model-selection) 편에서 보았습니다.
 
 이 트랙의 다른 기록은 출력을 영어 라벨과 숫자로만 받았습니다. 이 기록만 copy 와 quote 두 값이 한국어이고, 나머지 값은 영어입니다. 한국어 카피는 아래 블록의 RECORD 줄에 기록 그대로 들어 있습니다.
 

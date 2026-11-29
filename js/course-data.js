@@ -146,7 +146,7 @@
   // 52,780 = 초당 2,639 × 20초 배포. 3절이 쓴다. 숫자를 손으로 박지 않는다.
   const DEPLOY_STACKED_ROWS = FACTS.perSecImp.value * FACTS.deploySeconds.value;
 
-  // 읽는 쪽 넷. 마감은 kafka-log-pipeline 1절, consumer 수는 4절, 저장소는
+  // 읽는 쪽 넷. 마감은 kafka-log-pipeline 1절, consumer 수는 3절, 저장소는
   // data-distribution-layer 1절이다. why/late/faster 는 그 글들의 서술을
   // 한 줄로 줄인 것이라 FACTS 대조 대상이 아니다.
   // how(Task 11, 6절 표 "어떻게 읽나" 칸)도 같은 이유로 FACTS 대상이 아니다 —

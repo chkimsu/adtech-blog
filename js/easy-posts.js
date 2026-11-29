@@ -140,13 +140,13 @@ const EASY_POST_IDS = [
   'interest-audience-library',
   'coding-agent-experiments',
   'git-practical-guide',
+  'algorithm-think-aloud',
 ];
 
 // 처음부터 쉬운 판 말투로 쓴 글. 원래 글이 곧 쉬운 판이라 posts-easy 파일도, 판을 바꾸는 링크도 없다.
 // 카드와 검색의 「쉬운 판」 표시, 탐색 페이지의 「쉬운 판 있는 글만」 에는 함께 든다.
 const EASY_NATIVE_IDS = [
   'algorithm-solving-steps',
-  'algorithm-think-aloud',
   'algorithm-more-structures',
   'algorithm-ml-coding',
   'algorithm-practical-live-coding',

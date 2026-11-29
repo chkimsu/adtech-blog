@@ -141,6 +141,7 @@ const EASY_POST_IDS = [
   'coding-agent-experiments',
   'git-practical-guide',
   'algorithm-think-aloud',
+  'algorithm-practical-live-coding',
 ];
 
 // 처음부터 쉬운 판 말투로 쓴 글. 원래 글이 곧 쉬운 판이라 posts-easy 파일도, 판을 바꾸는 링크도 없다.
@@ -149,7 +150,6 @@ const EASY_NATIVE_IDS = [
   'algorithm-solving-steps',
   'algorithm-more-structures',
   'algorithm-ml-coding',
-  'algorithm-practical-live-coding',
   'algorithm-lesson-bfs',
   'algorithm-lesson-hash-map',
   'algorithm-lesson-two-pointers',

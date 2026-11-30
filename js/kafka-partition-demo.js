@@ -120,7 +120,7 @@
       : '노출과 클릭을 이어 붙이기 좋은 상태다';
     return {
       level: 'good', badge: '좋음', hotSize: hotSize,
-      text: same + '는 언제나 같은 partition으로 간다 — ' + use + '(partition 하나에 최대 ' + max + '줄, 최소 ' + min + '줄).' +
+      text: 'partition 수가 그대로인 동안 ' + same + '는 언제나 같은 partition으로 간다 — ' + use + '(partition 하나에 최대 ' + max + '줄, 최소 ' + min + '줄).' +
         (empty ? ' 빈 partition ' + empty + '개는 표본이 ' + total + '줄뿐이라 생긴 것이다.' : '')
     };
   }

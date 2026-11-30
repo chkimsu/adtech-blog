@@ -1215,7 +1215,7 @@ window.DEMO_EDU = {
                         '대신 <strong>같은 요청의 노출과 클릭이 다른 partition으로 흩어져</strong> 순서를 맞출 수 없습니다.';
                 }
                 if (now === 'ad_id') {
-                    return 'key를 <strong>ad_id</strong>로 바꿨습니다. 같은 광고는 늘 같은 partition으로 가서 광고별 집계를 partition 하나 안에서 끝낼 수 있습니다. ' +
+                    return 'key를 <strong>ad_id</strong>로 바꿨습니다. partition 수가 그대로인 동안 같은 광고는 늘 같은 partition으로 가서 광고별 집계를 partition 하나 안에서 끝낼 수 있습니다. ' +
                         '대신 <strong>4건짜리 인기 광고 9931이 있는 partition만 커지고</strong>, 그 partition을 맡은 consumer만 밀립니다.';
                 }
                 return 'key를 <strong>req_id</strong>로 바꿨습니다. 같은 요청의 노출과 클릭이 같은 partition에 모여 순서대로 읽힙니다 — 둘을 이어 붙이기 좋은 상태입니다.';

@@ -289,7 +289,7 @@
           <h3>이 데모에서 알게 된 3가지</h3>
           <ol>
             <li><strong>처리량 상한은 partition 수가 정한다</strong> — partition 하나는 그룹 안에서 consumer 한 명만 맡는다. consumer를 partition 수보다 많이 두면 남는 사람은 놀기만 한다. 사람을 늘려서 밀린 것을 따라잡으려면 partition부터 늘려야 한다.</li>
-            <li><strong>순서 보장 범위는 key가 정한다</strong> — 같은 key는 늘 같은 partition으로 가고, partition 하나 안에서만 순서가 지켜진다. key를 빼면 가장 고르게 퍼지는 대신 같은 요청의 노출과 클릭이 갈라진다. <code>ad_id</code>로 잡으면 순서는 광고 단위로 묶이지만 인기 광고가 든 partition만 커진다.</li>
+            <li><strong>순서 보장 범위는 key가 정한다</strong> — partition 수가 그대로인 동안 같은 key는 늘 같은 partition으로 가고, partition 하나 안에서만 순서가 지켜진다. key를 빼면 가장 고르게 퍼지는 대신 같은 요청의 노출과 클릭이 갈라진다. <code>ad_id</code>로 잡으면 순서는 광고 단위로 묶이지만 인기 광고가 든 partition만 커진다.</li>
             <li><strong>partition 수는 나중에 바꾸기 어렵다</strong> — partition이 몇 개냐가 나눗셈에 들어가므로, partition 수를 바꾸는 순간 같은 key가 다른 partition으로 옮겨간다. 옮겨간 줄은 예전 partition에 남은 줄과 순서가 더 이상 이어지지 않는다.</li>
           </ol>
         </div>

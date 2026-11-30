@@ -284,7 +284,7 @@ DSP 갑 안에서는 1절부터 5절까지와 같은 일이 일어납니다. 갑
 ## 더 깊이 보기
 
 - 같은 내용을 그림 다섯 장으로 보는 것이 다음 편 [후보풀](post.html?id=candidate-pool-basics)입니다. 색인의 크기와 서버 복사본, DSP 30곳의 두 층이 거기 있습니다.
-- 후보 12만 건이 800건으로 줄어 1건이 나가기까지는 [Ad Serving Flow](post.html?id=ad-serving-flow) 편의 2절부터 4절입니다.
+- 후보 12만 건이 800건으로 줄어 1건이 나가기까지는 [Ad Serving Flow](post.html?id=ad-serving-flow) 편의 2절부터 5절입니다.
 - 과금 방식이 다른 캠페인을 점수 하나로 정렬하는 법은 [eCPM과 광고 랭킹](post.html?id=ecpm-ranking) 편입니다.
 - 자동입찰의 느린 쪽, 조절값을 몇 분마다 고치는 일은 [Auto-Bidding 과 예산 페이싱](post.html?id=auto-bidding-pacing) 편입니다.
 - 번호 6001 을 만드는 닮음 계산은 [Lookalike 기초](post.html?id=lookalike-basics) 편입니다.

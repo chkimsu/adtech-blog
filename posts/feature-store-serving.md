@@ -91,7 +91,7 @@ pCTR 모델의 AUC를 0.01 올리려고 몇 주를 씁니다. 그런데 **100ms 
   <div class="chart-layer-title">FEATURE STORE</div>
   <div class="chart-layer-row">
     <div class="chart-layer-group">
-      <div class="chart-layer-group-label">피처 명세 목록(Feature Registry)</div>
+      <div class="chart-layer-group-label">피처 레지스트리(Feature Registry)</div>
       <div class="chart-layer-items">
         <span class="chart-layer-item purple">스키마</span>
         <span class="chart-layer-item purple">버전</span>
@@ -717,7 +717,7 @@ flowchart LR
   <div class="chart-arch-section">
     <div class="chart-arch-section-header">
       <span class="chart-arch-section-icon">1</span>
-      <span class="chart-arch-section-title purple">피처 명세 목록 (중앙 메타데이터)</span>
+      <span class="chart-arch-section-title purple">피처 레지스트리 (중앙 메타데이터)</span>
     </div>
     <div class="chart-arch-grid">
       <div class="chart-arch-node">
@@ -815,7 +815,7 @@ flowchart LR
 
 ### 핵심 컴포넌트
 
-**피처 명세 목록**: 피처 스토어의 "카탈로그"입니다. 모든 피처의 이름, 타입, 차원, 생성 파이프라인, 담당 팀을 중앙에서 관리합니다. 새 피처를 등록하면 스키마 검증이 자동으로 파이프라인에 적용됩니다.
+**피처 레지스트리**: 피처 스토어의 "카탈로그"입니다. 모든 피처의 이름, 타입, 차원, 생성 파이프라인, 담당 팀을 중앙에서 관리합니다. 새 피처를 등록하면 스키마 검증이 자동으로 파이프라인에 적용됩니다.
 
 **오프라인 저장소**: Hive나 S3에 시간축(timestamp)과 함께 피처를 저장합니다. 학습 데이터를 만들 때는 **Point-in-Time Join**이 핵심입니다. "이 유저가 이 광고를 본 시점에 피처 값이 무엇이었는가"를 정확히 복원해야 합니다. 미래 데이터가 섞이면 data leakage가 발생합니다.
 
@@ -1193,7 +1193,7 @@ Batch 피처와 Streaming 피처를 **별도 Key**로 분리하는 이유: Strea
 
 2. **병렬 조회가 레이턴시의 핵심입니다.** 10ms 예산 안에서 유저/광고/지면 피처를 순차적으로 가져오면 조회에만 약 2ms가 들어 병렬 조회보다 추론에 쓸 시간이 1ms 줄어듭니다. 병렬 조회와 local caching으로 I/O를 최소화합니다.
 
-3. **학습과 서빙의 피처 어긋남은 피처 스토어가 해결합니다.** 학습과 서빙에서 같은 피처 정의를 사용하도록 피처 명세 목록으로 중앙 관리합니다. Point-in-Time Join으로 data leakage를 방지합니다.
+3. **학습과 서빙의 피처 어긋남은 피처 스토어가 해결합니다.** 학습과 서빙에서 같은 피처 정의를 사용하도록 피처 레지스트리로 중앙 관리합니다. Point-in-Time Join으로 data leakage를 방지합니다.
 
 4. **Freshness는 무조건 높을수록 좋지 않다.** 피처별 최적 갱신 주기가 다릅니다. 인프라 복잡도와 비용 대비 성능 개선 효과를 따져서 차등 설정합니다.
 

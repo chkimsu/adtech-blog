@@ -2,7 +2,7 @@
 
 전환 유저는 구매나 가입처럼 광고주가 바라는 행동을 끝까지 마친 유저입니다. 타겟팅은 광고를 보여 줄 유저를 고르는 일입니다. 위 질문을 푸는 기법이 **Lookalike 모델링(Lookalike Modeling)**이며 "알려진 좋은 유저(Seed)"에서 출발해 그들과 닮은 "아직 발견되지 않은 좋은 유저"로 타겟팅을 넓힙니다. Lookalike 는 이미 사이트를 방문하거나 전환한 유저에게 광고를 다시 보여 주는 리타겟팅 다음으로 ROI(Return On Investment, 쓴 광고비에 비해 거둔 수익)가 가장 높은 타겟팅 전략입니다. 개념은 단순하지만 구현에는 임베딩 공간의 기하학, 분류 모델의 편향, 그래프 전파의 수렴 조건까지 얽혀 있어 까다롭습니다.
 
-시드(Seed)는 닮은 유저를 찾는 출발점이 되는 "알려진 좋은 유저"의 목록으로, 광고주가 올린 고객 목록이나 [오디언스 세그멘테이션](post.html?id=audience-segmentation)에서 만든 세그먼트(공통 조건으로 고른 유저 그룹)가 시드가 됩니다. [Ad Tech 개발 레이어](post.html?id=adtech-dev-layers)에서는 Lookalike 가 타겟팅 레이어의 핵심 모듈로 나옵니다. 시드와 다른 유저가 얼마나 닮았는지 계산하려면 유저마다 숫자 벡터가 있어야 하는데, 그 벡터인 유저 임베딩(유저 한 명을 고정된 길이의 숫자 목록으로 바꾼 것)은 [Two-Tower 모델(Two-Tower Model)](post.html?id=two-tower-retrieval)이 만듭니다.
+시드(Seed)는 닮은 유저를 찾는 출발점이 되는 "알려진 좋은 유저"의 목록으로, 광고주가 올린 고객 목록이나 [오디언스 세그멘테이션](post.html?id=audience-segmentation)에서 만든 세그먼트(유저를 고르는 조건 한 벌)에 걸린 유저 목록이 시드가 됩니다. [Ad Tech 개발 레이어](post.html?id=adtech-dev-layers)에서는 Lookalike 가 타겟팅 레이어의 핵심 모듈로 나옵니다. 시드와 다른 유저가 얼마나 닮았는지 계산하려면 유저마다 숫자 벡터가 있어야 하는데, 그 벡터인 유저 임베딩(유저 한 명을 고정된 길이의 숫자 목록으로 바꾼 것)은 [Two-Tower 모델(Two-Tower Model)](post.html?id=two-tower-retrieval)이 만듭니다.
 
 이 글은 시드에서 닮은 유저를 찾는 접근법 3가지를 다룹니다. 시드 유저들의 중심과 가까운 유저를 고르는 Embedding 유사도, 유저가 살 것 같은 정도를 점수로 매기는 성향 모델(Propensity Model), 유저 사이의 관계를 따라 시드라는 표시(레이블)를 퍼뜨리는 그래프 확장(Graph Expansion)입니다. 시드를 구성하는 일부터 프로덕션 파이프라인까지 엔지니어 관점에서 전 과정을 다룹니다.
 
@@ -37,13 +37,13 @@ Embedding 유사도는 입력이 128~256차원 유저 임베딩이며 ANN 으로
 | **DSP (TTD, DV360)** | 3rd-party data + ML | Cookie/MAID (제한적) | 커스텀 비율 설정 | 중간 | Safari/Firefox cookie 차단, ATT 영향 직격 |
 | **네이버/카카오** | 1st-party 통합 데이터 | 검색+쇼핑+콘텐츠 | 플랫폼 제공 옵션 | 중간 | 플랫폼 외부 활용 불가 |
 
-Meta 는 로그인 기반으로 여러 서비스에 걸친 데이터를 쓰고 광고주가 소스를 고르고 비율을 1~10% 슬라이더로 정할 수 있어 제어 수준이 높지만 그 Lookalike 는 닫힌 생태계(Walled Garden) 안에서만 쓸 수 있습니다. 닫힌 생태계는 광고를 사고파는 시스템을 모두 자기 안에 두고 자기 서비스의 로그인 데이터로 광고를 운영하는 플랫폼입니다. Google 은 자동화 캠페인인 Performance Max 안에서 확장을 자동으로 하므로 광고주 제어가 낮습니다. 표의 한계 칸처럼 Google 은 유사 오디언스(Similar Audiences)를 폐지했습니다. DSP 는 3rd-party data 와 제한적으로만 쓸 수 있는 쿠키, MAID(모바일 기기에 붙은 광고 식별자)에 기대며 확장 비율을 직접 설정할 수 있고 광고주 제어는 중간입니다. 대신 Safari 와 Firefox 의 cookie 차단과 Apple 의 ATT(앱이 유저를 추적하려면 유저의 허락을 받게 한 정책)에 영향을 바로 받습니다. 네이버와 카카오는 검색, 쇼핑, 콘텐츠를 합친 1st-party 데이터를 쓰고 확장은 플랫폼이 제공하는 옵션에서 고르며 광고주 제어는 중간이지만 플랫폼 밖에서는 활용할 수 없습니다.
+Meta 는 로그인 기반으로 여러 서비스에 걸친 데이터를 쓰고 광고주가 소스를 고르고 비율을 1~10% 슬라이더로 정할 수 있어 제어 수준이 높지만 그 Lookalike 는 닫힌 생태계 안에서만 쓸 수 있습니다. 닫힌 생태계는 광고를 사고파는 시스템을 모두 자기 안에 두고 자기 서비스의 로그인 데이터로 광고를 운영하는 플랫폼입니다. Google 은 자동화 캠페인인 Performance Max 안에서 확장을 자동으로 하므로 광고주 제어가 낮습니다. 표의 한계 칸처럼 Google 은 유사 오디언스(Similar Audiences)를 폐지했습니다. DSP 는 3rd-party data 와 제한적으로만 쓸 수 있는 쿠키, MAID(모바일 기기에 붙은 광고 식별자)에 기대며 확장 비율을 직접 설정할 수 있고 광고주 제어는 중간입니다. 대신 Safari 와 Firefox 의 cookie 차단과 Apple 의 ATT(앱이 유저를 추적하려면 유저의 허락을 받게 한 정책)에 영향을 바로 받습니다. 네이버와 카카오는 검색, 쇼핑, 콘텐츠를 합친 1st-party 데이터를 쓰고 확장은 플랫폼이 제공하는 옵션에서 고르며 광고주 제어는 중간이지만 플랫폼 밖에서는 활용할 수 없습니다.
 
-아래 그림처럼 세 접근법은 모두 같은 시드(전환 유저 세그먼트)에서 출발해 Lookalike 로 찾은 유저 목록인 Lookalike 오디언스를 만듭니다. 만든 오디언스는 DMP(오디언스 데이터를 모아 관리하는 플랫폼)나 DSP 에서 타겟팅 대상으로 활성화됩니다.
+아래 그림처럼 세 접근법은 모두 같은 시드(전환 유저 목록)에서 출발해 Lookalike 로 찾은 유저 목록인 Lookalike 오디언스를 만듭니다. 만든 오디언스는 DMP(오디언스 데이터를 모아 관리하는 플랫폼)나 DSP 에서 타겟팅 대상으로 활성화됩니다.
 
 ```mermaid
 graph TD
-  SEED["Seed Audience<br/>(전환 유저 세그먼트)"] --> EMB["Embedding 유사도<br/>Centroid + ANN"]
+  SEED["Seed Audience<br/>(전환 유저 목록)"] --> EMB["Embedding 유사도<br/>Centroid + ANN"]
   SEED --> PROP["Propensity Model<br/>Binary Classifier"]
   SEED --> GRAPH["Graph Expansion<br/>Label Propagation"]
   EMB --> LA["Lookalike<br/>Audience"]

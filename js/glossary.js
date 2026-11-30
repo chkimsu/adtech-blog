@@ -124,8 +124,8 @@ const GLOSSARY = [
   },
   {
     term: 'Walled Garden',
-    abbr: '폐쇄형 생태계',
-    body: '네이버, 카카오, Meta, Google처럼 <strong>DSP부터 매체까지 한 회사가 다 소유</strong>한 구조. Open RTB의 외부 DSP는 들어올 수 없고, 내부에서만 경매, 측정이 완결된다. 데이터 독점 vs 효율의 트레이드오프.'
+    abbr: '닫힌 생태계',
+    body: '네이버, 카카오, Meta, Google처럼 <strong>자사 지면에서는 DSP부터 매체까지 한 회사가 다 소유</strong>한 구조. 외부 DSP 입찰을 받더라도 경매와 측정은 그 회사 안에서 완결된다. 데이터 독점 vs 효율의 트레이드오프.'
   },
 
   // 2026-09-18 추가 — 글에서 세 번 이상 나오면서 한 번도 안 풀리던 용어들

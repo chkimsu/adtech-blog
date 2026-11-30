@@ -446,7 +446,7 @@ graph LR
 | **2005** | Right Media 출시 | **최초의 광고 거래소**. Impression 단위 실시간 거래 도입 |
 | **2007** | DoubleClick 광고 거래소 출시. 같은 해 Google 이 DoubleClick 인수를 발표(2008년 완료) | 검색 광고를 넘어 디스플레이 광고 시장 진입 |
 | **2009** | Google AdX 로 재출시 | 세계 최대 Exchange |
-| **2010** | OpenRTB 1.0 표준 발표 | 입찰 요청/Response 포맷 표준화 → DSP-Exchange 연동 비용 감소 |
+| **2011** | OpenRTB 1.0 발표(모바일 입찰 API, 프로젝트는 2010년 11월 출범) | 입찰 요청/Response 포맷 표준화 → DSP-Exchange 연동 비용 감소 |
 | **2014** | 헤더비딩 등장 | 순차 호출 우회. 모든 Exchange에 동시 입찰 요청 |
 | **2017~** | 1st Price Auction 전환 | AppNexus, Index Exchange, Google AdX 순차 전환 |
 | **2019** | Google Open Bidding 으로 이름 바꿈(2016년 EBDA 로 시작) | Server-to-Server 헤더비딩. 레이턴시 최적화 |

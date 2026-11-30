@@ -496,13 +496,13 @@ graph LR
 | **2005** | Right Media 출시 | **최초의 광고 거래소**. Impression 단위 실시간 거래 도입 |
 | **2007** | DoubleClick 광고 거래소 출시. 같은 해 Google 이 DoubleClick 인수를 발표(2008년 완료) | 검색 광고를 넘어 디스플레이 광고 시장 진입 |
 | **2009** | Google AdX 로 재출시 | 세계 최대 Exchange |
-| **2010** | OpenRTB 1.0 표준 발표 | 입찰 요청/Response 포맷 표준화 → DSP-Exchange 연동 비용 감소 |
+| **2011** | OpenRTB 1.0 발표(모바일 입찰 API, 프로젝트는 2010년 11월 출범) | 입찰 요청/Response 포맷 표준화 → DSP-Exchange 연동 비용 감소 |
 | **2014** | 헤더비딩 등장 | 순차 호출 우회. 모든 Exchange에 동시 입찰 요청 |
 | **2017~** | 1st Price Auction 전환 | AppNexus, Index Exchange, Google AdX 순차 전환 |
 | **2019** | Google Open Bidding 으로 이름 바꿈(2016년 EBDA 로 시작) | Server-to-Server 헤더비딩. 레이턴시 최적화 |
 | **현재** | SSP-Exchange 경계 소멸 | Magnite, PubMatic 등 SSP가 Exchange 기능 통합 |
 
-2010년 OpenRTB 1.0 은 입찰 요청과 응답(Response)의 형식을 표준으로 정해 DSP 와 광고 거래소를 연결하는 비용을 줄였습니다. 2019년 행은 Google 이 2016년에 EBDA 라는 이름으로 시작한 헤더비딩 서비스의 이름을 Google Open Bidding 으로 바꾼 일입니다. 같은 행의 Server-to-Server 는 서버와 서버가 직접 주고받는다는 뜻입니다.
+2011년 OpenRTB 1.0(모바일 입찰 API)은 입찰 요청과 응답(Response)의 형식을 표준으로 정해 DSP 와 광고 거래소를 연결하는 비용을 줄였습니다. 2019년 행은 Google 이 2016년에 EBDA 라는 이름으로 시작한 헤더비딩 서비스의 이름을 Google Open Bidding 으로 바꾼 일입니다. 같은 행의 Server-to-Server 는 서버와 서버가 직접 주고받는다는 뜻입니다.
 
 ### 순차 호출을 없앤 전환점, 헤더비딩
 
@@ -581,7 +581,7 @@ SSP 는 매체 편에서 지면을 파는 플랫폼이고 광고 거래소는 �
 |------|------|------|
 | **Audience Network** | Meta Audience Network, TikTok Pangle | 자사 광고주 수요를 외부 매체에 확장. Network의 핵심 역할(수요 애그리게이션) 유지 |
 | **Vertical Network** | AdMob (모바일 특화) | 특정 도메인에 특화된 수요와 인벤토리 매칭 |
-| **닫힌 생태계(Walled Garden)** | Google, Meta, Amazon, 네이버, 카카오 | DSP + Exchange + Network + Publisher를 모두 자사 내에서 운영. [닫힌 생태계 상세 분석](post.html?id=walled-garden) 참고 |
+| **닫힌 생태계** | Google, Meta, Amazon, 네이버, 카카오 | DSP + Exchange + Network + Publisher를 모두 자사 내에서 운영. [닫힌 생태계 상세 분석](post.html?id=walled-garden) 참고 |
 
 Audience Network 는 자기 플랫폼 광고주의 수요를 외부 매체로 넓혀 그 매체의 지면에 광고를 내보내는 형태로, Network 가 원래 하던 수요 애그리게이션(광고주 수요를 모으는 일)을 그대로 합니다. Vertical Network 는 모바일처럼 한 분야에 맞춘 수요와 인벤토리를 연결합니다.
 

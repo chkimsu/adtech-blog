@@ -48,7 +48,7 @@ pCTR의 정의와 eCPM으로 이어지는 길은 [pCTR 예측](post.html?id=pctr
 
 둘째, **유저 행동 열이 "없음"에서 "시퀀스"로 바뀝니다.** 2017년까지의 모델은 유저를 ID 하나로만 봤습니다. DIN부터는 "이 유저가 최근에 무엇을 눌렀는가"를 직접 읽습니다.
 
-두 방향은 서로 독립입니다. 그래서 실무에서는 섞어 씁니다. DCN-v2(피처 조합 전용 구조의 개선판)의 cross network 위에 DIN의 어텐션을 올린 구조가 흔합니다. 표의 아래로 갈수록 정확도는 오르고 지연도 같이 오릅니다. 6절에서 이 맞교환을 숫자로 봅니다.
+두 방향은 서로 독립입니다. 그래서 실무에서는 섞어 씁니다. DCN-v2(피처 조합 전용 구조의 개선판)의 Cross Network 위에 DIN의 어텐션을 올린 구조가 흔합니다. 표의 아래로 갈수록 정확도는 오르고 지연도 같이 오릅니다. 6절에서 이 맞교환을 숫자로 봅니다.
 
 한 가지를 미리 못 박아 둡니다. 구조를 아무리 키워도 예측의 **절대값**이 실제 클릭률과 안 맞으면 낙찰자가 틀립니다. 순위 지표만 좋아진 모델은 돈을 잃습니다. 이건 구조가 아니라 보정이 푸는 문제입니다. 자세한 건 [Calibration](post.html?id=calibration)에 있습니다.
 
@@ -135,21 +135,21 @@ print(f"A에서 학습 가능한 조합 비율: {coverage * 100:.4f}%")
 
 숫자를 읽어 봅니다. one-hot 교차는 37,253 GB, embedding은 0.66GB입니다. 5만 6천 배 차이입니다.
 
-더 중요한 건 마지막 줄입니다. one-hot 교차 방식에서 실제로 학습되는 조합은 **0.03%**뿐입니다. 나머지 99.97%는 데이터를 한 번도 못 봐서 weight가 영원히 0에 머뭅니다. Embedding은 조합이 아니라 유저와 광고를 따로 배웁니다. 그래서 처음 만나는 조합에도 값을 내놓을 수 있습니다.
+더 중요한 건 마지막 줄입니다. one-hot 교차 방식에서 실제로 학습되는 조합은 **0.03%**뿐입니다. 나머지 99.97%는 데이터를 한 번도 못 봐서 가중치가 영원히 0에 머뭅니다. 임베딩은 조합이 아니라 유저와 광고를 따로 배웁니다. 그래서 처음 만나는 조합에도 값을 내놓을 수 있습니다.
 
-### Feature Interaction이 CTR을 결정한다
+### 피처 조합이 CTR을 결정한다
 
-광고 CTR 예측에서 **개별 feature보다 feature 간의 조합(interaction)**이 훨씬 중요합니다.
+광고 CTR 예측에서 **개별 피처보다 피처 간의 조합**이 훨씬 중요합니다.
 
 - `user_interest=러닝` 단독으로는 CTR 예측에 거의 도움이 안 됩니다
 - `user_interest=러닝 AND ad_category=운동화` 조합은 CTR을 크게 높입니다
 - `user_interest=러닝 AND ad_category=운동화 AND hour=21` 3차 조합은 더 정확합니다
 
-이 Feature Interaction을 어떻게 포착하느냐가 CTR 모델 진화의 핵심 방향입니다.
+이 피처 조합을 어떻게 포착하느냐가 CTR 모델 진화의 핵심 방향입니다.
 
 ---
 
-## 3. Feature Interaction의 진화
+## 3. 피처 조합의 진화
 
 ### ① Logistic Regression (Baseline)
 
@@ -594,7 +594,7 @@ $$x_{l+1} = x_0 \odot (W_l x_l + b_l) + x_l$$
 
 $$x_{l+1} = \sum_{i=1}^{K} G_i(x_l) \, E_i(x_l) + x_l, \quad E_i(x_l) = x_0 \odot (U_l^{i} (V_l^{i})^T x_l + b_l)$$
 
-여기서 $G_i(x_l)$는 gating function입니다. $E_i$는 $i$번째 low-rank expert이고, $U_l^{i}, V_l^{i}$가 그 expert의 $d \times r$ 행렬입니다. 입력에 따라 expert마다 비중이 달라지므로, 비용을 낮게 유지하면서 표현력을 높입니다. 논문의 복잡도 분석은 full-rank cross network를 $O(d^2 L)$, DCN-Mix를 $O(2drKL)$로 적고, $rK \ll d$일 때 효율적이라고 합니다.
+여기서 $G_i(x_l)$는 gating function입니다. $E_i$는 $i$번째 low-rank expert이고, $U_l^{i}, V_l^{i}$가 그 expert의 $d \times r$ 행렬입니다. 입력에 따라 expert마다 비중이 달라지므로, 비용을 낮게 유지하면서 표현력을 높입니다. 논문의 복잡도 분석은 full-rank Cross Network를 $O(d^2 L)$, DCN-Mix를 $O(2drKL)$로 적고, $rK \ll d$일 때 효율적이라고 합니다.
 
 | 비교 항목 | FM | DCN | DCN-v2 |
 |----------|-----|-----|--------|
@@ -692,7 +692,7 @@ graph TD
 같은 유저를 두 광고로 채점하면 가중치가 어떻게 달라지는지, 직접 돌려서 봅니다.
 
 ```python
-# 하는 일: 같은 유저의 최근 행동 5개를 러닝화 광고와 노트북 광고로 각각 채점해, DIN 의 attention 가중치가 후보 광고에 따라 어떻게 달라지는지 mean pooling 과 비교한다.
+# 하는 일: 같은 유저의 최근 행동 5개를 러닝화 광고와 노트북 광고로 각각 채점해, DIN 의 어텐션 가중치가 후보 광고에 따라 어떻게 달라지는지 mean pooling 과 비교한다.
 import random, math
 
 random.seed(42)

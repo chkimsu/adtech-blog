@@ -551,7 +551,7 @@ $$V = pCTR(x) \times pCVR(x) \times \underbrace{\text{Avg Revenue}}_{\text{평�
 <span class="chart-layer-item orange">선택 편향(Selection Bias)</span>
 <span class="chart-layer-item orange">지연 피드백</span>
 <span class="chart-layer-item orange">분포 변화(Distribution Shift)</span>
-<span class="chart-layer-item orange">숨겨진 데이터(Censored Data)</span>
+<span class="chart-layer-item orange">Censored Data</span>
 </div>
 </div>
 </div>
@@ -564,7 +564,7 @@ $$V = pCTR(x) \times pCVR(x) \times \underbrace{\text{Avg Revenue}}_{\text{평�
 | **선택 편향** | 낙찰한 광고만 클릭/전환 데이터 수집 | 못 이긴 경매의 잠재 성과를 모름 | Inverse Propensity Weighting |
 | **지연 피드백** | 전환은 클릭 후 수 시간~수 일 후 발생 | 최신 데이터에 전환 라벨 누락 | Attribution Window, FSIW |
 | **분포 변화** | 유저 행동, 시즌, 경쟁 환경 변화 | 어제의 모델이 오늘 부정확 | 온라인 학습, 주기적 재학습 |
-| **숨겨진 데이터** | 패찰 시 경쟁자 가격 미관측 | 시장 분포 과소추정 → 과도한 shading | Censored Regression, Survival Analysis |
+| **Censored Data** | 패찰 시 경쟁자 가격 미관측 | 시장 분포 과소추정 → 과도한 shading | Censored Regression, Survival Analysis |
 
 ### 두뇌 층은 한 바퀴 도는 데 몇 시간 걸리나
 
@@ -640,7 +640,7 @@ for n in (1, 4, 24):
 </div>
 <div class="chart-timeline-legend-item">
 <div class="chart-timeline-legend-dot" style="background:rgba(255,99,132,0.8);"></div>
-<span><strong>클릭 시 (수 초)</strong> &mdash; pCVR 모델 (사후 분석) + pCTR 학습 데이터 수집</span>
+<span><strong>클릭 시 (수 초)</strong> &mdash; pCTR 라벨(클릭) 수집 + pCVR 학습 표본 생김(전환 라벨은 나중에)</span>
 </div>
 <div class="chart-timeline-legend-item">
 <div class="chart-timeline-legend-dot" style="background:rgba(176,38,255,0.8);"></div>
@@ -653,7 +653,7 @@ for n in (1, 4, 24):
 |----------|------|---------|-------------|
 | 페이지 방문 | 입찰 요청 발생 | **타겟팅 모델** | 이 유저가 캠페인 타겟에 맞는가? |
 | 광고 노출 전 | 입찰 결정 (~10ms) | **pCTR** + **pCVR** + **Bid Shading** | 클릭 확률, 전환 확률 → 참 가치 → 최적 입찰가 |
-| 클릭 | 수 초 내 | **pCVR** (사후 분석) | 클릭 피드백으로 pCTR 모델 업데이트 |
+| 클릭 | 수 초 내 | 없음 (로그만 남김) | 클릭은 pCTR 라벨, 클릭한 노출은 pCVR 학습 표본 |
 | 전환 | 수 시간~수 일 후 | **어트리뷰션 모델** | 어떤 노출/클릭이 전환에 기여했는가? |
 
 ---
@@ -669,7 +669,7 @@ for n in (1, 4, 24):
 | [LinUCB](demo-linucb.html) | 개인화 광고 선택 | **유저 Feature**를 활용한 pCTR 예측의 기초 원리 |
 | [RTB Auction](demo-rtb.html) | 광고 거래소 경매 | pCTR × pCVR × ConvValue가 입찰가로 변환되는 과정 |
 | [Bid Landscape](demo-bid-landscape.html) | 입찰 전략 분석 | pCTR 정확도가 최적 입찰가에 미치는 영향 |
-| [Bid Shading](demo-bid-shading.html) | 입찰 최적화 + 숨겨진 데이터 | 1st Price에서 Shading이 필수인 이유 + 관측 불가 문제 |
+| [Bid Shading](demo-bid-shading.html) | 입찰 최적화 + Censored Data | 1st Price에서 Shading이 필수인 이유 + 관측 불가 문제 |
 
 ### 추천 학습 순서
 
@@ -701,7 +701,7 @@ for n in (1, 4, 24):
 |---|---|---|---|
 | Publisher → SSP | 있음 | 10~20% | 매체의 실제 실수령액 |
 | SSP → 광고 거래소 | 있음 | 10~20% | 다른 SSP가 받은 바닥값 |
-| 광고 거래소 → DSP | 있음 | 10~20% | 패찰 시 경쟁자 입찰가 |
+| 광고 거래소 → DSP | 있음 | 없음 (거래소 몫은 위 줄) | 패찰 시 경쟁자 입찰가 |
 | DSP → Advertiser | 있음 | 5~20% | 각 단계의 실제 수수료율 |
 | DSP ↔ pCTR/pCVR (두 층 연결선) | 없음 | 0% | 없음 |
 
@@ -723,7 +723,7 @@ for n in (1, 4, 24):
 
 2. **모델링은 입찰의 시작일 뿐입니다.** pCTR → 참 가치 → Bid Shading → 예산 페이싱까지 end-to-end 파이프라인을 이해해야 합니다. 그래야 모델 개선의 방향을 잡을 수 있습니다.
 
-3. **피드백 루프의 함정에 주의해야 합니다.** 선택 편향, 지연 피드백, 숨겨진 데이터는 모델 학습 데이터 자체를 오염시킵니다. 이 구조적 문제를 모르면 모델 정확도를 올려도 비즈니스 성과가 안 따라옵니다.
+3. **피드백 루프의 함정에 주의해야 합니다.** 선택 편향, 지연 피드백, Censored Data는 모델 학습 데이터 자체를 오염시킵니다. 이 구조적 문제를 모르면 모델 정확도를 올려도 비즈니스 성과가 안 따라옵니다.
 
 4. **캘리브레이션이 AUC보다 중요할 수 있습니다.** 입찰 시스템에서는 "얼마나 정확한 확률인가"(calibration)가 "순서를 잘 맞추는가"(AUC)보다 직접적으로 비용에 영향을 미칩니다.
 

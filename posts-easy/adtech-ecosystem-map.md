@@ -601,7 +601,7 @@ $$V = pCTR(x) \times pCVR(x) \times \underbrace{\text{Avg Revenue}}_{\text{평�
 <span class="chart-layer-item orange">선택 편향(Selection Bias)</span>
 <span class="chart-layer-item orange">지연 피드백</span>
 <span class="chart-layer-item orange">분포 변화(Distribution Shift)</span>
-<span class="chart-layer-item orange">숨겨진 데이터(Censored Data)</span>
+<span class="chart-layer-item orange">Censored Data</span>
 </div>
 </div>
 </div>
@@ -622,7 +622,7 @@ $$V = pCTR(x) \times pCVR(x) \times \underbrace{\text{Avg Revenue}}_{\text{평�
 | **선택 편향** | 낙찰한 광고만 클릭/전환 데이터 수집 | 못 이긴 경매의 잠재 성과를 모름 | Inverse Propensity Weighting |
 | **지연 피드백** | 전환은 클릭 후 수 시간~수 일 후 발생 | 최신 데이터에 전환 라벨 누락 | Attribution Window, FSIW |
 | **분포 변화** | 유저 행동, 시즌, 경쟁 환경 변화 | 어제의 모델이 오늘 부정확 | 온라인 학습, 주기적 재학습 |
-| **숨겨진 데이터** | 패찰 시 경쟁자 가격 미관측 | 시장 분포 과소추정 → 과도한 shading | Censored Regression, Survival Analysis |
+| **Censored Data** | 패찰 시 경쟁자 가격 미관측 | 시장 분포 과소추정 → 과도한 shading | Censored Regression, Survival Analysis |
 
 선택 편향(Selection Bias)은 낙찰한 광고에서만 클릭과 전환 데이터가 모이는 탓에 못 이긴 경매에서 그 광고가 냈을 성과를 모르는 문제입니다. 대응 방법은 데이터에 들어올 확률이 낮았던 표본에 큰 가중치를 주어 치우침을 되돌리는 Inverse Propensity Weighting 입니다.
 
@@ -630,7 +630,7 @@ $$V = pCTR(x) \times pCVR(x) \times \underbrace{\text{Avg Revenue}}_{\text{평�
 
 분포 변화(Distribution Shift)는 유저 행동, 시즌, 경쟁 환경이 변해 어제의 모델이 오늘은 부정확해지는 문제입니다. 새 데이터가 들어오는 대로 모델을 조금씩 고치는 온라인 학습과 주기적 재학습으로 대응합니다.
 
-패찰했을 때(경매에서 졌을 때)는 경쟁자가 내 입찰가보다 높게 불렀다는 것만 알 뿐 얼마를 불렀는지는 보이지 않으므로 그 경매의 기록은 숨겨진 데이터(Censored Data)가 됩니다. 보이지 않는 가격 탓에 DSP 는 시장 분포를 실제보다 낮게 추정하고 그 결과 입찰가를 지나치게 깎습니다(과도한 shading). 대응 방법은 이런 데이터를 다루는 통계 방법인 Censored Regression(중도절단 회귀)과 Survival Analysis(생존 분석)입니다.
+패찰했을 때(경매에서 졌을 때)는 경쟁자가 내 입찰가보다 높게 불렀다는 것만 알 뿐 얼마를 불렀는지는 보이지 않으므로 그 경매의 기록은 Censored Data(중도절단 데이터)가 됩니다. 보이지 않는 가격 탓에 DSP 는 시장 분포를 실제보다 낮게 추정하고 그 결과 입찰가를 지나치게 깎습니다(과도한 shading). 대응 방법은 이런 데이터를 다루는 통계 방법인 Censored Regression(중도절단 회귀)과 Survival Analysis(생존 분석)입니다.
 
 ### 두뇌 층이 한 바퀴 도는 시간
 
@@ -712,7 +712,7 @@ for n in (1, 4, 24):
 </div>
 <div class="chart-timeline-legend-item">
 <div class="chart-timeline-legend-dot" style="background:rgba(255,99,132,0.8);"></div>
-<span><strong>클릭 시 (수 초)</strong> &mdash; pCVR 모델 (사후 분석) + pCTR 학습 데이터 수집</span>
+<span><strong>클릭 시 (수 초)</strong> &mdash; pCTR 라벨(클릭) 수집 + pCVR 학습 표본 생김(전환 라벨은 나중에)</span>
 </div>
 <div class="chart-timeline-legend-item">
 <div class="chart-timeline-legend-dot" style="background:rgba(176,38,255,0.8);"></div>
@@ -725,12 +725,12 @@ for n in (1, 4, 24):
 |----------|------|---------|-------------|
 | 페이지 방문 | 입찰 요청 발생 | **타겟팅 모델** | 이 유저가 캠페인 타겟에 맞는가? |
 | 광고 노출 전 | 입찰 결정 (~10ms) | **pCTR** + **pCVR** + **Bid Shading** | 클릭 확률, 전환 확률 → 참 가치 → 최적 입찰가 |
-| 클릭 | 수 초 내 | **pCVR** (사후 분석) | 클릭 피드백으로 pCTR 모델 업데이트 |
+| 클릭 | 수 초 내 | 없음 (로그만 남김) | 클릭은 pCTR 라벨, 클릭한 노출은 pCVR 학습 표본 |
 | 전환 | 수 시간~수 일 후 | **어트리뷰션 모델** | 어떤 노출/클릭이 전환에 기여했는가? |
 
 뉴스 앱을 열어 기사 페이지가 로딩되면서 입찰 요청이 생기면 타겟팅 모델이 이 유저가 캠페인 타겟에 맞는지, 이 유저에게 광고를 보여 줄지를 판단합니다. 광고가 노출되기 전 약 10ms 안에는 pCTR 모델과 pCVR 모델이 클릭 확률과 전환 확률을 예측하고 Bid Shading 이 얼마에 입찰할지 정합니다. 두 확률에서 참 가치를 거쳐 최적 입찰가로 가는 순서는 4절의 자동 입찰 파이프라인과 같습니다.
 
-노출 뒤 수 초 안에 유저가 광고를 클릭하면 랜딩 페이지(광고를 누르면 열리는 광고주의 페이지)로 넘어갑니다. 이 클릭 피드백은 pCTR 모델을 업데이트하는 학습 데이터로 모입니다. pCVR 모델은 이 시점에 사후 분석으로 개입합니다.
+노출 뒤 수 초 안에 유저가 광고를 클릭하면 랜딩 페이지(광고를 누르면 열리는 광고주의 페이지)로 넘어갑니다. 이 클릭 피드백은 pCTR 모델을 업데이트하는 학습 데이터로 모입니다. 클릭한 노출은 pCVR 모델의 학습 표본이 되고 전환 라벨은 나중에 붙습니다.
 
 장바구니에 담고 결제를 마치는 전환은 수 시간에서 수 일 뒤에 일어납니다. 그때 어트리뷰션 모델이 어떤 노출과 클릭이 이 전환에 기여했는지 판단합니다. 어트리뷰션(Attribution)은 전환 한 건의 공을 그 전에 유저가 본 광고 노출과 클릭에 나누는 방법입니다.
 
@@ -749,7 +749,7 @@ for n in (1, 4, 24):
 | [LinUCB](demo-linucb.html) | 개인화 광고 선택 | **유저 Feature**를 활용한 pCTR 예측의 기초 원리 |
 | [RTB Auction](demo-rtb.html) | 광고 거래소 경매 | pCTR × pCVR × ConvValue가 입찰가로 변환되는 과정 |
 | [Bid Landscape](demo-bid-landscape.html) | 입찰 전략 분석 | pCTR 정확도가 최적 입찰가에 미치는 영향 |
-| [Bid Shading](demo-bid-shading.html) | 입찰 최적화 + 숨겨진 데이터 | 1st Price에서 Shading이 필수인 이유 + 관측 불가 문제 |
+| [Bid Shading](demo-bid-shading.html) | 입찰 최적화 + Censored Data | 1st Price에서 Shading이 필수인 이유 + 관측 불가 문제 |
 
 표의 Bid Landscape 는 입찰가에 따라 낙찰 확률과 비용이 어떻게 달라지는지 보여 주는 분석입니다.
 
@@ -785,13 +785,13 @@ for n in (1, 4, 24):
 |---|---|---|---|
 | Publisher → SSP | 있음 | 10~20% | 매체의 실제 실수령액 |
 | SSP → 광고 거래소 | 있음 | 10~20% | 다른 SSP가 받은 바닥값 |
-| 광고 거래소 → DSP | 있음 | 10~20% | 패찰 시 경쟁자 입찰가 |
+| 광고 거래소 → DSP | 있음 | 없음 (거래소 몫은 위 줄) | 패찰 시 경쟁자 입찰가 |
 | DSP → Advertiser | 있음 | 5~20% | 각 단계의 실제 수수료율 |
 | DSP ↔ pCTR/pCVR (두 층 연결선) | 없음 | 0% | 없음 |
 
 표에서 요점은 마지막 줄입니다. DSP ↔ pCTR/pCVR 연결선은 회사 경계가 없어 수수료가 0% 이고 끊기는 정보도 없습니다. 두 층을 연결하는 이 세로선만 어느 무대에서도 경계를 넘지 않습니다. 앞 구간이 떼고 남은 금액에 다음 구간의 수수료율이 다시 적용되어 비율이 곱해지는 계산은 [DSP, SSP, Exchange](post.html?id=dsp-ssp-exchange) 글에 있습니다.
 
-광고 거래소 → DSP 구간에서 패찰 시 경쟁자 입찰가가 넘어가지 않으므로 DSP 쪽에는 5절의 숨겨진 데이터 문제가 생깁니다.
+광고 거래소 → DSP 구간에서 패찰 시 경쟁자 입찰가가 넘어가지 않으므로 DSP 쪽에는 5절의 Censored Data 문제가 생깁니다.
 
 :::deep 경계를 넘는 화살표의 내용 — OpenRTB 입찰 요청의 뼈대
 회사 경계를 넘는 화살표에는 OpenRTB(회사 사이에 오가는 입찰 요청과 응답의 형식을 정한 공개 규격)가 정한 서식의 JSON 이 담깁니다. 그 뼈대는 `imp`(지면 크기, 바닥값), `site`/`app`, `device`, `user`, `tmax`(제한시간)입니다. 이 요청에 없는 값은 아무리 좋은 모델이라도 쓸 수 없습니다.
@@ -809,7 +809,7 @@ for n in (1, 4, 24):
 
 2. **모델링은 입찰의 시작일 뿐입니다.** pCTR → 참 가치 → Bid Shading → 예산 페이싱까지 처음부터 끝까지(end-to-end) 이어지는 파이프라인을 이해해야 모델을 어느 방향으로 개선할지 정할 수 있습니다.
 
-3. **피드백 루프의 함정에 주의해야 합니다.** 선택 편향, 지연 피드백, 숨겨진 데이터는 모델이 학습하는 데이터 자체를 오염시킵니다. 이런 구조적인 문제를 모르면 모델 정확도를 올려도 비즈니스 성과가 따라오지 않습니다.
+3. **피드백 루프의 함정에 주의해야 합니다.** 선택 편향, 지연 피드백, Censored Data 는 모델이 학습하는 데이터 자체를 오염시킵니다. 이런 구조적인 문제를 모르면 모델 정확도를 올려도 비즈니스 성과가 따라오지 않습니다.
 
 4. **캘리브레이션이 AUC 보다 중요할 수 있습니다.** pCTR 값이 참 가치에 그대로 곱해져 입찰가로 이어지므로, 입찰 시스템에서는 확률이 얼마나 정확한가(calibration)가 순서를 잘 맞추는가(AUC)보다 비용에 더 직접 영향을 줍니다.
 

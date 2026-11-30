@@ -487,13 +487,13 @@
           ' "collect_ts":1786864106402,"process_ts":1786864107310,"schema":"impression.confirm.v1"}' +
           (n > 1 ? '\n… 같은 모양으로 ' + n + '건 …' : '');
       case 'kafka':
-        return 'topic ' + topic + ', partition 5, offset 8412\n' +
+        return 'topic ' + topic + ', partition 5, offset 841236\n' +
           'key   b\'r-8f21\'                                   6 B\n' +
           'value 배치로 묶여 압축된 바이트 — 브로커는 안 열어 본다' +
           (n > 1 ? '\n' + n + '건이 각자 한 레코드로 들어가 있다' : '');
       default:
         return 'ConsumerRecord(\n' +
-          '    topic=\'' + topic + '\', partition=5, offset=8412,\n' +
+          '    topic=\'' + topic + '\', partition=5, offset=841236,\n' +
           '    key=b\'r-8f21\',\n' +
           '    value=b\'{"req_id":"r-8f21","event":"impression_confirm",…}\',\n' +
           '    serialized_value_size=308,\n)' +

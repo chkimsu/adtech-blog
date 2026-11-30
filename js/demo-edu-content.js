@@ -1272,7 +1272,7 @@ window.DEMO_EDU = {
                 el.dataset.eduSaid = on;
                 return on === '1'
                     ? '수집 에이전트를 멈췄습니다. 앞단(앱, 수집 서버)은 아무 영향을 안 받고 <strong>로컬 파일만 찹니다</strong>. 100GB면 113시간을 버팁니다.'
-                    : '에이전트를 다시 켰습니다. 쌓인 것을 따라잡는 동안에도 새 줄은 초당 2,665건씩 들어옵니다.';
+                    : '에이전트를 다시 켰습니다. 쌓인 것을 따라잡는 동안에도 새 줄은 초당 686줄씩 들어옵니다.';
             },
             '#lh-stop-kafka-label': ({ el }) => {
                 const on = document.getElementById('lh-stop-kafka').checked ? '1' : '0';

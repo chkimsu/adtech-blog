@@ -24,39 +24,75 @@
   // 0) 글에서 가져온 상수
   // ==========================================
 
-  // bytes 는 "클릭 한 건" 기준이다 — 글 9절 표의 ①③④⑤⑥⑦⑧ 값이다.
+  // bytes 는 "클릭 한 건" 기준이다 — 글 7절 표의 ①③④⑤⑥ 값(110, 183, 346, 309 B)이다.
   // ms 도 클릭 한 건이 그 층에서 기다린 시간이다. kafka 만 null 인데,
   // 7일은 "다음 자리로 가려고 기다린 시간"이 아니라 "놓인 뒤 안 지워지는 기한"이라
-  // 나머지 다섯과 같은 축에 못 올린다(글 9절이 짚은 그 구분이다).
+  // 나머지 다섯과 같은 축에 못 올린다.
   //
   // collector 의 642 ms 는 글 표의 ③ 수집 서버 2 ms + ④ 로컬 파일 640 ms 다.
   // 이 데모는 그 둘을 한 층으로 합쳐 여섯 층으로 그린다. 화면의 축척 상자에 적어 뒀다.
+  //
+  // kafka 와 consumer 는 글 표에 없다. 글은 브로커 문 앞에서 끝나고 두 층은 이 데모가 더했다.
+  //   kafka 38.4 B — 글은 「디스크에 실제로 앉는 크기는 309바이트보다 훨씬 작습니다」(6절 끝)
+  //     까지만 적는다. 그래서 6절 JSON 을 건마다 다른 값(req_id, ad_id, campaign_id,
+  //     advertiser_id, cost, slot, client_ip, device, os, 시각 둘, latency_ms)만 흩어 500건 묶고
+  //     gzip 레벨 6 으로 압축해 건당 크기를 셌다. 옛 판 글이 36.6 B 를 낸 방법(시드 11, 500건,
+  //     건마다 줄바꿈)을 필드 15개에 그대로 옮긴 것이다.
+  //   consumer 309 B — 압축이 풀린 값이라 ⑥ 과 같다.
+  //   consumer 900 ms — 글에 없는 값이다. 대시보드는 1초마다 읽으니(pipeline-push-and-pull 7절)
+  //     다음 읽기까지 0~1,000 ms 를 기다린다. 그 안의 값으로 옛 판 글의 900 ms 를 그대로 쓴다.
   var HOPS = [
-    { key: 'sdk', label: '앱 SDK', bytes: 102, ms: 0, cap: 30 },
-    { key: 'collector', label: '수집 서버 + 로컬 파일', bytes: 169, ms: 642, cap: 60 },
-    { key: 'agent', label: '수집 에이전트', bytes: 169, ms: 46, cap: 10 },
-    { key: 'transform', label: '변환기', bytes: 308, ms: 220, cap: 10 },
-    { key: 'kafka', label: 'Kafka 브로커', bytes: 36.6, ms: null, cap: 40 },
-    { key: 'consumer', label: 'consumer', bytes: 308, ms: 900, cap: 30 }
+    { key: 'sdk', label: '앱 SDK', bytes: 110, ms: 0, cap: 30 },
+    { key: 'collector', label: '수집 서버 + 로컬 파일', bytes: 183, ms: 642, cap: 60 },
+    { key: 'agent', label: '수집 에이전트', bytes: 346, ms: 46, cap: 10 },
+    { key: 'transform', label: '변환기', bytes: 309, ms: 220, cap: 10 },
+    { key: 'kafka', label: 'Kafka 브로커', bytes: 38.4, ms: null, cap: 40 },
+    { key: 'consumer', label: 'consumer', bytes: 309, ms: 900, cap: 30 }
   ];
   var LAST = HOPS.length - 1;
 
-  // 글 3절·5절이 적어 둔 문자열 그대로. 바이트는 여기서 세어 쓴다.
-  var CLICK_HEAD = '10.2.31.7 2026-08-16T16:48:21+09:00 POST /v1/e 204 0.002 "MyApp/3.2.1 (iPhone; iOS 19.2)" ';
-  var CLICK_BODY = '{"t":"clk","rid":"r-8f21","ad":9931,"s":"main_top","ts":1786866501234,"seq":47}';
-  var IMP_HEAD = '10.2.31.7 2026-08-16T16:08:26+09:00 POST /v1/e 204 0.004 "MyApp/3.2.1 (iPhone; iOS 19.2)" ';
-  // 글 5절의 노출 배치 한 줄에 실제로 들어 있던 네 건. 배치를 늘리면 이 넷을 돌려 쓴다.
+  // 글 1·3·5·6절이 적어 둔 문자열 그대로(쉬운 판 글도 같은 문자열이다). 바이트는 여기서 세어 쓴다.
+  // 1절 객체는 글에 두 줄로 적혀 있다. 110 B 는 그 둘을 한 칸 띄어 이은 한 줄을 센 값이다.
+  var CLICK_OBJ = 'ClickEvent(event="click", ad_id=9931, slot="main_top", req_id="r-8f21", ' +
+    'ts=1786866501234, tz=540, sdk="3.2.1")';
+  // 3절 한 줄(183 B)을 서버가 붙인 앞부분(98 B)과 2절 요청 본문(85 B)으로 나눠 둔다.
+  var CLICK_HEAD = '121.130.8.24 2026-08-16T16:48:21+09:00 POST /v1/events 204 0.002 "AdSDK/3.2.1 (iPhone; iOS 19.2)" ';
+  var CLICK_BODY = '{"event":"click","ad_id":9931,"slot":"main_top","req_id":"r-8f21","ts":1786866501234}';
+  var IMP_HEAD = '121.130.8.24 2026-08-16T16:08:26+09:00 POST /v1/events 204 0.004 "AdSDK/3.2.1 (iPhone; iOS 19.2)" ';
+  // 글 5절의 노출 배치 한 줄(394 B)에 실제로 들어 있던 네 건. 배치를 늘리면 이 넷을 돌려 쓴다.
   var IMP_ELS = [
-    '{"rid":"r-8f21","ad":9931,"s":"main_top","ts":1786864101118,"seq":11}',
-    '{"rid":"r-9d55","ad":8820,"s":"feed_2","ts":1786864101173,"seq":12}',
-    '{"rid":"r-4a17","ad":7715,"s":"feed_7","ts":1786864101241,"seq":13}',
-    '{"rid":"r-2e93","ad":6604,"s":"feed_12","ts":1786864101305,"seq":14}'
+    '{"req_id":"r-8f21","ad_id":9931,"slot":"main_top","ts":1786864101118}',
+    '{"req_id":"r-9d55","ad_id":8820,"slot":"feed_2","ts":1786864101173}',
+    '{"req_id":"r-4a17","ad_id":7715,"slot":"feed_7","ts":1786864101241}',
+    '{"req_id":"r-2e93","ad_id":6604,"slot":"feed_12","ts":1786864101305}'
   ];
-  // 액세스 로그 줄에서 서버가 앞에 붙이는 부분. 90 B 다(글 3절).
-  // 에이전트가 배치를 건별로 쪼개면 이 90 B 가 건마다 다시 붙는다.
-  var LOG_PREFIX_BYTES = 90;
+  // 액세스 로그 줄에서 서버가 앞에 붙이는 부분. 98 B 다(글 3절).
+  // 에이전트가 배치를 건별로 쪼개면 이 98 B 가 건마다 다시 붙는다.
+  var LOG_PREFIX_BYTES = 98;
+  // 5절 envelope(346 B). 원문 한 줄이 message 에 JSON 문자열로 들어간다.
+  var CLICK_ENV = envelope('2026-08-16T07:48:22.104Z', '88213', CLICK_HEAD + CLICK_BODY);
+  // envelope 에서 message 값을 뺀 틀의 바이트. 쪼갠 노출 건도 같은 틀에 담긴다고 보고 센다
+  // (읽은 시각은 같은 길이이고, 노출 줄의 offset 은 글에 없어 클릭 줄과 같은 다섯 자리로 본다).
+  var ENV_FRAME_BYTES = b(CLICK_ENV) - b(JSON.stringify(CLICK_HEAD + CLICK_BODY));
+  // 6절 변환기 출력(309 B, 필드 15개)
+  var CLICK_REC = '{"event":"click","ad_id":9931,"slot":"main_top","req_id":"r-8f21",' +
+    '"campaign_id":5502,"advertiser_id":311,"cost":182.4,"media":"A앱",' +
+    '"client_ip":"121.130.8.24","device":"iPhone","os":"iOS 19.2",' +
+    '"event_time":"2026-08-16T16:48:21+09:00","ingest_time":"2026-08-16T16:48:22.104+09:00",' +
+    '"status":204,"latency_ms":2}';
+  // 노출 레코드는 글에 없다. CLICK_REC 의 필드 15개를 같은 순서로 두고 값만 노출 첫 건으로 바꿨다.
+  //   event, req_id, ad_id, slot — 5절 노출 줄 / client_ip, device, os, status, latency_ms — 그 줄 앞부분
+  //   event_time — 첫 건 ts 1786864101118 을 클릭처럼 초까지 / campaign_id, advertiser_id, cost,
+  //   media — 6절 표대로 ad_id 에서 오니 클릭과 같다 / ingest_time — 클릭은 서버가 받은 16:48:21 의
+  //   1.104초 뒤라 노출도 받은 16:08:26 의 1.104초 뒤로 둔다(아래 envelope 의 읽은 시각도 같다)
+  var IMP_REC = '{"event":"imp","ad_id":9931,"slot":"main_top","req_id":"r-8f21",' +
+    '"campaign_id":5502,"advertiser_id":311,"cost":182.4,"media":"A앱",' +
+    '"client_ip":"121.130.8.24","device":"iPhone","os":"iOS 19.2",' +
+    '"event_time":"2026-08-16T16:08:21+09:00","ingest_time":"2026-08-16T16:08:27.104+09:00",' +
+    '"status":204,"latency_ms":4}';
+  var IMP_READ_AT = '2026-08-16T07:08:27.104Z';
 
-  var REAL_EVENTS_PER_SEC = 2665;   // 글 3절 표 — Kafka 로 흘러 들어가는 이벤트
+  var REAL_EVENTS_PER_SEC = 2665;   // 글 5절 — Kafka 로 나가는 이벤트
   var REAL_CLICK_EVERY = 101;       // 하루 이벤트 2억 3,028만 ÷ 클릭 228만
 
   // 화면 축척 — 실제 초당 2,665건을 다 그릴 수 없다.
@@ -112,20 +148,40 @@
     return a;
   }
 
-  function impBody(n) { return '{"t":"imp","e":[' + impEls(n).join(',') + ']}'; }
+  function impBody(els) { return '{"event":"imp","e":[' + els.join(',') + ']}'; }
+
+  // 노출 한 건의 SDK 객체. 글 1절 ClickEvent 와 같은 필드 순서이고 값은 그 건의 것이다.
+  // tz, sdk 는 한 세션 동안 안 바뀌는 값이라(글 2절) 클릭과 같다.
+  function impObj(e) {
+    var o = JSON.parse(e);
+    return 'ImpEvent(event="imp", ad_id=' + o.ad_id + ', slot="' + o.slot + '", req_id="' + o.req_id +
+      '", ts=' + o.ts + ', tz=540, sdk="3.2.1")';
+  }
+
+  // 글 5절 envelope 의 모양. 원문은 고치지 않고 message 에 문자열로 넣는다.
+  function envelope(readAt, offset, line) {
+    return '{"@timestamp":"' + readAt + '","host":{"name":"web-03"},' +
+      '"log":{"file":{"path":"/var/log/nginx/event.log"},"offset":' + offset + '},' +
+      '"message":' + JSON.stringify(line) + '}';
+  }
 
   // 요청 하나가 그 층에서 차지하는 바이트.
   // 클릭은 글이 확정한 값을 그대로 쓴다. 노출은 묶인 건수에 따라 달라져서 세어 쓴다.
   function reqBytes(kind, hopIdx, n) {
     if (kind === 'click') return HOPS[hopIdx].bytes;
+    var els = impEls(n);
     switch (HOPS[hopIdx].key) {
-      case 'sdk': return 102 * n;
-      case 'collector': return b(IMP_HEAD + impBody(n));
-      // 에이전트가 건별로 쪼갠 뒤라 앞부분 90 B 가 건마다 다시 붙는다
-      case 'agent': return impEls(n).reduce(function (s, e) { return s + LOG_PREFIX_BYTES + b(e); }, 0);
-      case 'transform': return 308 * n;
-      case 'kafka': return 36.6 * n;
-      default: return 308 * n;
+      case 'sdk': return els.reduce(function (s, e) { return s + b(impObj(e)); }, 0);
+      case 'collector': return b(IMP_HEAD + impBody(els));
+      // 에이전트는 e 배열만 건별로 나누고 나머지는 그대로 둔다. 그래서 앞부분 98 B 와
+      // envelope 틀이 건마다 다시 붙는다
+      case 'agent': return els.reduce(function (s, e) {
+        return s + ENV_FRAME_BYTES + b(JSON.stringify(IMP_HEAD + impBody([e])));
+      }, 0);
+      case 'kafka': return HOPS[hopIdx].bytes * n;
+      // 변환기와 consumer — 노출 레코드는 첫 건(IMP_REC)으로 세어 건수를 곱한다.
+      // 다른 세 건의 campaign_id, advertiser_id, cost 는 글에 없어 따로 셀 수 없다
+      default: return b(IMP_REC) * n;
     }
   }
 
@@ -339,7 +395,7 @@
           (p.kind === 'imp' && p.n >= 12 ? ' is-fat2' : p.kind === 'imp' && p.n >= 5 ? ' is-fat' : '') +
           (state.selected === p ? ' is-selected' : '');
         if (node.className !== cls) node.className = cls;
-        var label = (p.kind === 'click' ? '클릭 1건' : '노출 확인 ' + p.n + '건') +
+        var label = (p.kind === 'click' ? '클릭 1건' : '노출 ' + p.n + '건') +
           ', ' + HOPS[i].label + ', 눌러서 자세히';
         if (node.getAttribute('aria-label') !== label) node.setAttribute('aria-label', label);
         node.style.left = x.toFixed(2) + '%';
@@ -426,77 +482,66 @@
   function fmtMs(v) { return Math.round(v).toLocaleString() + ' ms'; }
 
   // 그 층에서 이 건이 실제로 어떤 글자로 있나. 글에서 그대로 가져온 것들이다.
+  // 줄바꿈만 이 칸에 맞춰 넣는다 — JSON 은 필드 사이에, 로그 줄은 앞부분과 본문 사이에.
+  function wrapAt(s, keys) {
+    keys.forEach(function (k) { s = s.replace(',"' + k + '":', ',\n "' + k + '":'); });
+    return s;
+  }
+
+  // 읽는 쪽이 받는 레코드 모양 — Kafka 편 6절의 그 다섯 줄이다. key 는 req_id 다.
+  function record(topic, offset, value) {
+    return 'topic     ' + topic + '\npartition 5\noffset    ' + offset +
+      '\nkey       r-8f21\nvalue     ' + value;
+  }
+
   function shapeAt(hopIdx, kind, n) {
     var key = HOPS[hopIdx].key;
+    // 노출 topic 이름은 두 글 어디에도 없다. Kafka 편의 ad.impression 은 bidder 가 넣는 줄이라
+    // SDK 가 보낸 노출은 거기 섞지 않고 따로 둔다(옛 판 글이 쓰던 이름 그대로).
     var topic = kind === 'click' ? 'ad.click' : 'ad.impression.confirm';
+    var offset = kind === 'click' ? '8412' : '841236';
     var more = n > 1 ? '\n  … 노출 ' + (n - 1) + '건 더 …' : '';
+    var envKeys = ['log', 'message'];
+    var recKeys = ['campaign_id', 'client_ip', 'event_time', 'ingest_time'];
+    var stored = '배치로 묶여 압축된 바이트 — 브로커는 안 열어 본다';
 
     if (kind === 'click') {
       switch (key) {
         case 'sdk':
-          return 'ClickEvent(t="clk", rid="r-8f21", ad=9931, s="main_top",\n' +
-            '           ts=1786866501234, seq=47, tz=540, sdk="3.2.1")';
+          return CLICK_OBJ.replace(', ts=', ',\n           ts=');
         case 'collector':
           return CLICK_HEAD + '\n' + CLICK_BODY;
         case 'agent':
-          return '{"remote":"10.2.31.7","ts":"2026-08-16T16:48:21+09:00",\n' +
-            ' "method":"POST","uri":"/v1/e","status":"204","rt":"0.002",\n' +
-            ' "agent":"MyApp/3.2.1 (iPhone; iOS 19.2)",\n' +
-            ' "body":"{\\"t\\":\\"clk\\",\\"rid\\":\\"r-8f21\\",\\"ad\\":9931,…}"}';
-        // 필드 17개다 — 글 6절 파이썬 출력의 그 17개와 하나씩 같다.
-        // 층 설명("8개에서 17개로 늘고")과 이 줄이 안 맞으면 세어 본 독자가 걸린다.
+          return wrapAt(CLICK_ENV, envKeys);
+        // 필드 15개다 — 글 6절 출력의 그 15개와 하나씩 같다.
+        // 층 설명("4개에서 15개가 되고")과 이 줄이 안 맞으면 세어 본 독자가 걸린다.
         case 'transform':
-          return '{"req_id":"r-8f21","event":"click","ad_id":9931,"slot":"main_top",\n' +
-            ' "seq":47,"app_ver":"3.2.1","device":"iPhone","os":"iOS","os_ver":"19.2",\n' +
-            ' "region":"KR-11","campaign_id":5502,"advertiser_id":311,"media":"A앱",\n' +
-            ' "event_ts":1786866501234,"collect_ts":1786866501402,\n' +
-            ' "process_ts":1786866502310,"schema":"click.v3"}';
+          return wrapAt(CLICK_REC, recKeys);
         case 'kafka':
-          return 'topic ' + topic + ', partition 5, offset 8412\n' +
-            'key   b\'r-8f21\'                                   6 B\n' +
-            'value 배치로 묶여 압축된 바이트 — 브로커는 안 열어 본다';
+          return record(topic, offset, stored);
         default:
-          return 'ConsumerRecord(\n' +
-            '    topic=\'' + topic + '\', partition=5, offset=8412,\n' +
-            '    timestamp=1786866502310, timestamp_type=0,\n' +
-            '    key=b\'r-8f21\',\n' +
-            '    value=b\'{"req_id":"r-8f21","event":"click",…}\',\n' +
-            '    serialized_value_size=308,\n)';
+          return record(topic, offset, '{"event":"click","ad_id":9931,"slot":"main_top","req_id":"r-8f21",…}');
       }
     }
 
     switch (key) {
       case 'sdk':
-        return 'ImpEvent(t="imp", rid="r-8f21", ad=9931, s="main_top",\n' +
-          '         ts=1786864101118, seq=11, tz=540, sdk="3.2.1")' +
+        return impObj(IMP_ELS[0]).replace(', ts=', ',\n         ts=') +
           (n > 1 ? '\n… 큐에 같은 모양으로 ' + (n - 1) + '건 더 …' : '');
       case 'collector':
-        return IMP_HEAD + '\n{"t":"imp","e":[\n  ' + IMP_ELS[0] + (n > 1 ? ',' : '') + more + ']}';
+        return IMP_HEAD + '\n{"event":"imp","e":[\n  ' + IMP_ELS[0] + (n > 1 ? ',' : '') + more + ']}';
       case 'agent':
+        // 노출 줄이 파일 몇 바이트째에 있었는지는 글에 없어 offset 을 … 로 둔다
         return (n > 1 ? n + '건으로 나뉜 뒤 첫 건 —\n' : '쪼갤 것이 없어 한 건 그대로 —\n') +
-          '{"remote":"10.2.31.7","ts":"2026-08-16T16:08:26+09:00",\n' +
-          ' "method":"POST","uri":"/v1/e","status":"204","rt":"0.004",\n' +
-          ' "agent":"MyApp/3.2.1 (iPhone; iOS 19.2)",\n' +
-          ' "body":"{\\"t\\":\\"imp\\",\\"rid\\":\\"r-8f21\\",\\"ad\\":9931,…}"}';
-      // 클릭 줄과 같은 17개를 같은 순서로 채운다. 값만 노출 것이다.
+          wrapAt(envelope(IMP_READ_AT, '…', IMP_HEAD + impBody([IMP_ELS[0]])), envKeys);
+      // 클릭 레코드와 같은 15개를 같은 순서로 채운다. 값만 노출 것이다.
       case 'transform':
-        return '{"req_id":"r-8f21","event":"impression_confirm","ad_id":9931,\n' +
-          ' "slot":"main_top","seq":11,"app_ver":"3.2.1","device":"iPhone",\n' +
-          ' "os":"iOS","os_ver":"19.2","region":"KR-11","campaign_id":5502,\n' +
-          ' "advertiser_id":311,"media":"A앱","event_ts":1786864101118,\n' +
-          ' "collect_ts":1786864106402,"process_ts":1786864107310,"schema":"impression.confirm.v1"}' +
-          (n > 1 ? '\n… 같은 모양으로 ' + n + '건 …' : '');
+        return wrapAt(IMP_REC, recKeys) + (n > 1 ? '\n… 같은 모양으로 ' + n + '건 …' : '');
       case 'kafka':
-        return 'topic ' + topic + ', partition 5, offset 841236\n' +
-          'key   b\'r-8f21\'                                   6 B\n' +
-          'value 배치로 묶여 압축된 바이트 — 브로커는 안 열어 본다' +
+        return record(topic, offset, stored) +
           (n > 1 ? '\n' + n + '건이 각자 한 레코드로 들어가 있다' : '');
       default:
-        return 'ConsumerRecord(\n' +
-          '    topic=\'' + topic + '\', partition=5, offset=841236,\n' +
-          '    key=b\'r-8f21\',\n' +
-          '    value=b\'{"req_id":"r-8f21","event":"impression_confirm",…}\',\n' +
-          '    serialized_value_size=308,\n)' +
+        return record(topic, offset, '{"event":"imp","ad_id":9931,"slot":"main_top","req_id":"r-8f21",…}') +
           (n > 1 ? '\npoll() 한 번에 ' + n + '건이 같이 온다' : '');
     }
   }
@@ -550,7 +595,7 @@
 
   function rebuildDetail(p, i) {
     $('lh-where').textContent = (i + 1) + '. ' + HOPS[i].label + (p.retired ? ' (지나갔다)' : '');
-    $('lh-id').textContent = '#' + p.id + ', ' + (p.kind === 'click' ? '클릭 1건' : '노출 확인 ' + p.n + '건');
+    $('lh-id').textContent = '#' + p.id + ', ' + (p.kind === 'click' ? '클릭 1건' : '노출 ' + p.n + '건');
     $('lh-shape').textContent = shapeAt(i, p.kind, p.n);
 
     // 크기 — 요청 전체와 건당을 같이 적는다. 클릭(1건)이면 둘이 같다
@@ -560,13 +605,16 @@
 
     var hint = '';
     if (p.kind === 'imp' && HOPS[i].key === 'collector' && p.n > 1) {
-      hint = '앞부분 90 B 를 ' + p.n + '번이 아니라 한 번만 적어서 건당이 줄었다. 클릭 한 건짜리 줄은 169 B 다.';
+      hint = '앞부분 ' + LOG_PREFIX_BYTES + ' B 를 ' + p.n + '번이 아니라 한 번만 적어서 건당이 줄었다. ' +
+        '클릭 한 건짜리 줄은 ' + HOPS[1].bytes + ' B 다.';
     } else if (p.kind === 'imp' && HOPS[i].key === 'agent' && p.n > 1) {
-      hint = '쪼개면서 그 90 B 가 건마다 다시 붙어 건당이 늘었다. 아끼는 구간은 파일 한 층뿐이다.';
+      hint = '쪼개면서 그 ' + LOG_PREFIX_BYTES + ' B 가 건마다 다시 붙고 envelope 에 하나씩 담겨 건당이 늘었다. ' +
+        '아끼는 구간은 파일 한 층뿐이다.';
     } else if (p.kind === 'imp' && (HOPS[i].key === 'transform' || HOPS[i].key === 'consumer')) {
-      hint = '글은 클릭 줄만 끝까지 따라간다. 노출 줄의 필드 이름은 클릭 줄 구성을 그대로 옮긴 것이다.';
+      hint = '글은 클릭 줄만 끝까지 따라간다. 노출 레코드는 클릭 레코드의 필드 15개를 그대로 두고 값만 노출 첫 건으로 채운 것이다.';
     } else if (HOPS[i].key === 'kafka') {
-      hint = '가장 작아지는 자리다. 308 B 가 배치로 묶여 압축돼 건당 36.6 B 가 된다. Avro 면 30.0 B 다.';
+      hint = '가장 작아지는 자리다. ' + HOPS[3].bytes + ' B 가 배치로 묶여 압축돼 건당 ' + HOPS[i].bytes + ' B 가 된다. ' +
+        '글은 「309바이트보다 훨씬 작습니다」까지만 적는다. ' + HOPS[i].bytes + ' B 는 같은 모양 500건을 gzip 으로 묶어 센 값이다.';
     }
     $('lh-size-hint').textContent = hint;
 
@@ -686,7 +734,7 @@
       state.selected = p;
       state.userPicked = true;
       redraw();
-      announce((p.kind === 'click' ? '클릭 1건' : '노출 확인 ' + p.n + '건') + '을 골랐습니다. ' +
+      announce((p.kind === 'click' ? '클릭 1건' : '노출 ' + p.n + '건') + '을 골랐습니다. ' +
         '지금 ' + HOPS[p.hop].label + ' 에 있습니다.');
     });
   }

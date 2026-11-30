@@ -479,6 +479,8 @@ $\alpha = 0.5$ 로 두면 $x^{0.5}$ 는 제곱근이므로 LTV 는 eCPM 의 제�
 
 $$LTV = \sqrt{eCPM} - \beta$$
 
+참고로 검색 광고 문헌에서 squashing 이라고 부르는 방법(Lahaie & Pennock, 2007)은 순위 점수를 $\text{Bid} \times pCTR^{\alpha}$ 로 두어 pCTR 쪽에만 지수를 걸고 광고 사이의 품질 차이를 줄이는 것이라 eCPM 전체에 지수를 거는 이 절의 변환과는 방향이 다릅니다.
+
 ### Squashing 의 효과
 
 앞의 두 광고에 $\alpha = 0.5$ 를 적용하면 다음과 같습니다.

@@ -441,6 +441,8 @@ $$f(x) = x^{\alpha}, \quad 0 < \alpha < 1$$
 
 $$LTV = \sqrt{eCPM} - \beta$$
 
+참고로 검색 광고 문헌의 squashing(Lahaie & Pennock, 2007)은 순위 점수를 $\text{Bid} \times pCTR^{\alpha}$ 로 두어 pCTR 쪽에 지수를 걸고 품질 차이를 줄이는 것이라 eCPM 전체에 지수를 거는 이 절의 변환과 방향이 다릅니다.
+
 ### Squashing의 효과
 
 $\alpha = 0.5$를 적용해 보겠습니다.

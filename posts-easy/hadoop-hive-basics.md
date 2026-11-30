@@ -84,7 +84,7 @@ HDFS 에 흩어 둔 조각 3개의 행을 실제로 세려면 계산을 어느 �
 
 ResourceManager 는 클러스터 전체의 CPU 와 메모리를 큐라는 줄로 나눠 두는데, 큐는 서버가 아니라 팀마다 또는 용도마다 자원을 얼마나 쓸 수 있는지 정해 둔 줄입니다. 지훈 씨가 받은 주소의 마지막 부분 `tez.queue.name=analytics` 가 이 큐의 이름을 정합니다. 설정 이름 앞의 Tez 는 Hive 가 쿼리를 계산 조각으로 나눠 돌릴 때 쓰는 실행 엔진입니다. 클러스터의 CPU 가 1,000개이고 analytics 큐가 그 30% 를 쓸 수 있고 최대치(maximum-capacity)도 30% 로 막아 두었다면 이 큐에 들어온 쿼리들은 1,000개의 30% 인 300개 안에서 CPU 를 나눠 쓰며 300개가 모두 쓰이는 중에 들어온 새 쿼리는 큐에서 기다립니다.
 
-카드 속 내 쿼리는 ResourceManager 의 여러 큐 가운데 analytics 큐에서 자원을 받고 그 자원으로 만든 계산 조각(T)은 데이터 조각이 있는 워커로 내려갑니다.
+카드 속 내 쿼리는 ResourceManager 의 여러 큐 가운데 analytics 큐에서 자원을 받고 그 자원으로 만든 계산 조각(T)은 데이터 조각이 있는 워커로 먼저 내려갑니다.
 
 <div class="demo-embed-wrap">
 <iframe class="demo-embed" src="demo-hadoop-cards.html?embed=1&card=yarn" height="520" loading="lazy" title="YARN 카드"></iframe>

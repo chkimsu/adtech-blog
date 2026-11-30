@@ -369,7 +369,7 @@ Shared-Bottom의 치명적 약점은 **Negative Transfer**입니다. 태스크 �
 광고 시스템에서 전형적으로 나타나는 Negative Transfer는 세 가지입니다.
 
 - **CTR과 CVR의 상충**: "낚시성 크리에이티브"는 CTR이 높지만 CVR이 낮습니다. 공유 표현이 CTR 최적화 쪽으로 끌리면, CVR 예측이 악화됩니다
-- **태스크 간 데이터 규모 차이**: CTR 데이터는 CVR 대비 100배 많습니다. Gradient가 CTR에 지배되어 CVR 타워가 제대로 학습되지 않습니다
+- **태스크 간 데이터 규모 차이**: CTR 데이터는 CVR 대비 100배 많습니다. 기울기가 CTR에 지배되어 CVR 타워가 제대로 학습되지 않습니다
 - **태스크 간 최적 표현의 차이**: CTR에 유용한 low-level 표현(예: 크리에이티브 시각 피처)이 CVR에는 불필요하거나 해로울 수 있습니다
 
 이 Negative Transfer 문제를 해결하기 위해 등장한 것이 MMoE와 PLE입니다.
@@ -534,7 +534,7 @@ for name, p_cvr in WORLDS.items():
 
 ### 핵심 아이디어
 
-MMoE는 **하나의 공유 레이어** 대신 **여러 개의 Expert 네트워크**를 둡니다. 그리고 각 task에 **자신만의 Gating Network**를 붙입니다. Gate가 "어떤 Expert를 얼마나 쓸지"를 요청마다 다시 정합니다. 앞 절의 세계 B 문제를 푸는 장치가 바로 이 Gate입니다.
+MMoE는 **하나의 공유 레이어** 대신 **여러 개의 전문가 망(Expert Network)**을 둡니다. 그리고 각 task에 **자신만의 게이트 망(Gating Network)**을 붙입니다. 게이트가 "어떤 전문가를 얼마나 쓸지"를 요청마다 다시 정합니다. 앞 절의 세계 B 문제를 푸는 장치가 바로 이 게이트입니다.
 
 ```mermaid
 graph TD
@@ -603,7 +603,7 @@ graph TD
 
 ### 수식
 
-전문가 망(Expert Network)이 $n$개 있다고 합시다. 각각 $f_1$부터 $f_n$까지입니다. 태스크 $k$의 게이트 망(Gating Network)은 입력 $x$를 받아 softmax 가중치를 냅니다.
+전문가 망이 $n$개 있다고 합시다. 각각 $f_1$부터 $f_n$까지입니다. 태스크 $k$의 게이트 망은 입력 $x$를 받아 softmax 가중치를 냅니다.
 
 $$g^k(x) = \text{softmax}(W_g^k \cdot x) \in \mathbb{R}^n$$
 
@@ -777,7 +777,7 @@ $$\mathcal{L} = w_1 \cdot \mathcal{L}_{CTR} + w_2 \cdot \mathcal{L}_{CVR} + w_3 
 
 **실무 팁: Loss Scale 차이에 주의**
 
-CTR 데이터는 CVR 대비 100배 많습니다. 같은 가중치를 주면 CTR Loss의 gradient가 CVR을 압도합니다. 가장 간단한 해법은 각 task의 Loss를 그 task의 데이터 수로 나누는 것입니다. 여기서 각 task의 Loss는 3절의 평균과 달리 샘플마다 손실을 더한 합입니다.
+CTR 데이터는 CVR 대비 100배 많습니다. 같은 가중치를 주면 CTR Loss의 기울기가 CVR을 압도합니다. 가장 간단한 해법은 각 task의 Loss를 그 task의 데이터 수로 나누는 것입니다. 여기서 각 task의 Loss는 3절의 평균과 달리 샘플마다 손실을 더한 합입니다.
 
 $$\mathcal{L} = \frac{1}{N_{CTR}}\mathcal{L}_{CTR} + \frac{1}{N_{CVR}}\mathcal{L}_{CVR}$$
 
@@ -794,13 +794,13 @@ $$\mathcal{L} = \frac{1}{2\sigma_1^2}\mathcal{L}_1 + \frac{1}{2\sigma_2^2}\mathc
 
 ### GradNorm (Chen et al., 2018)
 
-각 task의 **gradient 크기**를 학습 중에 계속 지켜봅니다. gradient가 큰 task의 가중치를 낮춥니다. 그렇게 모든 task의 gradient 크기를 비슷하게 맞춰 나갑니다.
+각 task의 **기울기 크기**를 학습 중에 계속 지켜봅니다. 기울기가 큰 task의 가중치를 낮춥니다. 그렇게 모든 task의 기울기 크기를 비슷하게 맞춰 나갑니다.
 
 목표는 이렇습니다. 모든 task $k$에 대해 다음을 만족하도록 가중치 $w_k(t)$를 업데이트합니다.
 
 $$\|G_k^W(t)\| \approx \bar{G}(t) \times [r_k(t)]^\alpha$$
 
-기호를 하나씩 풀면 이렇습니다. $G_k^W(t)$는 task $k$의 weighted gradient 크기입니다. $\bar{G}(t)$는 전체 태스크의 평균 gradient 크기입니다. $r_k(t)$는 task $k$의 상대적 역학습 속도(relative inverse training rate)입니다. 손실이 처음 값의 몇 배로 남았는지($L_k(t)/L_k(0)$)를 전체 태스크 평균으로 나눈 값이라, 학습이 느린 task일수록 커지고 그 task의 목표 gradient 크기도 커집니다. $\alpha$는 balancing을 얼마나 세게 걸지 정하는 hyperparameter이고, 학습으로 정해지는 것은 task별 가중치 $w_k(t)$입니다.
+기호를 하나씩 풀면 이렇습니다. $G_k^W(t)$는 task $k$의 가중치를 곱한 손실의 기울기 크기입니다. $\bar{G}(t)$는 전체 태스크의 평균 기울기 크기입니다. $r_k(t)$는 task $k$의 상대적 역학습 속도(relative inverse training rate)입니다. 손실이 처음 값의 몇 배로 남았는지($L_k(t)/L_k(0)$)를 전체 태스크 평균으로 나눈 값이라, 학습이 느린 task일수록 커지고 그 task의 목표 기울기 크기도 커집니다. $\alpha$는 balancing을 얼마나 세게 걸지 정하는 hyperparameter이고, 학습으로 정해지는 것은 task별 가중치 $w_k(t)$입니다.
 
 ### 방법 비교
 
@@ -977,7 +977,7 @@ CVR에 5배를 주면(1:5) CVR 손실이 0.3269까지 회복됩니다. 단독 �
 
 **전환 신호가 남의 시스템에서, 여러 경로로, 뒤늦게 들어옵니다.** 그래서 클릭 라벨과 전환 라벨의 품질이 같지 않습니다.
 
-클릭 라벨은 열린 RTB에서도 깨끗합니다. 우리가 응찰해 낙찰된 노출과 그 클릭은 우리 서버가 직접 봅니다. 반면 전환은 MMP, 픽셀, 포스트백을 통해 광고주 쪽에서 넘어옵니다. 같은 구매가 두 번 잡히기도 하고, 아예 안 잡히기도 합니다. ATT 이후에는 캠페인 단위로 뭉쳐진 집계만 오는 경우도 있습니다.
+클릭 라벨은 열린 RTB에서도 깨끗합니다. 우리가 응찰해 낙찰된 노출과 그 클릭은 우리 서버가 직접 봅니다. 반면 전환은 MMP, 픽셀, 포스트백을 통해 광고주 쪽에서 넘어옵니다. 같은 구매가 두 번 잡히기도 하고, 아예 안 잡히기도 합니다. ATT 이후 추적에 동의하지 않은 사용자의 설치는 SKAdNetwork 포스트백으로 한 건씩 오지만 사용자 식별자가 없어 캠페인 단위로만 셀 수 있습니다.
 
 이 차이가 MTL에 그대로 꽂힙니다. ESMM이 배우는 라벨은 "이 노출이 전환으로 이어졌는가"입니다. 개별 노출과 전환을 이을 키가 없으면 그 라벨을 매길 수 없습니다. 라벨이 절반만 관측되면 pCTCVR 학습은 체계적으로 아래로 눌립니다. 그러면 곱셈 구조를 타고 pCVR도 같이 눌립니다. 담장 안에서 SSB를 풀어 주던 그 구조가, 여기서는 라벨 결손을 증폭하는 통로가 됩니다.
 

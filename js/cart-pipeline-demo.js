@@ -100,8 +100,8 @@
 
   var KAFKA_OUT = [
     L('+', 'topic', 'ad.click', '어느 이름에 담기나'),
-    L('+', 'partition', '1', 'key "r-8f21" 의 해시로 정해졌습니다'),
-    L('+', 'offset', '88,214', '이 갈래에서 0부터 매긴 줄 번호 — 88,215번째 줄'),
+    L('+', 'partition', '5', 'key "r-8f21" 의 해시로 정해졌습니다'),
+    L('+', 'offset', '8,412', '이 갈래에서 0부터 매긴 줄 번호 — 8,413번째 줄'),
     L(' ', 'value', '필드 15개 (5절 결과 그대로)', '내용은 한 글자도 안 바뀝니다')
   ];
 
@@ -207,7 +207,7 @@
       recv: 'pull', recvLabel: '가지러 갑니다',
       did: '넷이 같은 한 줄을 읽어 네 개의 다른 결과를 만듭니다. 아래 칩을 눌러 바꿔 봅니다.',
       inTitle: '브로커에서 읽은 것', outTitle: '',
-      before: [L(' ', '필드 15개', 'ad.click / partition 1 / offset 88,214', '넷이 같은 줄을 읽습니다')],
+      before: [L(' ', '필드 15개', 'ad.click / partition 5 / offset 8,412', '넷이 같은 줄을 읽습니다')],
       after: null,
       inBytes: b(XFORM_JSON), outBytes: null, outFields: null,
       ms: null, hold: '브로커, 디스크',

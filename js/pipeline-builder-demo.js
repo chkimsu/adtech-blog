@@ -234,8 +234,8 @@
     }
 
     var cost;
-    if (cfg.proc === 'both') cost = '마감대로 고른 조합이다 — 소비자 넷의 비용지수 합계 148.';
-    else if (cfg.proc === 'stream') cost = '넷 다 스트림으로 붙이면 비용지수 400 이다. 마감대로 고른 148 의 2.7배다.';
+    if (cfg.proc === 'both') cost = '마감대로 고른 조합이다 — 소비자 넷의 비용지수 합계 144.';
+    else if (cfg.proc === 'stream') cost = '넷 다 스트림으로 붙여도 대시보드와 예산 소진 확인은 잡 하나를 같이 써서 비용지수 300 이다. 마감대로 고른 144 의 2.1배다.';
     else cost = '배치만 두면 싸다. 대신 남는 예산 ' + nf(budget) + ' ms 짜리 소비자가 후보를 하나도 못 찾는다.';
 
     return {

@@ -90,7 +90,7 @@
         s += T(14, 16, '원천', 'lbl sm');
         s += srv(14, 24, { cls: 'a', scale: 0.75, label: '운영 DB' });
         s += srv(14, 104, { cls: 'a', scale: 0.75, label: 'HTTP API' });
-        s += srv(14, 214, { cls: 'a', scale: 0.75, label: '토픽' });
+        s += srv(14, 214, { cls: 'a', scale: 0.75, label: '시청 로그' });
         s += T(120, 22, '시키는 것', 'lbl sm');
         s += frame(120, 34, 130, 64, 'Airflow', 'b', { center: true, ty: 24, sub: 'DAG 수십 개 (수급, 변환)' });
         s += doc(120, 124, 130, 72, '정의 파일', ['YAML  원천 정의', 'SQL   모델 수백 장', 'Java  실시간 잡 코드']);
@@ -148,7 +148,6 @@
         s += frame(210, 30, 110, 40, 'Cosmos', 'b', { center: true, ty: 17, sub: 'SQL 을 태스크로 바꾼다' });
         s += frame(210, 100, 110, 80, 'Airflow', 'b', { ty: 14 });
         s += box(222, 124, 86, 18, 'hourly 태스크', 'b', 9.5);
-        s += `<path class="ar b" d="M265,142 L265,148"/>`;
         s += box(222, 152, 86, 18, 'daily 태스크', 'b', 9.5);
         s += frame(350, 60, 90, 40, 'Kyuubi (Spark)', 'c', { center: true, ty: 24 });
         s += frame(350, 140, 150, 30, 'agg_hourly_active_user', 'a', { center: true, ty: 19 });
@@ -201,7 +200,7 @@
         s += frame(282, 50, 146, 26, '워터마크: 10초 뒤에 선', 'k', { center: true, ty: 17 });
         s += frame(282, 90, 146, 26, '키: 재생 건 | 미디어 | 종류', 'k', { center: true, ty: 17 });
         s += frame(282, 130, 146, 26, '시간 윈도우에 모아 하나로', 'k', { center: true, ty: 17 });
-        s += frame(282, 170, 146, 26, '늦은 것은 10분까지', 'k', { center: true, ty: 17 });
+        s += frame(282, 170, 146, 26, '늦은 것은 정한 시간까지', 'k', { center: true, ty: 17 });
         s += srv(462, 30, { cls: 'a', scale: 0.7, label: '토픽' });
         s += srv(462, 150, { cls: 'a', scale: 0.7, label: 'HDFS' });
         s += arrow('fl1', 'M76,50 C100,50 105,58 116,58', 'a', { svg: S });

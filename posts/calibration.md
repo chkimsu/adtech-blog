@@ -280,7 +280,7 @@ graph TD
 | Perfect | 대각선에 붙음 | 예측 = 실제 | 최적 입찰 |
 | Over-prediction | 대각선보다 아래 | "2% 예측했지만 실제는 1%" | CPA 폭등 |
 | Under-prediction | 대각선보다 위 | "1% 예측했지만 실제는 2%" | 노출 급감 |
-| S자 곡선 | 중간은 맞지만 양 끝이 틀림 | 극단값에서 miscalibration | 세그먼트별 편차 |
+| S자 곡선 | 중간은 맞지만 양 끝이 틀림 | 극단값에서 보정 어긋남 | 세그먼트별 편차 |
 
 <div class="demo-embed-wrap">
 <iframe class="demo-embed" src="demo-calibration.html?embed=1" height="560" loading="lazy" title="보정 왜곡 미니 데모"></iframe>
@@ -338,7 +338,7 @@ $$ECE = \sum_{m=1}^{M} \frac{|B_m|}{n} \left| \text{acc}(B_m) - \text{conf}(B_m)
 - $\text{acc}(B_m)$ : 구간 $m$의 실제 양성 비율 (accuracy)
 - $\text{conf}(B_m)$ : 구간 $m$의 평균 예측 확률 (confidence)
 
-직관적으로 해석하면: **각 구간에서 "예측 확률"과 "실제 비율"의 차이를 샘플 수로 가중 평균**한 것입니다. ECE = 0이면 완벽한 보정, 높을수록 miscalibrated입니다.
+직관적으로 해석하면: **각 구간에서 "예측 확률"과 "실제 비율"의 차이를 샘플 수로 가중 평균**한 것입니다. ECE = 0이면 보정이 정확히 맞고 높을수록 보정이 어긋나 있습니다.
 
 > ECE를 계산할 때 구간 개수 $M$의 선택이 결과에 영향을 미칩니다. 일반적으로 $M = 10 \sim 20$을 사용하되, 구간당 샘플 수가 충분한지(최소 수백 개) 확인해야 합니다. 샘플이 적은 구간은 노이즈가 크므로 equal-frequency binning(각 구간의 샘플 수를 균등하게)을 권장합니다.
 
@@ -399,7 +399,7 @@ P/O Ratio의 진정한 가치는 **세그먼트별로 쪼개서 모니터링**�
 | 오전 (6-12시) | 1.9% | 1.8% | 1.06 | 양호 |
 | 저녁 (18-24시) | 2.5% | 1.6% | **1.56** | Over-prediction |
 
-이 테이블이 보여주는 것은 하나입니다. **Global P/O Ratio가 1.0에 가까워도, 세그먼트별로는 심각하게 miscalibrated일 수 있습니다.** Exchange B에서는 50% 과대 예측, Desktop에서는 29% 과소 예측입니다. Global Calibration만으로는 이 문제를 발견할 수 없습니다.
+이 테이블이 보여주는 것은 하나입니다. **Global P/O Ratio가 1.0에 가까워도, 세그먼트별로는 보정이 심각하게 어긋나 있을 수 있습니다.** Exchange B에서는 50% 과대 예측, Desktop에서는 29% 과소 예측입니다. Global Calibration만으로는 이 문제를 발견할 수 없습니다.
 
 ### COPC: 방향이 반대인 쌍둥이 지표
 
@@ -506,7 +506,7 @@ Isotonic Regression은 **비모수적 단조 변환**입니다. 데이터를 구
 **핵심 원리:** 예측 확률을 정렬한 후, 실제 양성 비율이 단조 증가(monotonically increasing)하도록 **step function**을 학습합니다. 즉 Platt Scaling이 하나의 S자 곡선을 적용하는 것과 달리, Isotonic Regression은 **구간별로 다른 보정값**을 적용합니다.
 
 **장점:**
-- Platt Scaling보다 유연: 비선형 miscalibration 패턴도 보정 가능
+- Platt Scaling보다 유연: 비선형 보정 어긋남 패턴도 보정 가능
 - 모수적 가정이 없으므로 다양한 형태의 왜곡에 대응
 
 **한계:**
@@ -534,7 +534,7 @@ $$q = \sigma\left(\frac{f(x)}{T}\right)$$
 
 **한계:**
 - 전역적 보정 (Platt과 동일한 한계)
-- 보정의 자유도가 가장 낮음 → 복잡한 miscalibration 패턴에는 부족
+- 보정의 자유도가 가장 낮음 → 복잡한 보정 어긋남 패턴에는 부족
 
 ### Histogram Binning
 

@@ -685,7 +685,7 @@ print(f"과목 {len(과목)}개 중 {len(순서)}개가 순서에 들어갔다 �
 
 ## 더 깊이 보기
 
-- 이 글의 BFS가 [트리와 힙](post.html?id=algorithm-tree-heap) 편의 층별 순회와 같은 코드다. 트리는 되돌아오는 갈래가 없어 방문 표시가 필요 없다는 점만 다르다.
+- 이 글의 BFS가 [트리와 힙](post.html?id=algorithm-tree-heap) 편의 층별 순회와 같은 코드다. 뿌리에서 자식 쪽으로만 내려가는 트리는 되돌아오는 갈래가 없어 방문 표시가 필요 없다는 점만 다르다.
 - 다익스트라의 힙, 위상 정렬의 사전순 처리가 모두 그 편의 `heapq` 다.
 - 스택과 큐 자체는 [이분 탐색과 스택](post.html?id=algorithm-binary-search-stack) 편에서 다뤘다. `deque` 의 앞뒤가 왜 O(1)인지도 거기 있다.
 - 위 [DFS vs BFS 데모](demo-bfs-dfs.html)에서 방문 표시 시점을 바꿔 가며 큐가 얼마나 커지는지 직접 셀 수 있다.

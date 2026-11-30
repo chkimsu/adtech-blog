@@ -342,7 +342,7 @@ window.DEMO_EDU = {
             '[onclick^="handleAdIgnore"]': ({ el }) => {
                 const card = el.closest('.ad-card');
                 const name = card ? card.querySelector('h3').textContent : '이 광고';
-                return `<strong>${name}</strong>의 무시(보상 0)를 학습했습니다. 예측 점수는 내려가지만 ` +
+                return `<strong>${name}</strong>의 무시(보상 0)를 학습했습니다. 이 광고에 클릭 기록이 있으면 예측 점수가 내려가고(없으면 0 그대로) ` +
                     `<strong>회색 막대는 역시 줄어듭니다</strong> — 무시당한 것도 데이터가 쌓인 것이라, 모델의 궁금증은 해소됐기 때문입니다.`;
             },
             '#slider-alpha': ({ value, prev }) =>

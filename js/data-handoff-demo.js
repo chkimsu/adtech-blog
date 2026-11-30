@@ -242,12 +242,12 @@
         s += srv(44, 44, { cls: 'k', label: 'nginx' });
         s += file(60, 150, {});
         s += T(81, 214, 'access.log', 'lbl sm', 'middle');
-        s += tool(150, 60, 90, { label: '수집기', sub: 'Filebeat' });
+        s += tool(150, 60, 110, { label: '수집기 → 변환기', sub: 'Filebeat, Logstash' });
         s += topic(280, 68, { label: 'topic ad.click', w: 90 });
         s += table(430, 44, { label: 'adlog.ad_click' });
         s += arrow('l0', 'M66,124 L66,146', 'k', { svg: S });
         s += arrow('l1', 'M104,172 C130,172 140,84 146,80', 'k', { svg: S });
-        s += arrow('l2', 'M244,78 L276,78', 'b', { svg: S });
+        s += arrow('l2', 'M264,78 L276,78', 'b', { svg: S });
         s += arrow('l3', 'M374,78 L426,66', 'b', { svg: S });
         s += dots('l0', 'k', { n: 1, dur: 2 }) + dots('l1', 'k', { n: 1, dur: 2 }) + dots('l2', 'b', { n: 1, dur: 1.6 }) + dots('l3', 'b', { n: 1, dur: 1.6 });
         s += list(150, 170, 300, 44, ['팀 간 요청은 「이 로그 한 줄 남겨 주세요」 형태로 온다', '한 번 남기면 뒤 자리들은 이미 깔려 있다']);

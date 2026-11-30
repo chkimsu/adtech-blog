@@ -221,8 +221,6 @@ $$\hat{\mu}_{\text{naive}} = \mathbb{E}[W \mid W < b] \;<\; \mathbb{E}[W] = \mu_
 - Mean이 20~40% 과소추정됨
 - Shading을 과도하게 적용 → 낙찰률 급감 → 전체 수익 하락
 
-Ghosh et al.은 iPinYou 데이터에서 이 문제를 Figure 1로 직접 보여줍니다: Kaplan-Meier 추정치와 단순 Gaussian Fit의 괴리가 매우 큽니다.
-
 얼마나 어긋나는지 직접 돌려 봅니다. 이긴 경매의 낙찰가만 모아 분포를 다시 적합하고, 그 분포로 입찰가를 다시 정합니다. 이걸 세 번 반복합니다.
 
 ```python

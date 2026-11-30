@@ -222,7 +222,7 @@
     (function () {
         const S = 'dh-api'; let s = '';
         s += T(40, 26, '팀 B 서비스', 'lbl sm');
-        s += srv(50, 44, { cls: 'k', label: '리포트 화면' });
+        s += srv(50, 44, { cls: 'k', label: '정산 화면' });
         s += T(400, 26, '팀 A API', 'lbl sm');
         s += srv(420, 44, { cls: 'k', label: 'ads API' });
         s += chip(150, 22, 'GET /v1/ads/9931', 'k');

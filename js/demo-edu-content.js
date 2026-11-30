@@ -2983,7 +2983,7 @@ window.DEMO_EDU = {
                     case 'cdc': return '함정은 <strong>순서와 중복</strong>입니다. 같은 행이 두 번 바뀌면 메시지도 둘이고, 받는 쪽이 마지막 것만 남겨야 합니다. 배치보다 설정할 것이 많습니다.';
                     case 'file': return '함정은 <strong>「다 썼다」는 신호</strong>입니다. 파일을 쓰는 중에 읽으면 반쪽만 읽습니다. _SUCCESS 표시 파일로 끝났음을 알립니다.';
                     case 'topic': return '함정은 <strong>보존 기간</strong>입니다. 7일 보존이면 8일 멈춘 소비자는 앞 하루치를 영영 못 받습니다. 그래서 파일과 같이 두는 팀이 많습니다.';
-                    case 'api': return '함정은 <strong>호출 수</strong>입니다. 리포트 화면이 한 줄에 한 번씩 부르면 화면 하나에 요청 수백 번이 됩니다. 목록은 한 번에 나눠 받는 방식이어야 합니다.';
+                    case 'api': return '함정은 <strong>호출 수</strong>입니다. 정산 화면이 한 줄에 한 번씩 부르면 화면 하나에 요청 수백 번이 됩니다. 목록은 한 번에 나눠 받는 방식이어야 합니다.';
                     case 'log': return '함정은 <strong>남기는 쪽이 서비스 팀</strong>이라는 것입니다. 로그 한 줄이 빠지면 뒤의 모든 자리가 빕니다. 요청서에 필드와 언제 남기는지를 적어 둡니다.';
                     case 'reverse': return '함정은 <strong>낡은 값</strong>입니다. 매일 새로 계산하면 서비스는 최대 하루 전 값을 봅니다. 그것이 괜찮은 용도(세그먼트)에만 씁니다.';
                     default: return '';

@@ -715,7 +715,7 @@ CTR 모델의 Label(클릭/비클릭)이 이미 편향되어 있으면, 모델�
 
 - **Click Flooding**: 봇 트래픽이 클릭을 늘립니다. 관측 CTR이 실제보다 높게 잡히니, 측정된 P/O Ratio는 1보다 작아집니다(COPC는 1보다 커짐). 모델이 과소 예측하는 것처럼 보입니다.
 - **Delayed Label**: 전환이 늦게 도착해 학습 시점에는 음성으로 찍힙니다. 방향이 두 가지로 나뉘니 조심해야 합니다. 그 데이터로 학습한 모델은 확률을 낮게 보도록 배웁니다(진짜 과소 예측). 반면 아직 도착하지 않은 전환 때문에 관측값이 낮게 잡히면, 그 순간의 P/O Ratio는 1보다 크게 나옵니다(과대 예측처럼 보임). 라벨이 다 도착한 뒤에 다시 측정해야 합니다. 자세한 구조는 [pCVR 모델링](post.html?id=pcvr-modeling)에 있습니다.
-- **자리 편향(Position Bias)**: 상위 노출 광고의 클릭률이 실제보다 크게 잡힙니다. 그래서 위치별로 보정 오류가 달라집니다. 보정 방법은 [자리 편향 & ULTR](post.html?id=position-bias-ultr)에서 다룹니다.
+- **자리 편향(Position Bias)**: 상위 노출 광고의 클릭률이 실제보다 크게 잡힙니다. 그래서 위치별로 보정 오류가 달라집니다. 보정 방법은 [Position Bias & ULTR](post.html?id=position-bias-ultr)에서 다룹니다.
 - **Negative Sampling**: 무클릭 샘플을 버리고 학습하면 확률이 전부 위로 올라갑니다. 보정 없이 쓰면 심한 과대 예측이 됩니다. 되돌리는 공식은 [Negative Sampling & Bias](post.html?id=negative-sampling-bias)에 있습니다.
 
 ### 함정 2: 학습 데이터와 서빙 데이터의 분포 차이

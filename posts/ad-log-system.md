@@ -384,7 +384,7 @@ Position=3의 가중치는 높게 잡습니다. 잘 안 보이는데도 클릭�
 
 rank=1로 추론한 스코어에 자리별 보정 계수를 곱해 실제 pCTR을 추정합니다. 계수는 사전에 통계로 뽑아 둡니다. 예를 들어 1번 자리 `1.0`, 2번 `0.65`, 3번 `0.40`을 쓴다고 하겠습니다. 3번에 놓일 광고의 pCTR은 rank=1 스코어의 40%로 내려 잡습니다.
 
-> 자리 편향(Position Bias)의 이론과 보정 기법은 [자리 편향](post.html?id=position-bias-ultr)에서 다룹니다.
+> 자리 편향(Position Bias)의 이론과 보정 기법은 [Position Bias](post.html?id=position-bias-ultr)에서 다룹니다.
 > Calibration 문제는 [Calibration(확률 보정): AUC가 높아도 돈을 잃는 이유](post.html?id=calibration)에서 다룹니다.
 
 ---

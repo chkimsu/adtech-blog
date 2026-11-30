@@ -7,6 +7,7 @@
 // 2026-10-12 에 블로그 전체를 고쳤지만 고치지 않은 자리가 남아 있다. 그 수를 파일마다
 // scripts/wording-baseline.json 에 적어 두고, 그보다 늘면 실패한다. 기준표에 없는 새 파일은
 // 0건이어야 한다. 남은 자리를 고쳤으면 --update 로 기준표를 줄인다.
+// 2026-11-30 부터 쉬운 판(posts-easy/)도 센다. 그때 남은 두 자리는 원래 판과 같은 코드 블록의 상품 설명 문자열이라 기준표에 적었다.
 //
 // 이야기 속 대사는 그 사람의 말투 그대로 둔다. 「」, “”, 『』, ‘’ 안과, 글 산문의 "" 안은 세지 않는다.
 // 글의 코드 블록은 주석과 코드를 「」 안까지 센다. 다만 python 블록의 RECORD = , USAGE = 줄과 # 출력: 아래의 찍힌 줄은
@@ -114,7 +115,7 @@ function textOf(file, src) {
 function targets() {
   const ls = (dir, ext) => fs.readdirSync(path.join(root, dir)).filter(f => f.endsWith(ext))
     .map(f => (dir === '.' ? f : `${dir}/${f}`));
-  return [...ls('posts', '.md'), ...ls('.', '.html'), ...ls('js', '.js')].sort();
+  return [...ls('posts', '.md'), ...ls('posts-easy', '.md'), ...ls('.', '.html'), ...ls('js', '.js')].sort();
 }
 
 function scan(file) {

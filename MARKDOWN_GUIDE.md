@@ -25,6 +25,7 @@ node scripts/new-post.js
 #    인자 모드: node scripts/new-post.js <slug> "<제목>" "<카테고리|번호>" "<태그,콤마>"
 
 # 2) posts/<slug>.md 본문 작성 + js/posts.js 의 excerpt 채우기
+#    js/easy-posts.js 의 EASY_NATIVE_IDS 에 <slug> 추가 (새 글은 쉬운 판으로만 씀, 아래)
 
 # 3) 검증 — 다 통과해야 CI도 통과
 node scripts/validate-posts.js           # 메타 정합성(분류, 빈 필드, 없는 .md, 죽은 링크)
@@ -35,7 +36,7 @@ python3 scripts/check-python-outputs.py --post <slug>   # 파이썬 블록을 �
 node scripts/build-search-index.js       # 검색 색인 재생성
 
 # 4) chkimsu 계정으로 커밋, 푸시 → sitemap, feed 자동 갱신
-git add posts/<slug>.md js/posts.js search-index.json   # 파일을 명시할 것
+git add posts/<slug>.md js/posts.js js/easy-posts.js search-index.json   # 파일을 명시할 것
 git commit -m "feat(posts): …"
 git fetch origin && git merge origin/main               # CI가 sitemap 과 feed 를 되커밋하므로
 git push origin main
@@ -46,6 +47,14 @@ git push origin main
 - **`git add -A`를 쓰지 마세요.** 작업 중인 다른 파일이 섞여 들어갑니다(실제로 한 번 커밋을 되돌려야 했습니다). 파일을 하나씩 명시합니다.
 - **push 전에 `git fetch` + `merge`** 를 합니다. CI가 `sitemap.xml`, `feed.xml`, `search-index.json`을 자동으로 되커밋하기 때문에, 바로 push하면 거부됩니다. 충돌은 나지 않습니다.
 - **커밋은 `chkimsu` 계정으로** 합니다(회사 이메일 금지).
+
+### 새 글은 쉬운 판으로만 씁니다 (2026-11-30 사용자 확정)
+
+2026-11-30 에 이미 올라간 글 155편의 쉬운 판을 모두 썼습니다. 앞으로 새 글은 처음부터 쉬운 판 기준으로 한 벌만 씁니다.
+
+- 본문은 `posts/<slug>.md` 하나입니다. `posts-easy/` 에 따로 쓰지 않습니다.
+- `js/easy-posts.js` 의 `EASY_NATIVE_IDS` 에 `<slug>` 를 넣습니다. 처음부터 쉽게 쓴 글이라는 표시이고, 사이트는 이 글을 쉬운 판으로 다룹니다. `&v=easy` 로 열어도 같은 글이 나옵니다.
+- 쉬운 판 기준은 넷입니다. 용어는 처음 나오는 자리에서 풀이합니다. 예시는 값 하나하나를 따라갑니다. 결과 옆에 까닭을 적습니다. 같은 말을 되풀이하지 않습니다. 아래 「쉽게 쓰기」와 「개념 과외 방식」도 그대로 지킵니다.
 
 ## 무대 전환 배지 (본문 안)
 

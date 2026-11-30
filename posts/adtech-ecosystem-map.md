@@ -685,7 +685,7 @@ for n in (1, 4, 24):
 
 ### 지도에서 같은 연결을 눌러 보기
 
-위 표를 외울 필요는 없습니다. [살아있는 생태계 지도](ecosystem.html)에서 상자를 클릭하면, 그 모듈의 정의와 연결된 데모, 글이 옆 패널에 열립니다. DSP 상자를 누르면 위 표의 데모가 거기 다 붙어 있습니다. 지도와 글이 같은 색인을 공유한다는 뜻입니다. 두뇌 층만 순서대로 살펴보고 싶다면 [ML 엔지니어 트랙](ml-track.html)이 읽는 순서를 정해 줍니다. 회사별 역할은 [DSP, SSP, Exchange](post.html?id=dsp-ssp-exchange), 전체 관문은 [30분 입문 가이드](post.html?id=adtech-30min-primer)입니다.
+위 표를 외울 필요는 없습니다. [살아있는 생태계 지도](ecosystem.html)에서 상자를 클릭하면, 그 모듈의 정의와 연결된 데모, 글이 옆 패널에 열립니다. DSP 상자를 누르면 위 표의 데모가 거기 다 붙어 있습니다. 지도와 글이 같은 색인을 공유한다는 뜻입니다. 두뇌 층만 순서대로 살펴보고 싶다면 [ML 엔지니어 트랙](ml-track.html)이 읽는 순서를 정해 줍니다. 회사별 역할은 [DSP, SSP, Exchange](post.html?id=dsp-ssp-exchange), 전체 관문은 [광고 시스템 입문](post.html?id=adtech-30min-primer)입니다.
 
 ---
 
@@ -736,7 +736,7 @@ for n in (1, 4, 24):
 - [살아있는 생태계 지도](ecosystem.html) — 눌러 보고 흐름 재생
 - [ML 엔지니어 트랙](ml-track.html) — 두뇌 층 읽는 순서
 - [DSP, SSP, Exchange](post.html?id=dsp-ssp-exchange)
-- [30분 입문 가이드](post.html?id=adtech-30min-primer)
+- [광고 시스템 입문](post.html?id=adtech-30min-primer)
 - [광고 서빙 플로우](post.html?id=ad-serving-flow)
 - [타겟팅 기초](post.html?id=targeting-basics) — 그림의 타겟팅 엔진이 하는 일
 - [Walled Garden](post.html?id=walled-garden)

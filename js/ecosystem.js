@@ -103,7 +103,7 @@
       x: 1060, y: 425, w: 160, h: 54, cat: 'buy',
       name: 'Brand / Agency', sub: '브랜드, 에이전시',
       def: '광고 캠페인을 의뢰하는 주체. ATD(Agency Trading Desk)를 통해 DSP에 접근하기도 함.',
-      demos: [], posts: [{ id: 'adtech-30min-primer', title: '30분 입문 가이드' }]
+      demos: [], posts: [{ id: 'adtech-30min-primer', title: '광고 시스템 입문' }]
     },
 
     // ── Row 3 (y=380): MAIN RTB FLOW ──
@@ -111,7 +111,7 @@
       x: 60, y: 210, w: 160, h: 64, cat: 'user',
       name: '사용자', sub: 'User',
       def: '광고를 보고 클릭, 전환하는 최종 소비자. 모든 광고 흐름의 시작과 끝점.',
-      demos: [], posts: [{ id: 'adtech-30min-primer', title: '30분 입문 가이드' }]
+      demos: [], posts: [{ id: 'adtech-30min-primer', title: '광고 시스템 입문' }]
     },
     'publisher': {
       x: 290, y: 210, w: 130, h: 64, cat: 'sell',
@@ -150,7 +150,7 @@
       x: 1060, y: 210, w: 160, h: 64, cat: 'buy',
       name: 'Advertiser', sub: '광고주',
       def: '광고 캠페인의 예산, KPI(CPA, ROAS)를 설정하는 주체. DSP에 위임해 실시간 입찰을 실행.',
-      demos: [], posts: [{ id: 'adtech-30min-primer', title: '30분 입문 가이드' }, { id: 'adtech-ecosystem-map', title: '광고 생태계 지도' }]
+      demos: [], posts: [{ id: 'adtech-30min-primer', title: '광고 시스템 입문' }, { id: 'adtech-ecosystem-map', title: '광고 생태계 지도' }]
     },
 
     // ── Row 4 (y=540) ──
@@ -193,7 +193,7 @@
       x: 45, y: 320, w: 200, h: 54, cat: 'user',
       name: 'User Journey', sub: 'Impression → Click → Conversion',
       def: '사용자의 광고 노출 → 클릭 → 전환까지의 시간 흐름. 어트리뷰션 윈도우와 LTV 측정의 기준.',
-      demos: [], posts: [{ id: 'adtech-30min-primer', title: '30분 입문 가이드' }]
+      demos: [], posts: [{ id: 'adtech-30min-primer', title: '광고 시스템 입문' }]
     },
     'cmp': {
       x: 45, y: 425, w: 200, h: 54, cat: 'user',

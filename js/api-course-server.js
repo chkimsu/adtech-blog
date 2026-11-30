@@ -151,8 +151,8 @@
 
   // A 방식 — nginx 표준 형식. 본문이 없다.
   function accessLineStd(s, v) {
-    return '10.2.31.7 - - [16/Aug/2026:16:48:21 +0900] "' + s.method + ' ' + s.path +
-      ' HTTP/1.1" ' + v.status + ' 0 "-" "AdSDK/3.2.1" 0.002';
+    return V.clientIp + ' - - [16/Aug/2026:16:48:21 +0900] "' + s.method + ' ' + s.path +
+      ' HTTP/1.1" ' + v.status + ' 0 "-" "' + V.userAgent + '" 0.002';
   }
 
   // C 방식 — log_format 에 $request_body 를 더한 것. 통과했을 때 183 B 다.

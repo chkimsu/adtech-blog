@@ -115,7 +115,7 @@
     deploySeconds:  v(20,   K, '20초 배포하는 동안'),
 
     // --- 실물 줄 (값 자체가 근거다) ---
-    accessLineStd: v('10.2.31.7 - - [16/Aug/2026:16:48:21 +0900] "POST /v1/events HTTP/1.1" 204 0 "-" "AdSDK/3.2.1" 0.002', A),
+    accessLineStd: v('121.130.8.24 - - [16/Aug/2026:16:48:21 +0900] "POST /v1/events HTTP/1.1" 204 0 "-" "AdSDK/3.2.1 (iPhone; iOS 19.2)" 0.002', A),
     eventLine:     v('{"req_id":"r-8f21","event":"click","ad_id":9931,"slot":"main_top","event_ts":1786866501234,"app_ver":"3.2.1"}', A),
     // 앱 안에서 만들어진 객체 그 자체 — posts/log-hops-to-kafka.md 1절의
     // ClickEvent(...) 리터럴이다(글의 2줄 원문 그대로, 121바이트). 줄바꿈과

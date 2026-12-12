@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html lang="ko" data-theme="light" data-lab="cover">
+
+<head><script>(function(){try{var d=document.documentElement,t=localStorage.getItem('theme')||'light';d.setAttribute('data-theme',t);}catch(e){}if(location.search.indexOf('embed=1')>-1)document.documentElement.classList.add('is-embed');})();</script>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>ML 시스템 랩 — Ad Tech Blog</title>
+  <meta name="description" content="컨테이너로 띄워 실습하던 ML 시스템 랩을 브라우저에서 그대로 따라갑니다. 재생 이벤트가 Kafka, 처리기, Redis를 거쳐 추천에 쓰이기까지를 회차 순서대로 눌러 봅니다.">
+  <link rel="icon" type="image/svg+xml" href="favicon.svg">
+  <link rel="stylesheet" href="css/style.css">
+  <link rel="stylesheet" href="css/lab-shell.css">
+</head>
+
+<body>
+  <header>
+    <nav>
+      <a href="index.html" class="logo">AdTech Blog</a>
+      <div class="nav-content">
+        <div class="nav-actions">
+          <a href="posts-browse.html" class="btn-demo">Posts</a>
+          <a href="topics.html" class="btn-demo">주제별</a>
+          <a href="ecosystem.html" class="btn-demo">Ecosystem</a>
+          <a href="demos.html" class="btn-demo">데모</a>
+          <a href="ml-track.html" class="btn-demo btn-ml">▸ ML 트랙</a>
+          <a href="labs.html" class="btn-demo btn-ml btn-demo-active">▸ 랩</a>
+          <button id="theme-toggle" class="theme-toggle" aria-label="테마 선택"></button>
+        </div>
+      </div>
+    </nav>
+  </header>
+
+  <main class="lab-cover">
+    <div class="lab-kick">LAB-00 ML SYSTEM LABS</div>
+    <h1>ML 시스템 랩</h1>
+    <p class="lab-lede">컨테이너로 띄워 실습하던 랩을 브라우저에서 그대로 따라갑니다. 상자를 누르면 그 자리를 다루는 페이지로 가고, 처음이라면 지도 아래 회차 길잡이에서 1회차부터 따라갑니다.</p>
+    <div class="lab-legend">
+      <span><span class="lab-src lab-src-v">가상 랩</span>브라우저 안에서 계산하고, 보낸 이벤트가 페이지를 옮겨도 이어집니다</span>
+      <span><span class="lab-src lab-src-r">기록 재생</span>랩에서 기록한 값이라 입력을 바꿀 수 없습니다</span>
+    </div>
+
+    <div class="lab-map">
+      <svg viewBox="0 0 1500 452" aria-label="랩 전체 지도">
+        <defs><marker id="lab-ah" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path class="s-h" d="M0,0 L7,4 L0,8 Z"/></marker></defs>
+
+        <g class="lab-lane" data-lab="pipeline" data-y="82">
+          <text class="s-n" x="14" y="38">LAB-01</text><text class="s-lane" x="14" y="62">파이프라인 랩</text><text class="s-m" x="14" y="82">실험 20개</text>
+        </g>
+        <g class="lab-node" data-go="pipeline/experiments#sec-exp"><rect class="s-b" x="196" y="24" width="150" height="58"/><text class="s-m" x="204" y="40">P-01</text><text class="s-t" x="271" y="64" text-anchor="middle">앱</text></g>
+        <path class="s-a" d="M346,53 H380" marker-end="url(#lab-ah)"/>
+        <g class="lab-node" data-go="pipeline/index#n-api"><rect class="s-b" x="382" y="24" width="150" height="58"/><text class="s-m" x="390" y="40">P-02</text><text class="s-t" x="457" y="64" text-anchor="middle">수집 API</text></g>
+        <path class="s-a" d="M532,53 H566" marker-end="url(#lab-ah)"/>
+        <g class="lab-node" data-go="pipeline/index#n-kafka"><rect class="s-b2" x="568" y="24" width="150" height="58"/><text class="s-m" x="576" y="40">P-03</text><text class="s-t" x="643" y="64" text-anchor="middle">Kafka</text></g>
+        <path class="s-a" d="M718,53 H752" marker-end="url(#lab-ah)"/>
+        <g class="lab-node" data-go="pipeline/index#n-proc"><rect class="s-b" x="754" y="24" width="150" height="58"/><text class="s-m" x="762" y="40">P-04</text><text class="s-t" x="829" y="64" text-anchor="middle">처리기</text></g>
+        <path class="s-a" d="M904,53 H938" marker-end="url(#lab-ah)"/>
+        <g class="lab-node" data-go="pipeline/index#n-redis"><rect class="s-b2" x="940" y="24" width="150" height="58"/><text class="s-m" x="948" y="40">P-05</text><text class="s-t" x="1015" y="64" text-anchor="middle">피처 Redis</text></g>
+        <path class="s-a" d="M1090,53 H1124" marker-end="url(#lab-ah)"/>
+        <g class="lab-node" data-go="pipeline/serving"><rect class="s-b" x="1126" y="24" width="150" height="58"/><text class="s-m" x="1134" y="40">P-06</text><text class="s-t" x="1201" y="64" text-anchor="middle">추천 API</text></g>
+        <path class="s-a" d="M1276,53 H1310" marker-end="url(#lab-ah)"/>
+        <g class="lab-node" data-go="pipeline/training#m-node-server"><rect class="s-b" x="1312" y="24" width="150" height="58"/><text class="s-m" x="1320" y="40">P-07</text><text class="s-t" x="1387" y="64" text-anchor="middle">모델 서버</text></g>
+        <g class="lab-node" data-go="pipeline/batch"><rect class="s-b" x="568" y="144" width="150" height="58"/><text class="s-m" x="576" y="160">P-08</text><text class="s-t" x="643" y="184" text-anchor="middle">배치</text></g>
+        <path class="s-a" d="M718,173 H752" marker-end="url(#lab-ah)"/>
+        <g class="lab-node"><rect class="s-b2" x="754" y="144" width="150" height="58"/><text class="s-m" x="762" y="160">P-09</text><text class="s-t" x="829" y="184" text-anchor="middle">레이크</text></g>
+        <path class="s-a" d="M904,173 H938" marker-end="url(#lab-ah)"/>
+        <g class="lab-node" data-go="pipeline/training#m-node-train"><rect class="s-b" x="940" y="144" width="150" height="58"/><text class="s-m" x="948" y="160">P-10</text><text class="s-t" x="1015" y="184" text-anchor="middle">학습</text></g>
+        <path class="s-a" d="M1090,173 H1124" marker-end="url(#lab-ah)"/>
+        <g class="lab-node" data-go="pipeline/training#m-node-store"><rect class="s-b" x="1126" y="144" width="150" height="58"/><text class="s-m" x="1134" y="160">P-11</text><text class="s-t" x="1201" y="184" text-anchor="middle">모델 저장소</text></g>
+        <path class="s-a" d="M643,82 V142" marker-end="url(#lab-ah)"/>
+        <path class="s-a" d="M1276,173 H1387 V84" marker-end="url(#lab-ah)"/>
+        <text class="s-l" x="653" y="118">날마다 적재</text>
+        <text class="s-l" x="1397" y="134">새 버전 배포</text>
+
+        <line class="s-rule" x1="0" y1="232" x2="1500" y2="232"/>
+        <g class="lab-lane" data-lab="search" data-y="312">
+          <text class="s-n" x="14" y="268">LAB-02</text><text class="s-lane" x="14" y="292">검색 랩</text><text class="s-m" x="14" y="312">실험 24개</text>
+        </g>
+        <g class="lab-node"><rect class="s-b" x="196" y="254" width="150" height="58"/><text class="s-m" x="204" y="270">S-01</text><text class="s-t" x="271" y="294" text-anchor="middle">질의</text></g>
+        <path class="s-a" d="M346,283 H380" marker-end="url(#lab-ah)"/>
+        <g class="lab-node"><rect class="s-b" x="382" y="254" width="150" height="58"/><text class="s-m" x="390" y="270">S-02</text><text class="s-t" x="457" y="294" text-anchor="middle">검색 API</text></g>
+        <path class="s-a" d="M532,283 H566" marker-end="url(#lab-ah)"/>
+        <g class="lab-node"><rect class="s-b2" x="568" y="254" width="150" height="58"/><text class="s-m" x="576" y="270">S-03</text><text class="s-t" x="643" y="294" text-anchor="middle">ES 노드 2대</text></g>
+        <path class="s-a" d="M718,283 H752" marker-end="url(#lab-ah)"/>
+        <g class="lab-node"><rect class="s-b" x="754" y="254" width="150" height="58"/><text class="s-m" x="762" y="270">S-04</text><text class="s-t" x="829" y="294" text-anchor="middle">BM25와 kNN</text></g>
+        <path class="s-a" d="M904,283 H938" marker-end="url(#lab-ah)"/>
+        <g class="lab-node"><rect class="s-b" x="940" y="254" width="150" height="58"/><text class="s-m" x="948" y="270">S-05</text><text class="s-t" x="1015" y="294" text-anchor="middle">후보 200</text></g>
+        <path class="s-a" d="M1090,283 H1124" marker-end="url(#lab-ah)"/>
+        <g class="lab-node"><rect class="s-b" x="1126" y="254" width="150" height="58"/><text class="s-m" x="1134" y="270">S-06</text><text class="s-t" x="1201" y="294" text-anchor="middle">서빙 컷 10</text></g>
+
+        <line class="s-rule" x1="0" y1="342" x2="1500" y2="342"/>
+        <g class="lab-lane" data-lab="targeting" data-y="422">
+          <text class="s-n" x="14" y="378">LAB-03</text><text class="s-lane" x="14" y="402">타겟팅과 예측</text><text class="s-m" x="14" y="422">읽는 페이지</text>
+        </g>
+        <g class="lab-node"><rect class="s-b" x="196" y="364" width="150" height="58"/><text class="s-m" x="204" y="380">T-01</text><text class="s-t" x="271" y="404" text-anchor="middle">캠페인 조건</text></g>
+        <path class="s-a" d="M346,393 H380" marker-end="url(#lab-ah)"/>
+        <g class="lab-node"><rect class="s-b2" x="382" y="364" width="150" height="58"/><text class="s-m" x="390" y="380">T-02</text><text class="s-t" x="457" y="404" text-anchor="middle">세그먼트</text></g>
+        <path class="s-a" d="M532,393 H566" marker-end="url(#lab-ah)"/>
+        <g class="lab-node"><rect class="s-b" x="568" y="364" width="150" height="58"/><text class="s-m" x="576" y="380">T-03</text><text class="s-t" x="643" y="404" text-anchor="middle">후보풀</text></g>
+        <path class="s-a" d="M718,393 H752" marker-end="url(#lab-ah)"/>
+        <g class="lab-node"><rect class="s-b" x="754" y="364" width="150" height="58"/><text class="s-m" x="762" y="380">T-04</text><text class="s-t" x="829" y="404" text-anchor="middle">pCTR과 pCVR</text></g>
+        <path class="s-a" d="M904,393 H938" marker-end="url(#lab-ah)"/>
+        <g class="lab-node"><rect class="s-b" x="940" y="364" width="150" height="58"/><text class="s-m" x="948" y="380">T-05</text><text class="s-t" x="1015" y="404" text-anchor="middle">경매</text></g>
+      </svg>
+    </div>
+
+    <section id="guide" class="lab-guide">
+      <div class="lab-maph"><h2>회차 길잡이</h2><small>파이프라인 랩을 순서대로 따라가는 길. 체크한 기록은 이 브라우저에 남습니다</small></div>
+      <div class="lab-gd" id="lab-gd"></div>
+      <p class="lab-after"><b>한 회차를 마치면:</b> 면접에서는 말로 설명해야 하므로 개요 페이지 회차표의 「학습 목표」를 보지 않은 채 소리 내어 말하는 연습을 하는데, 이렇게 말해 보면 어느 부분이 빠졌는지 드러납니다.</p>
+    </section>
+  </main>
+
+  <footer>
+    <div class="footer-content">
+      <p class="footer-text">&copy; 2026 Ad Tech Blog. 한국어로 읽는 애드테크 기술 블로그.</p>
+    </div>
+  </footer>
+
+  <script src="js/main.js"></script>
+  <script src="js/lab-guide-data.js"></script>
+  <script src="js/lab-shell.js"></script>
+</body>
+
+</html>

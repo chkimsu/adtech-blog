@@ -13,6 +13,7 @@ on:
       - 'data/llm-records/**'
       - 'scripts/**'
       - 'css/style.css'
+      - 'css/lab-*.css'
       - '*.html'
   pull_request:
     paths:
@@ -22,6 +23,7 @@ on:
       - 'data/llm-records/**'
       - 'scripts/**'
       - 'css/style.css'
+      - 'css/lab-*.css'
       - '*.html'
   workflow_dispatch:
 
@@ -49,6 +51,20 @@ jobs:
         run: node scripts/check-course-data.js
       - name: 코스 순수 로직 시험
         run: node scripts/test-course-logic.js
+      - name: 랩 가상 엔진 시험
+        run: node scripts/test-lab-sim-pipeline.js
+      - name: 랩 백엔드 시험
+        run: node scripts/test-lab-backend.js
+      - name: 랩 기록 파일 (모양, 기록 순서표의 항목과 이름 16개, 기록한 기계의 흔적)
+        run: node scripts/test-lab-rec.js
+      - name: 랩 길잡이 데이터와 회차 띠 계산 시험
+        run: node scripts/test-lab-shell.js
+      - name: 랩 페이지 구조
+        run: node scripts/check-lab-pages.js
+      - name: 랩 화면이 부르는 경로와 가상 랩의 경로 표, 기록 파일
+        run: node scripts/check-lab-routes.js
+      - name: 경로 검사 자체 시험 (삼항식, 이어 붙이기, 변수 하나)
+        run: node scripts/test-check-lab-routes.js
       - name: 과외 데모 순수 로직 시험
         run: for f in scripts/test-lesson-*.js; do node "$f" || exit 1; done
       - name: 코스 두 장 구조

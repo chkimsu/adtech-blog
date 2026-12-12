@@ -1,0 +1,1440 @@
+/* 파이프라인 랩 화면. 원본 랩의 CSS를 옮기고 모든 선택자 앞에 .lab-doc 을 붙였다. 본문(main.lab-doc) 밖에는 닿지 않는다 */
+
+/* ---- 원본 랩의 색 이름을 블로그 토큰에 잇는다. 색 값은 새로 적지 않는다 ---- */
+.lab-doc{
+  --ground:var(--paper);  --card:var(--paper);  --sunk:var(--plate);
+  --hair:var(--rule);     --hair2:var(--rule2);
+  --a:var(--navy);   --a-bg:var(--navy-bg);   --a-bd:var(--navy-bd);
+  --b:var(--oxide);  --b-bg:var(--oxide-bg);  --b-bd:var(--oxide-bd);
+  --c:var(--grey);   --c-bg:var(--grey-bg);   --c-bd:var(--grey-bd);
+  --uk:var(--grey2);
+}
+
+/* ---- 블로그 css/style.css 의 규칙이 본문으로 새는 자리를 막는다.
+   revert 는 원본 랩이 보던 브라우저 기본값으로 되돌린다. :where 로 감싸 블로그 규칙과 같은 무게로 두고,
+   이 블록이 뒤에 있어 블로그 규칙을 이기며 아래에 옮긴 원본 규칙에는 진다 ---- */
+:where(.lab-doc) *{margin:revert;padding:revert}
+:where(.lab-doc) p{color:revert}
+:where(.lab-doc) a{text-decoration:revert}
+:where(.lab-doc) nav{max-width:revert;margin:revert;padding:revert;display:revert;justify-content:revert;align-items:revert;flex-wrap:revert}
+:where(.lab-doc) pre{background:revert;padding:revert;overflow-x:revert;margin:revert;border:revert}
+:where(.lab-doc) .hero{text-align:revert;padding:revert;margin-bottom:revert;border-bottom:revert;background:revert}
+:where(.lab-doc) .hero p{margin:revert;max-width:revert;font-size:revert;color:revert;animation:revert}
+:where(.lab-doc) .on{fill:revert;font-weight:revert}
+:where(.lab-doc) .ar{fill:revert;stroke-width:revert;stroke-dasharray:revert}
+:where(.lab-doc) .dot{display:revert;fill:revert;stroke:revert;stroke-width:revert}
+:where(.lab-doc) .a,:where(.lab-doc) .c{fill:revert;stroke:revert}
+:where(.lab-doc) .b,:where(.lab-doc) .k{fill:revert;stroke:revert;font-weight:revert}
+:where(.lab-doc) .dash{stroke-dasharray:revert}
+:where(.lab-doc) .grp{fill:revert;stroke:revert;stroke-width:revert}
+:where(.lab-doc) .lbl{font-size:revert;font-weight:revert;fill:revert;paint-order:revert;stroke:revert;stroke-width:revert;stroke-linejoin:revert}
+:where(.lab-doc) .logo{font-family:revert;font-size:revert;font-weight:revert;letter-spacing:revert;color:revert}
+:where(.lab-doc) .mast-mid{display:revert}
+
+/* ---- 원본 토큰 CSS의 기본 규칙 ---- */
+.lab-doc *{box-sizing:border-box}
+.lab-doc{scroll-behavior:smooth}
+.lab-doc{margin:0;color:var(--ink);font-family:var(--font-sans);font-size:16px;line-height:1.7;
+  word-break:keep-all;-webkit-font-smoothing:antialiased;-moz-osx-font-smoothing:grayscale;
+  background-color:var(--paper);
+  background-image:linear-gradient(var(--grid) 1px,transparent 1px),linear-gradient(90deg,var(--grid) 1px,transparent 1px);
+  background-size:24px 24px}
+.lab-doc ::selection{background:color-mix(in srgb,var(--a) 22%,transparent);color:var(--ink)}
+
+/* ── 골격 — 판 하나(.wrap)와 칸 여럿(.wrap.plain > .panel). 칸은 흰 종이에 1px 선, 위에 2px 먹선 ── */
+.lab-doc.wrap{max-width:1600px;margin:0 auto;padding:36px 40px 56px;background:var(--card)}
+.lab-doc.wrap.plain{background:transparent;padding:0 24px 56px;display:flex;flex-direction:column;gap:26px}
+.lab-doc.wrap.plain>.panel{background:var(--card);border:1px solid var(--hair);border-top:2px solid var(--ink);padding:30px 36px 34px}
+
+/* ── 글자 — 제목은 명조, 본문은 Pretendard, 라벨과 숫자는 모노 ── */
+.lab-doc h1{font-family:var(--font-serif);font-size:clamp(30px,3vw,42px);line-height:1.15;letter-spacing:-.02em;font-weight:700;margin:0 0 14px}
+.lab-doc .sub{font-size:18px;line-height:1.65;font-weight:500;margin:0;color:var(--ink2)}
+.lab-doc .meta{font-family:var(--font-mono);color:var(--ink3);font-size:13px;letter-spacing:.02em;margin-top:14px}
+.lab-doc h2{font-family:var(--font-serif);font-size:25px;line-height:1.3;letter-spacing:-.02em;font-weight:700;margin:0 0 10px;display:block}
+.lab-doc h2 .no{display:block;font-family:var(--font-sans);font-weight:500;font-size:15.5px;letter-spacing:0;color:var(--ink3);margin-top:5px;line-height:1.55}
+.lab-doc .sec-desc{color:var(--ink2);font-size:16px;margin:0 0 20px;line-height:1.75}
+.lab-doc h3{font-family:var(--font-serif);font-size:19px;line-height:1.35;letter-spacing:-.01em;font-weight:700;margin:26px 0 10px}
+.lab-doc p,.lab-doc li{font-size:16px;line-height:1.75}
+.lab-doc code{font-family:var(--font-mono);font-size:.9em;background:var(--sunk);border:1px solid var(--hair2);padding:1px 5px;color:var(--ink)}
+
+/* ── 이름과 뜻 — 뜻은 아랫줄 ── */
+.lab-doc .tname{font-family:var(--font-mono);font-size:15px;font-weight:600;color:var(--ink);word-break:break-all}
+.lab-doc .tko{display:block;color:var(--ink3);font-size:14px;line-height:1.5;margin-top:1px}
+.lab-doc p .tname,.lab-doc p .tko,.lab-doc li .tname,.lab-doc li .tko{display:inline}
+.lab-doc p .tko,.lab-doc li .tko{margin-left:6px}
+.lab-doc p .tko::before,.lab-doc li .tko::before{content:"— "}
+
+/* ── 표 — 가두지 않고 머리글만 먹선으로 누른다. 머리글은 모노 라벨 ── */
+.lab-doc .tw{overflow-x:auto;margin:14px 0 8px}
+.lab-doc table{border-collapse:collapse;width:100%;font-size:15px}
+.lab-doc th{text-align:left;font-family:var(--font-mono);font-size:12.5px;font-weight:600;letter-spacing:.06em;
+  color:var(--ink3);vertical-align:bottom;padding:0 14px 9px;border-bottom:2px solid var(--ink);background:transparent;white-space:nowrap}
+.lab-doc td{font-size:15px;line-height:1.6;vertical-align:top;padding:11px 14px;border-bottom:1px solid var(--hair2);color:var(--ink2)}
+.lab-doc th:first-child,.lab-doc td:first-child{padding-left:0}
+.lab-doc tbody tr:last-child td{border-bottom:1px solid var(--ink)}
+.lab-doc tbody tr:hover td{background:var(--sunk)}
+.lab-doc td.num{font-family:var(--font-mono);font-size:14.5px;text-align:right;white-space:nowrap;color:var(--ink)}
+.lab-doc td b{color:var(--ink)}
+
+/* ── 배지, 범례, 칩 — 모노 라벨 ── */
+.lab-doc .badge{display:inline-block;font-family:var(--font-mono);font-size:12px;font-weight:600;letter-spacing:.04em;padding:2px 7px;white-space:nowrap;border:1px solid var(--hair);border-radius:0}
+.lab-doc .badge.a{color:var(--a);background:var(--a-bg);border-color:var(--a-bd)}
+.lab-doc .badge.b{color:var(--b);background:var(--b-bg);border-color:var(--b-bd)}
+.lab-doc .badge.c{color:var(--c);background:var(--c-bg);border-color:var(--c-bd)}
+.lab-doc .badge.no{color:var(--c);background:transparent;border-style:dashed;border-color:var(--uk)}
+.lab-doc .legend{display:flex;flex-wrap:wrap;gap:9px;margin:16px 0}
+.lab-doc .chip{display:inline-flex;align-items:center;gap:8px;padding:5px 10px;border:1px solid var(--hair);background:var(--card);font-family:var(--font-mono);font-size:13px;font-weight:500;letter-spacing:.01em;color:var(--ink2)}
+.lab-doc .dot{width:12px;height:12px;flex:none}
+.lab-doc .dot.a{background:var(--a)} .lab-doc .dot.b{background:var(--b)} .lab-doc .dot.c{background:var(--c)}
+.lab-doc .dot.no{background:transparent;border:2px dashed var(--uk)}
+.lab-doc .unknown{border:1.5px dashed var(--uk);background:transparent;padding:14px 16px}
+
+/* ── 강조 문단, 용어, 접힌 상세, 출처 ── */
+.lab-doc .callout{background:var(--sunk);border-left:4px solid var(--a);padding:16px 20px;margin:18px 0;font-size:16px;line-height:1.7}
+.lab-doc .callout.warn{border-left-color:var(--b)}
+.lab-doc .words{background:var(--card);border:1px solid var(--hair);border-top:2px solid var(--ink);padding:18px 22px 16px;margin:0 0 26px}
+.lab-doc .words dl{margin:0;display:grid;grid-template-columns:max-content 1fr;gap:9px 22px;align-items:baseline}
+.lab-doc .words dt{font-family:var(--font-mono);font-size:14.5px;font-weight:600;color:var(--a)}
+.lab-doc .words dd{margin:0;font-size:15.5px;line-height:1.65;color:var(--ink2)}
+@media(max-width:640px){.lab-doc .words dl{grid-template-columns:1fr;gap:2px 0}.lab-doc .words dd{margin-bottom:8px}}
+
+.lab-doc details.more{background:var(--sunk);border:1px solid var(--hair2);margin:18px 0}
+.lab-doc details.more>summary{cursor:pointer;padding:13px 18px;font-size:15px;font-weight:700;list-style:none;color:var(--ink);letter-spacing:-.005em}
+.lab-doc details.more>summary::-webkit-details-marker{display:none}
+.lab-doc details.more>summary::before{content:"＋";font-family:var(--font-mono);font-weight:600;color:var(--a);margin-right:9px}
+.lab-doc details.more[open]>summary::before{content:"－"}
+.lab-doc details.more>summary:hover{color:var(--a)}
+.lab-doc details.more>div{padding:2px 18px 18px}
+
+.lab-doc .source{margin-top:10px;padding-top:16px;border-top:2px solid var(--ink);color:var(--ink3);font-size:13.5px;line-height:1.7}
+.lab-doc .source a{color:var(--a);font-weight:600}
+
+/* ── 테마 토글 — 머리띠 안의 작은 모노 단추. lab.js 가 차례 줄로 옮긴다 ── */
+.lab-doc .toggle{background:transparent;color:var(--ink);border:1px solid var(--ink);border-radius:0;padding:6px 10px;
+  font-family:var(--font-mono);font-size:12px;letter-spacing:.06em;font-weight:500;cursor:pointer}
+.lab-doc .toggle:hover{background:var(--a);border-color:var(--a);color:var(--paper)}
+.lab-doc a{color:var(--a)}
+.lab-doc a:focus-visible,.lab-doc summary:focus-visible,.lab-doc .toggle:focus-visible,.lab-doc button:focus-visible{outline:2.5px solid var(--a);outline-offset:3px}
+
+@media(max-width:760px){
+  .lab-doc.wrap{margin:0;padding:22px 16px 60px}
+  .lab-doc.wrap.plain{padding:0 12px 56px;gap:18px}
+  .lab-doc.wrap.plain>.panel{padding:20px 16px 22px}
+}
+@media(prefers-reduced-motion:reduce){.lab-doc{scroll-behavior:auto}}
+
+/* ---- 원본 화면 CSS ---- */
+
+.lab-doc .head .legend{margin:18px 0 6px}
+.lab-doc .intro{background:var(--sunk);padding:14px 18px 6px;margin:16px 0 4px}
+.lab-doc .intro-t{font-size:15px;font-weight:800;letter-spacing:.02em;display:flex;align-items:center;gap:12px;margin-bottom:6px}
+.lab-doc .steps-read{margin:0;padding-left:22px}
+.lab-doc .steps-read li{font-size:16px;line-height:1.65;margin:4px 0}
+.lab-doc .btn.small{font-size:13.5px;padding:4px 9px}
+
+/* 설명 — 상자마다 「이 자리는 무엇인가」. 자세히(데이터)와 구분되게 파랑 */
+.lab-doc details.why>summary{color:var(--a)}
+.lab-doc details.why>summary::before{color:var(--a)}
+.lab-doc details.why>div ul{margin:8px 0 0;padding-left:18px}
+.lab-doc details.why>div li{font-size:15px;line-height:1.65;color:var(--ink2);margin:5px 0}
+.lab-doc details.why>div li code{font-size:13.5px}
+.lab-doc .node details.why{background:var(--a-bg);border-top:1px solid var(--a-bd)}
+.lab-doc .node details.why>summary{font-size:14.5px;padding:10px 18px}
+.lab-doc .panel>details.why{margin:0 0 16px}
+
+/* 실험 카드의 배우는 것 */
+.lab-doc .learn{font-size:14.5px;line-height:1.7;color:var(--ink2);margin:0 0 10px;padding:8px 12px;background:var(--a-bg);border-left:3px solid var(--a)}
+.lab-doc .learn b{color:var(--a);font-weight:800;margin-right:6px}
+
+/* 용어 */
+.lab-doc .gl{display:grid;grid-template-columns:repeat(auto-fit,minmax(430px,1fr));gap:14px;margin-top:8px}
+.lab-doc .gl .words{margin:0}
+.lab-doc .gl .words h3{margin:0 0 12px;font-size:16px}
+.lab-doc .gl .words dl{grid-template-columns:max-content 1fr;gap:7px 16px}
+.lab-doc .gl .words dt{font-size:14.5px}
+.lab-doc .gl .words dd{font-size:15px;line-height:1.65}
+.lab-doc .lg-box{width:14px;height:11px;border:2px solid var(--ink);flex:none}
+.lab-doc .lg-dash{width:16px;height:0;border-top:2px dashed var(--uk);flex:none}
+.lab-doc .dot.ink{background:var(--ink)}
+.lab-doc .chip.live{margin-left:auto;color:var(--ink3)}
+.lab-doc .chip.live.ok{color:var(--a);border-color:var(--a-bd)}
+.lab-doc .chip.live.bad{color:var(--b);border-color:var(--b-bd)}
+
+/* ── 아키텍처 그림 — 누르면 그 자리로 ── */
+.lab-doc .arch-w{overflow-x:auto;margin-top:6px}
+.lab-doc .arch{display:block;width:100%;min-width:900px;height:auto}
+.lab-doc .al{stroke:var(--uk);stroke-width:1.8;fill:none}
+.lab-doc .am{fill:var(--uk)}
+.lab-doc .at{font-family:var(--font-sans);font-size:13px;fill:var(--ink3);font-weight:600}
+.lab-doc .an rect{fill:var(--card);stroke:var(--ink);stroke-width:1.8;cursor:pointer;transition:fill .15s}
+.lab-doc .an.a rect{stroke:var(--a)} .lab-doc .an.b rect{stroke:var(--b)}
+.lab-doc .an.dash rect{stroke:var(--uk);stroke-dasharray:5 4}
+.lab-doc .an:hover rect,.lab-doc .an:focus-visible rect{fill:var(--sunk)}
+.lab-doc .an:focus-visible{outline:none}
+.lab-doc .an-t{font-family:var(--font-sans);font-size:16px;font-weight:800;fill:var(--ink);pointer-events:none}
+.lab-doc .an-s{font-family:var(--font-mono);font-size:12.5px;fill:var(--ink3);pointer-events:none}
+.lab-doc .st{fill:var(--c-bd)} .lab-doc .st.up{fill:var(--a)} .lab-doc .st.down{fill:var(--b)}
+.lab-doc .node,.lab-doc .panel{scroll-margin-top:16px}
+.lab-doc .jump{animation:jump 2.4s ease-out}
+@keyframes jump{0%,70%{outline:4px solid var(--a);outline-offset:4px}100%{outline:4px solid transparent;outline-offset:4px}}
+
+/* ── 흐름 — 상자 다섯과 화살표 넷 ── */
+.lab-doc .flow{display:grid;grid-template-columns:1fr 54px 1.35fr 54px 1.15fr 54px 1.45fr 54px 1.15fr;gap:0;align-items:start;margin-top:8px}
+.lab-doc .node{background:var(--card);border:1px solid var(--hair);border-top:4px solid var(--ink);padding:16px 18px 14px;min-width:0}
+.lab-doc .node.kafka{border-top-color:var(--a)}
+.lab-doc .node.redis{border-top-color:var(--b)}
+.lab-doc .node-t{font-size:17px;font-weight:800;letter-spacing:-.015em;margin-bottom:10px;display:flex;flex-direction:column;gap:2px}
+.lab-doc .node-s{font-size:14px;font-weight:600;color:var(--ink3)}
+.lab-doc .sub-t{font-size:15px;font-weight:750;margin:14px 0 6px;display:flex;align-items:baseline;gap:8px}
+.lab-doc .kv{display:flex;justify-content:space-between;font-size:15px;color:var(--ink2);padding:3px 0}
+.lab-doc .kv b{font-family:var(--font-mono);font-weight:650;color:var(--ink)}
+.lab-doc .kv.row{justify-content:flex-start;flex-wrap:wrap;gap:4px 16px}
+.lab-doc .kv.small{font-size:14px;margin-top:10px}
+.lab-doc .kv .b{color:var(--b)}
+.lab-doc .hint{font-size:14px;line-height:1.65;color:var(--ink3);margin:10px 0 0}
+.lab-doc .mini{font-family:var(--font-mono);font-size:14px;line-height:1.7;color:var(--ink2);background:var(--sunk);padding:8px 10px;margin:6px 0;min-height:30px;word-break:break-all}
+.lab-doc .mini .k{color:var(--ink3)}
+.lab-doc .mini .hl{color:var(--a);font-weight:700}
+.lab-doc .mini .hb{color:var(--b);font-weight:700}
+.lab-doc .mini .fk{margin-top:4px}
+.lab-doc .mini .fk:first-child{margin-top:0}
+.lab-doc .mini .fv{padding-left:14px;white-space:pre-wrap;color:var(--ink)}
+.lab-doc .mini .fv b{font-weight:700}
+
+.lab-doc .arrow{width:54px;height:60px;margin-top:70px;overflow:visible}
+.lab-doc .ar{stroke:var(--uk);stroke-width:2;fill:none}
+.lab-doc .ah{fill:var(--uk)}
+.lab-doc .mv{fill:var(--a);stroke:var(--card);stroke-width:2}
+.lab-doc .mv.b{fill:var(--b)}
+
+/* 파티션 막대 */
+.lab-doc .parts{display:flex;flex-direction:column;gap:6px;margin:4px 0 10px}
+.lab-doc .part{display:grid;grid-template-columns:28px 1fr auto;gap:10px;align-items:center;font-size:14px}
+.lab-doc .part .pn{font-family:var(--font-mono);color:var(--ink3)}
+.lab-doc .bar{height:16px;background:var(--sunk);position:relative;overflow:hidden}
+.lab-doc .bar>span{position:absolute;top:0;bottom:0;left:0}
+.lab-doc .bar .done{background:var(--a)}
+.lab-doc .bar .lag{background:var(--b)}
+.lab-doc .part .pv{font-family:var(--font-mono);font-size:13.5px;color:var(--ink3);white-space:nowrap}
+.lab-doc .part .pv b{color:var(--ink);font-weight:650}
+.lab-doc .part .pv .lagn{color:var(--b);font-weight:700}
+
+/* 가로 막대 목록 (랭킹, 캐시 TTL, 핫키) */
+.lab-doc .bars{display:flex;flex-direction:column;gap:5px;min-height:22px}
+.lab-doc .brow{display:grid;grid-template-columns:minmax(60px,38%) 1fr auto;gap:8px;align-items:center;font-size:14px}
+.lab-doc .brow .bl{font-family:var(--font-mono);color:var(--ink2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.lab-doc .brow .bb{height:12px;background:var(--sunk);position:relative}
+.lab-doc .brow .bb>span{position:absolute;left:0;top:0;bottom:0;background:var(--b)}
+.lab-doc .brow .bb>span.a{background:var(--a)}
+.lab-doc .brow .bv{font-family:var(--font-mono);font-size:13.5px;color:var(--ink3);white-space:nowrap}
+.lab-doc .empty{font-size:14px;color:var(--ink3)}
+
+/* 카운터 */
+.lab-doc .counters{display:grid;grid-template-columns:repeat(auto-fit,minmax(86px,1fr));gap:6px;margin:10px 0}
+.lab-doc .cnt{background:var(--sunk);padding:8px 10px}
+.lab-doc .cnt .cn{font-family:var(--font-mono);font-size:22px;line-height:1.1;font-weight:600;letter-spacing:-.03em}
+.lab-doc .cnt .cl{font-size:13px;color:var(--ink3);margin-top:3px}
+.lab-doc .cnt.b .cn{color:var(--b)}
+.lab-doc .cnt.a .cn{color:var(--a)}
+
+/* 지연 */
+.lab-doc .lat{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin:4px 0 8px}
+.lab-doc .lat .cnt .cn{font-size:20px}
+
+/* 버튼과 입력 */
+.lab-doc .btn{font:inherit;font-size:14.5px;font-weight:700;padding:7px 12px;border:1px solid var(--ink);background:var(--card);color:var(--ink);cursor:pointer;border-radius:0;line-height:1.3}
+.lab-doc .btn:hover{background:var(--sunk)}
+.lab-doc .btn.on{background:var(--ink);color:var(--card)}
+.lab-doc .btn.warn{border-color:var(--b);color:var(--b)}
+.lab-doc .btn.warn:hover{background:var(--b-bg)}
+.lab-doc .btn:disabled{opacity:.5;cursor:wait}
+.lab-doc .btn:focus-visible{outline:2.5px solid var(--a);outline-offset:2px}
+.lab-doc .ctl{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:8px 0}
+.lab-doc .inp,.lab-doc .send input,.lab-doc .send select{font:inherit;font-size:14.5px;padding:6px 8px;border:1px solid var(--hair);background:var(--card);color:var(--ink);border-radius:0}
+.lab-doc .send{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}
+.lab-doc .send input{width:64px}
+.lab-doc .send input[name=ts]{width:130px}
+
+/* 자세히 — 상자 안에서는 여백을 줄인다 */
+.lab-doc .node details.more{margin:10px -18px -14px;background:var(--sunk)}
+.lab-doc .node details.more>summary{font-size:14.5px;padding:10px 18px}
+.lab-doc .node details.more>div{padding:0 18px 14px}
+.lab-doc .node details.more+details.more{margin-top:16px}   /* 상자 안에 설명이 둘일 때. 앞 것의 음수 아래 여백을 되돌린다 */
+.lab-doc .node details.more table{font-size:14px}
+.lab-doc .node details.more td,.lab-doc .node details.more th{padding:6px 8px;font-size:14px}
+.lab-doc .node details.more td.num{font-size:14px}
+.lab-doc pre.raw{font-family:var(--font-mono);font-size:13.5px;line-height:1.5;background:var(--card);padding:10px 12px;margin:6px 0;overflow-x:auto;white-space:pre-wrap;word-break:break-all;color:var(--ink2)}
+
+/* ── 학습과 서빙 ── */
+.lab-doc .mflow{display:grid;grid-template-columns:1fr 54px 1.25fr 54px 1.25fr 54px 1.45fr;gap:0;align-items:start;margin-top:8px}
+.lab-doc .mflow .arrow{margin-top:60px}
+.lab-doc pre.raw.mlog{max-height:260px;min-height:110px;font-size:13.5px;margin:0}
+.lab-doc .mback{margin-top:14px;padding:12px 14px;background:var(--sunk)}
+@media(max-width:1180px){.lab-doc .mflow{grid-template-columns:1fr 1fr}.lab-doc .mflow .arrow{display:none}}
+@media(max-width:720px){.lab-doc .mflow{grid-template-columns:1fr}}
+
+/* ── API 직접 쏘기 ── */
+.lab-doc .console{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-top:6px}
+@media(max-width:1000px){.lab-doc .console{grid-template-columns:1fr}}
+.lab-doc .c-req,.lab-doc .c-res{background:var(--card);border:1px solid var(--hair);padding:14px 16px;min-width:0}
+.lab-doc .c-row{display:flex;gap:6px;align-items:center;margin-bottom:8px}
+.lab-doc .c-row .grow{flex:1;min-width:0}
+.lab-doc .c-what{font-size:14.5px;color:var(--ink2);margin:0 0 10px;line-height:1.65;min-height:21px}
+.lab-doc .c-lab{font-size:13.5px;font-weight:800;letter-spacing:.05em;color:var(--ink3);margin:10px 0 6px;display:flex;flex-wrap:wrap;gap:4px 10px;align-items:baseline}
+.lab-doc .c-lab .node-s{font-weight:600;letter-spacing:0}
+.lab-doc .inp.code{width:100%;font-family:var(--font-mono);font-size:14px;line-height:1.5;resize:vertical;display:block}
+.lab-doc .c-status{font-family:var(--font-mono);font-weight:600;letter-spacing:0;color:var(--ink2)}
+.lab-doc .c-status.ok{color:var(--a)} .lab-doc .c-status.bad{color:var(--b)}
+.lab-doc .c-req pre.raw,.lab-doc .c-res pre.raw{background:var(--sunk);margin:0}
+.lab-doc pre.raw.tall{max-height:480px;overflow:auto;min-height:120px}
+.lab-doc .c-log{display:flex;flex-direction:column;gap:4px}
+.lab-doc .c-log button{font:inherit;font-family:var(--font-mono);font-size:13.5px;text-align:left;background:var(--sunk);border:1px solid var(--hair);color:var(--ink2);padding:6px 8px;cursor:pointer;border-radius:0;display:grid;grid-template-columns:44px 1fr auto auto;gap:8px;align-items:baseline}
+.lab-doc .c-log button:hover{border-color:var(--a)}
+.lab-doc .c-log button.on{border-color:var(--ink)}
+.lab-doc .c-log .st{color:var(--a);font-weight:700} .lab-doc .c-log .st.bad{color:var(--b)}
+.lab-doc .c-log .pth{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
+/* ── 실험 ── */
+.lab-doc .exps{display:grid;grid-template-columns:repeat(auto-fill,minmax(360px,1fr));gap:14px;margin-top:6px}
+.lab-doc .exp{display:grid;grid-template-columns:34px 1fr;gap:12px;background:var(--card);border:1px solid var(--hair);padding:16px 18px}
+.lab-doc .exp-n{font-family:var(--font-mono);font-size:22px;font-weight:600;color:var(--ink3);letter-spacing:-.04em;line-height:1}
+.lab-doc .exp-t{font-size:16px;font-weight:800;letter-spacing:-.015em;margin-bottom:4px}
+.lab-doc .exp p{font-size:15px;line-height:1.7;color:var(--ink2);margin:0 0 10px}
+.lab-doc .exp .btn{margin:0 6px 6px 0}
+.lab-doc .res{font-size:14.5px;line-height:1.7;margin-top:6px;color:var(--ink2);min-height:0}
+.lab-doc .res .ok{color:var(--a);font-weight:700}
+.lab-doc .res .no{color:var(--b);font-weight:700}
+.lab-doc .res table{font-size:14px;margin:6px 0}
+.lab-doc .res td,.lab-doc .res th{padding:4px 8px;font-size:14px}
+/* 결과 칸의 표는 휴대폰 폭에서 칸 안에서 가로로 스크롤한다. 단추를 누른 뒤 생기는 표가 페이지를 밀지 않게 */
+@media(max-width:700px){.lab-doc .res table{display:block;overflow-x:auto;max-width:100%}}
+.lab-doc .res .cmp{display:grid;grid-template-columns:120px 1fr auto;gap:6px 10px;align-items:center;margin:8px 0}
+.lab-doc .res .cmp .bb{height:14px;background:var(--sunk);position:relative}
+.lab-doc .res .cmp .bb>span{position:absolute;left:0;top:0;bottom:0;background:var(--b)}
+.lab-doc .res .cmp .bb>span.a{background:var(--a)}
+.lab-doc .res .cmp .lb{font-size:14px;color:var(--ink2)}
+.lab-doc .res .cmp .vv{font-family:var(--font-mono);font-size:14px;color:var(--ink3);white-space:nowrap}
+
+@media(max-width:1180px){
+  .lab-doc .flow{grid-template-columns:1fr 1fr}
+  .lab-doc .arrow{display:none}
+  .lab-doc .node{margin-bottom:12px}
+}
+@media(max-width:720px){
+  .lab-doc .flow{grid-template-columns:1fr}
+  .lab-doc .exps{grid-template-columns:minmax(0,1fr)}
+  /* 휴대폰 폭 — 카드와 표가 내용 폭만큼 벌어져 오른쪽이 잘리던 것. 카드는 화면 폭에 맞추고 긴 표와 코드는 그 안에서 가로로 스크롤 */
+  .lab-doc .exps>.exp,.lab-doc .exp>.exp-b{min-width:0}
+  .lab-doc .exp pre{overflow-x:auto;max-width:100%}
+  .lab-doc table.read{display:block;overflow-x:auto;max-width:100%}
+  .lab-doc label select{max-width:100%}
+}
+
+/* ── 저장소 안 들여다보기 ── */
+.lab-doc .insp{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-top:6px}
+/* 왼쪽 차례(240px)를 연 1024~1300px 화면에서 두 칸이 한 칸 300px 남짓으로 좁아져 해 보기 목록이 한 줄 15자가 됐다 */
+@media(max-width:1300px){.lab-doc .insp{grid-template-columns:1fr}}
+.lab-doc .ins{background:var(--card);border:1px solid var(--hair);padding:14px 16px;min-width:0}
+.lab-doc .ins .c-lab:first-child{margin-top:0}
+.lab-doc .ins .c-row{flex-wrap:wrap}
+.lab-doc .ins .lbl{display:flex;align-items:center;gap:6px;font-size:14.5px;color:var(--ink2)}
+.lab-doc .inp.num{width:90px}
+.lab-doc .ins-out{min-height:40px}
+.lab-doc .ins-out table{font-size:14px}
+.lab-doc .ins-out td,.lab-doc .ins-out th{padding:5px 8px;font-size:14px}
+.lab-doc .ins-out td.json{font-family:var(--font-mono);font-size:13px;word-break:break-all;color:var(--ink2)}
+.lab-doc .ins-out tr.pick{cursor:pointer}
+.lab-doc .ins-out tr.pick:hover td{background:var(--sunk)}
+.lab-doc .ins-out tr.pick.on td{background:var(--a-bg)}
+.lab-doc .ins .c-what{margin:6px 0 8px}
+.lab-doc .ins pre.raw{background:var(--sunk);margin:6px 0}
+.lab-doc .klist{display:flex;flex-direction:column;gap:3px;max-height:330px;overflow:auto}
+.lab-doc .klist button{font:inherit;font-family:var(--font-mono);font-size:13.5px;text-align:left;background:var(--sunk);border:1px solid var(--hair);color:var(--ink2);padding:5px 8px;cursor:pointer;border-radius:0;display:grid;grid-template-columns:1fr 54px 64px 96px;gap:8px;align-items:baseline}
+.lab-doc .klist button:hover{border-color:var(--a)}
+.lab-doc .klist button.on{border-color:var(--ink);color:var(--ink)}
+.lab-doc .klist .kn{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.lab-doc .klist .kt{color:var(--b);font-weight:700}
+.lab-doc .klist .ks,.lab-doc .klist .ktl{color:var(--ink3);white-space:nowrap}
+.lab-doc .chips{display:flex;flex-wrap:wrap;gap:4px}
+.lab-doc .chips code{font-size:13.5px}
+.lab-doc .fam-t{margin-top:18px}
+.lab-doc table.fam td,.lab-doc table.fam th{font-size:14.5px}
+.lab-doc button.lnk{font:inherit;font-family:var(--font-mono);font-size:14px;font-weight:700;color:var(--a);background:none;border:0;padding:0;cursor:pointer;border-radius:0;text-decoration:underline;text-underline-offset:3px}
+.lab-doc button.lnk:hover{color:var(--ink)}
+
+/* 저장소 안 들여다보기 — 따라 하기 */
+.lab-doc .panel>details.more.how{margin:0 0 16px}
+.lab-doc details.how>div ol{margin:8px 0 0;padding-left:22px}
+.lab-doc details.how>div li{font-size:15px;line-height:1.65;color:var(--ink2);margin:6px 0}
+.lab-doc details.how>div li code{font-size:13.5px}
+.lab-doc details.how>div p{font-size:15px;line-height:1.65;color:var(--ink2);margin:10px 0 0}
+
+/* ── 한 건 따라가기 ── */
+.lab-doc .tr-form{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;margin:4px 0 14px}
+.lab-doc .tr-form .c-what{flex-basis:100%;margin:0}
+.lab-doc .tr-form .inp{width:96px}
+.lab-doc .trail{list-style:none;margin:0;padding:0;position:relative}
+.lab-doc .trail::before{content:"";position:absolute;left:19px;top:14px;bottom:14px;width:3px;background:var(--hair)}
+.lab-doc .stop{position:relative;padding:0 0 14px 56px}
+.lab-doc .stop:last-child{padding-bottom:0}
+.lab-doc .stop-n{position:absolute;left:4px;top:0;width:34px;height:34px;border:2px solid var(--hair);background:var(--card);font-family:var(--font-mono);font-weight:700;font-size:16px;display:flex;align-items:center;justify-content:center;color:var(--ink3)}
+.lab-doc .stop.wait .stop-n{border-color:var(--ink);color:var(--ink)}
+.lab-doc .stop.done .stop-n{border-color:var(--a);background:var(--a);color:var(--card)}
+.lab-doc .stop.skip .stop-n{border-color:var(--b);color:var(--b)}
+.lab-doc .stop-h{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap;min-height:34px;padding-top:5px}
+.lab-doc .stop-t{font-size:16.5px;font-weight:800;letter-spacing:-.01em}
+.lab-doc .stop-s{font-family:var(--font-mono);font-size:13.5px;font-weight:600;color:var(--ink3);margin-left:8px}
+.lab-doc .stop-when{margin-left:auto;font-family:var(--font-mono);font-size:14px;color:var(--ink3);white-space:nowrap}
+.lab-doc .stop.done .stop-when{color:var(--a);font-weight:700}
+.lab-doc .stop-b{background:var(--sunk);padding:10px 14px;margin-top:6px;font-size:14.5px;line-height:1.7}
+.lab-doc .stop-b .empty{margin:0}
+.lab-doc .stop-b pre.raw{margin:6px 0 0}
+.lab-doc .stop-b table{width:100%;border-collapse:collapse;font-size:14.5px;background:var(--card)}
+.lab-doc .stop-b th{text-align:left;font-size:13.5px;color:var(--ink3);font-weight:700;padding:5px 8px;border-bottom:2px solid var(--ink)}
+.lab-doc .stop-b td{padding:5px 8px;border-bottom:1px solid var(--hair2);vertical-align:top}
+.lab-doc .stop-b td.num,.lab-doc .stop-b td.mono{font-family:var(--font-mono);font-size:14px}
+.lab-doc .stop-b td.chg{color:var(--a);font-weight:700}
+.lab-doc .stop-b .kline{font-family:var(--font-mono);font-size:14px;margin:3px 0;word-break:break-all}
+.lab-doc .stop-b .kline b{font-weight:700;color:var(--ink)}
+.lab-doc .stop-b .note{font-size:14px;color:var(--ink2);margin:8px 0 0}
+.lab-doc .stop-b .hb{color:var(--b);font-weight:700}
+.lab-doc .stop-b .hl{color:var(--a);font-weight:700}
+.lab-doc .stop.flash .stop-b{animation:flashbg 1.6s ease-out}
+@keyframes flashbg{0%{outline:3px solid var(--a);outline-offset:0}100%{outline:3px solid transparent;outline-offset:0}}
+.lab-doc #tr-sum{margin-top:14px;font-family:var(--font-mono);font-size:14px}
+
+/* ── 안이 어떻게 생겼나 ── */
+.lab-doc .inside{display:grid;grid-template-columns:1.15fr 1fr;gap:16px;margin-top:8px}
+@media(max-width:1100px){.lab-doc .inside{grid-template-columns:1fr}}
+.lab-doc .lane-leg{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:13.5px;color:var(--ink3);margin:0 0 10px}
+.lab-doc .sl{display:inline-flex;align-items:center;gap:6px}
+.lab-doc .sl::before{content:"";width:14px;height:12px;border:1px solid var(--hair);flex:none;box-sizing:border-box}
+.lab-doc .sl.read::before{background:var(--a-bg);border-color:var(--a-bd)}
+.lab-doc .sl.unread::before{background:var(--b-bg);border-color:var(--b-bd)}
+.lab-doc .sl.cm::before{width:3px;height:14px;border:0;background:var(--ink)}
+.lab-doc .sl.me::before{background:var(--card);border:2px solid var(--a)}
+.lab-doc .sl.tr::before{background:var(--card);border:2px solid var(--ink)}
+.lab-doc .lane{display:grid;grid-template-columns:72px 1fr;gap:8px;align-items:center;padding:6px 0;border-bottom:1px solid var(--hair2)}
+.lab-doc .lane:last-child{border-bottom:0}
+.lab-doc .lane .pn{font-family:var(--font-mono);font-size:14px;color:var(--ink);font-weight:700;display:flex;flex-direction:column;line-height:1.35}
+.lab-doc .lane .pn small{font-size:12.5px;font-weight:600;color:var(--ink3);white-space:nowrap}
+.lab-doc .lane .pn small.lagn{color:var(--b);font-weight:700}
+.lab-doc .lane .slots{display:flex;align-items:stretch;gap:3px;overflow-x:auto;padding:2px 0}
+.lab-doc .slot{font:inherit;border:1px solid var(--a-bd);background:var(--a-bg);color:var(--ink);padding:3px 4px;min-width:44px;cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:1px;flex:none;border-radius:0;box-sizing:border-box}
+.lab-doc .slot .so{font-family:var(--font-mono);font-size:12.5px;color:var(--ink3)}
+.lab-doc .slot .sk{font-family:var(--font-mono);font-size:13px;max-width:62px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.lab-doc .slot.unread{border-color:var(--b-bd);background:var(--b-bg)}
+.lab-doc .slot.me{border:2px solid var(--a);padding:2px 4px}
+.lab-doc .slot.me .sk{font-weight:800;color:var(--a)}
+.lab-doc .slot.tr{border:2px solid var(--ink);padding:2px 4px}
+.lab-doc .slot.on{background:var(--card)}
+.lab-doc .slot.new{animation:slotnew 1.6s ease-out}
+@keyframes slotnew{0%{outline:3px solid var(--ink);outline-offset:1px}100%{outline:3px solid transparent;outline-offset:1px}}
+.lab-doc .slot:hover{background:var(--card)}
+.lab-doc .slot:focus-visible{outline:2.5px solid var(--a);outline-offset:1px}
+.lab-doc .cmark{flex:none;display:flex;flex-direction:column;align-items:center;margin:0 3px}
+.lab-doc .cmark span{font-family:var(--font-mono);font-size:12px;font-weight:700;color:var(--ink);white-space:nowrap;line-height:1.2}
+.lab-doc .cmark i{display:block;width:3px;flex:1;background:var(--ink)}
+.lab-doc .lane .tailn{flex:none;align-self:center;font-family:var(--font-mono);font-size:13px;color:var(--ink3);margin-left:8px;white-space:nowrap}
+.lab-doc .lane .tailn b{color:var(--ink);font-weight:650}
+.lab-doc .lane .tailn .lagn{color:var(--b);font-weight:700}
+.lab-doc .lane .more{flex:none;align-self:center;font-family:var(--font-mono);font-size:13px;color:var(--ink3);margin-right:4px}
+.lab-doc #lane-one{margin-top:10px}
+.lab-doc .shelves{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+@media(max-width:700px){.lab-doc .shelves{grid-template-columns:1fr}}
+.lab-doc .shelf{background:var(--card);border:1px solid var(--hair);padding:10px 12px;min-width:0}
+.lab-doc .shelf.wide{grid-column:1 / -1}
+.lab-doc .shelf-h{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap;margin-bottom:8px}
+.lab-doc .shelf-h .pat{font-family:var(--font-mono);font-size:14px;font-weight:700;word-break:break-all}
+.lab-doc .shelf-h .ty{font-size:12.5px;font-weight:800;letter-spacing:.04em;color:var(--b);border:1px solid var(--b-bd);background:var(--b-bg);padding:1px 6px;white-space:nowrap}
+.lab-doc .shelf-h .cnt{margin-left:auto;font-family:var(--font-mono);font-size:13.5px;color:var(--ink3);white-space:nowrap}
+.lab-doc .shelf-h .what{flex-basis:100%;font-size:13.5px;color:var(--ink3);line-height:1.7}
+.lab-doc .rk{margin:8px 0 0;padding:6px 8px;border:1px solid var(--hair2);background:var(--sunk)}
+.lab-doc .rk:first-child{margin-top:0}
+.lab-doc .rk.tr{border:2px solid var(--ink)}
+.lab-doc .rk .kn{font-family:var(--font-mono);font-size:13.5px;font-weight:700;margin-bottom:4px;word-break:break-all}
+.lab-doc .rk .kn .k{color:var(--ink3);font-weight:600;margin-left:6px}
+.lab-doc .fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(96px,1fr));gap:4px}
+.lab-doc .fld{background:var(--card);padding:4px 6px;border:1px solid var(--hair2)}
+.lab-doc .fld .fn{font-size:12.5px;color:var(--ink3);font-family:var(--font-mono);word-break:break-all}
+.lab-doc .fld .fv{font-family:var(--font-mono);font-size:14px;font-weight:650;word-break:break-all}
+.lab-doc .fld.chg{animation:fldchg 1.8s ease-out}
+@keyframes fldchg{0%{outline:2.5px solid var(--a);outline-offset:0;background:var(--a-bg)}100%{outline:2.5px solid transparent;outline-offset:0;background:var(--card)}}
+.lab-doc .ttlbar{height:8px;background:var(--card);border:1px solid var(--hair2);position:relative;margin-top:4px}
+.lab-doc .ttlbar>span{position:absolute;left:0;top:0;bottom:0;background:var(--b)}
+.lab-doc .shelf .brow{font-size:13.5px}
+
+/* ── 게이트웨이 보호(API 상자), 처리기 인스턴스, 토픽 설정 ── */
+.lab-doc .gw{margin-top:10px;padding-top:8px;border-top:1px solid var(--hair2)}
+.lab-doc .gw .sub-t{margin:0 0 4px}
+.lab-doc .kv b.b{color:var(--b)}
+.lab-doc #pc-insts{margin-top:4px}
+.lab-doc .tnotes{margin:12px 0 0;padding-left:18px}
+.lab-doc .tnotes li{font-size:14px;line-height:1.7;color:var(--ink2);margin:4px 0}
+.lab-doc #topic-out .tw{margin:8px 0}
+.lab-doc #topic-out table{font-size:14px}
+.lab-doc #topic-out td,.lab-doc #topic-out th{padding:5px 8px;font-size:14px}
+.lab-doc #topic-out .c-lab{margin-top:8px}
+.lab-doc .res pre.raw{margin:6px 0;font-size:13.5px}
+
+/* ── Flink 라면 — 비교표, 코드, 한 줄씩 모형 ── */
+.lab-doc .fl-grid{display:grid;grid-template-columns:1.1fr 1fr;gap:16px;margin-top:8px}
+@media(max-width:1100px){.lab-doc .fl-grid{grid-template-columns:1fr}}
+.lab-doc table.fl-cmp td:first-child{font-weight:700;white-space:nowrap}
+.lab-doc pre.raw.code{font-size:13.5px;line-height:1.65;max-height:520px;overflow:auto;margin:0}
+.lab-doc .fs-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-top:10px}
+@media(max-width:1100px){.lab-doc .fs-grid{grid-template-columns:1fr 1fr}}
+@media(max-width:700px){.lab-doc .fs-grid{grid-template-columns:1fr}}
+.lab-doc .fs-box{background:var(--card);border:1px solid var(--hair);padding:10px 12px;min-width:0}
+.lab-doc .fs-box .ins-out{max-height:280px;overflow:auto}
+.lab-doc .fs-ev{display:grid;grid-template-columns:auto auto 1fr auto;gap:4px 10px;font-family:var(--font-mono);font-size:13.5px;padding:3px 6px;border-bottom:1px solid var(--hair2)}
+.lab-doc .fs-ev.wait{color:var(--ink3)}
+.lab-doc .fs-ev.pending{color:var(--ink)}
+.lab-doc .fs-ev.done{color:var(--a)}
+.lab-doc .fs-ev.late{color:var(--b);text-decoration:line-through}
+.lab-doc .fs-ev.cur{background:var(--a-bg);outline:2px solid var(--a);outline-offset:-2px}
+.lab-doc .fs-wmrow{margin:6px 0 10px}
+.lab-doc .fs-wmrow .lbl2{font-family:var(--font-mono);font-size:13.5px;display:flex;justify-content:space-between;gap:8px;margin-bottom:3px}
+.lab-doc .fs-bar{height:10px;background:var(--sunk);position:relative;border:1px solid var(--hair2)}
+.lab-doc .fs-bar>b{position:absolute;top:0;bottom:0;left:0;background:var(--a-bg)}
+.lab-doc .fs-bar>i{position:absolute;top:-3px;bottom:-3px;width:3px;background:var(--a);margin-left:-1px}
+.lab-doc .fs-bar>i.op{background:var(--ink)}
+.lab-doc table.fs-state{font-size:13.5px}
+.lab-doc table.fs-state td,.lab-doc table.fs-state th{padding:4px 6px;font-size:13.5px}
+.lab-doc .fs-log{font-family:var(--font-mono);font-size:13px;line-height:1.5;margin:0;padding:0;list-style:none}
+.lab-doc .fs-log li{padding:3px 0;border-bottom:1px solid var(--hair2);word-break:break-all}
+.lab-doc .fs-log li.new{color:var(--a);font-weight:700}
+.lab-doc .fs-log .k{color:var(--ink3);font-weight:400}
+.lab-doc .fs-ck{font-family:var(--font-mono);font-size:13px;background:var(--sunk);padding:6px 8px;margin:4px 0;word-break:break-all}
+.lab-doc #fs-say{margin:8px 0 0;font-size:14.5px;line-height:1.7;color:var(--ink)}
+.lab-doc #fs-pos{margin-left:6px}
+
+/* ── 진짜 Flink ── */
+.lab-doc .fr-grid2{grid-template-columns:1fr 1fr}
+@media(max-width:900px){.lab-doc .fr-grid2{grid-template-columns:1fr}}
+.lab-doc .fr-kv{font-family:var(--font-mono);font-size:13.5px;line-height:1.75;word-break:break-all}
+.lab-doc .fr-kv b{font-weight:700}
+.lab-doc .fr-kv .on{color:var(--a);font-weight:700}
+.lab-doc .fr-kv .off{color:var(--b);font-weight:700}
+.lab-doc .fr-kv .dim{color:var(--ink3)}
+.lab-doc table.fr-rows td,.lab-doc table.fr-rows th{padding:5px 8px;font-size:14px}
+.lab-doc table.fr-rows td.num{text-align:right;font-family:var(--font-mono)}
+.lab-doc .fr-same{color:var(--a);font-weight:700}
+.lab-doc .fr-diff{color:var(--b);font-weight:700}
+.lab-doc .fr-wait{color:var(--ink3)}
+.lab-doc #fr-say{margin:8px 0 0;font-size:14.5px;line-height:1.7}
+
+/* ── 페이지 차례와 이전 다음 ── */
+.lab-doc .pages{display:flex;flex-wrap:wrap;gap:6px 8px;align-items:center;background:var(--card);border:1px solid var(--hair);padding:10px 14px;margin:0 0 20px}
+.lab-doc .pages a{font-size:15px;font-weight:700;padding:6px 10px;border:1px solid transparent;color:var(--ink2);text-decoration:none}
+.lab-doc .pages a:hover{color:var(--a)}
+.lab-doc .pages a.on{color:var(--a);border-color:var(--a-bd);background:var(--a-bg)}
+.lab-doc .pages .sp{flex:1}
+.lab-doc .pages .chip.live{margin-left:0}
+.lab-doc .pn-nav{display:flex;justify-content:space-between;gap:12px;margin:0 0 20px}
+.lab-doc .pn-nav a{font-size:15.5px;font-weight:700;color:var(--ink2);text-decoration:none;padding:10px 14px;background:var(--card);border:1px solid var(--hair)}
+.lab-doc .pn-nav a:hover{color:var(--a);border-color:var(--a-bd)}
+.lab-doc .toc-l{margin:0;padding-left:22px}
+.lab-doc .toc-l li{font-size:16px;line-height:1.65;margin:4px 0}
+.lab-doc .toc-l a{font-weight:700}
+
+/* ── 연습 층 — 끝나면 말할 수 있어야 하는 것, 누르기 전 예측, 셈, 「왜」 질문, 회차표, 빈 그림, 칸 고르기, 계산기 ── */
+.lab-doc .goal{font-size:15.5px;line-height:1.65;color:var(--ink);margin:0 0 16px;padding:10px 14px;background:var(--sunk);border-left:4px solid var(--ink)}
+.lab-doc .goal b{font-weight:800;margin-right:6px}
+.lab-doc .guess{margin:4px 0 8px}
+.lab-doc .guess label{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;font-size:14px;color:var(--ink2)}
+.lab-doc .guess-l{font-weight:800;color:var(--ink3);letter-spacing:.02em;font-size:13.5px;white-space:nowrap}
+.lab-doc .guess-in{flex:1;min-width:200px;font-size:14px}
+.lab-doc .guess-said{font-size:14.5px;line-height:1.65;color:var(--ink);background:var(--a-bg);border-left:3px solid var(--a);padding:6px 10px;margin:4px 0 2px}
+.lab-doc .sum{font-size:14.5px;line-height:1.7;color:var(--ink2);margin:0 0 10px;padding:8px 12px;background:var(--sunk);border-left:3px solid var(--ink3)}
+.lab-doc .sum b{font-weight:800;margin-right:6px;color:var(--ink)}
+.lab-doc .ask details.qa{background:var(--card);border:1px solid var(--hair);margin:8px 0}
+.lab-doc .ask details.qa>summary{cursor:pointer;list-style:none;padding:12px 16px;font-size:16px;font-weight:750;line-height:1.5;display:flex;gap:10px;align-items:baseline}
+.lab-doc .ask details.qa>summary::-webkit-details-marker{display:none}
+.lab-doc .ask details.qa>summary::before{content:"Q";font-family:var(--font-mono);font-weight:700;color:var(--a);flex:none}
+.lab-doc .ask details.qa>summary:hover{color:var(--a)}
+.lab-doc .ask details.qa>summary:focus-visible{outline:2.5px solid var(--a);outline-offset:-3px}
+.lab-doc .ask details.qa>div{padding:0 16px 14px 38px;font-size:15.5px;line-height:1.7;color:var(--ink2)}
+.lab-doc .ask details.qa>div p{margin:0 0 8px}
+.lab-doc .ask details.qa>div p:last-child{margin-bottom:0}
+.lab-doc .rounds-w{padding-bottom:14px}
+.lab-doc .rounds{width:100%;border-collapse:collapse;font-size:15px;margin:6px 0 4px}
+.lab-doc .rounds th{text-align:left;font-size:13.5px;font-weight:800;letter-spacing:.05em;color:var(--ink3);padding:0 10px 6px;border-bottom:2px solid var(--ink);vertical-align:bottom}
+.lab-doc .rounds td{padding:8px 10px;border-bottom:1px solid var(--hair2);vertical-align:top;line-height:1.65;color:var(--ink2)}
+.lab-doc .rounds td:first-child,.lab-doc .rounds th:first-child{padding-left:0}
+.lab-doc .rounds td:first-child{font-family:var(--font-mono);color:var(--ink);font-weight:700}
+.lab-doc .rounds tr:last-child td{border-bottom:0}
+.lab-doc .arch.blank .at,.lab-doc .arch.blank .an-s{visibility:hidden}
+.lab-doc .map.quiz .an rect{stroke:var(--ink);cursor:pointer}
+.lab-doc .map.quiz .an.pick rect{fill:var(--a-bg);stroke:var(--a);stroke-width:3}
+.lab-doc .score{font-size:15px;line-height:1.7;color:var(--ink);margin:8px 0 0;min-height:22px}
+.lab-doc .calc{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px;margin:8px 0 10px}
+.lab-doc .calc label{display:flex;flex-direction:column;gap:4px;font-size:14px;color:var(--ink2)}
+.lab-doc .calc .inp{width:100%}
+.lab-doc #calc-out{margin:6px 0 0;padding-left:20px}
+.lab-doc #calc-out li{font-size:15.5px;line-height:1.65;margin:4px 0;color:var(--ink)}
+
+/* ── 배치 파이프라인 ── */
+.lab-doc .b-ctl{gap:8px 14px}
+.lab-doc .b-ctl .lbl{display:inline-flex;align-items:center;gap:6px;font-size:14.5px;color:var(--ink2)}
+/* 휴대폰 폭에서 가로로 밀리지 않게 — 옵션 글이 긴 선택 목록과 날짜 칸 둘이 든 이름표 */
+.lab-doc select.inp{max-width:100%}
+.lab-doc .b-ctl .lbl{flex-wrap:wrap;max-width:100%}
+.lab-doc .b-ctl select.inp{min-width:150px}
+.lab-doc .b-date{width:150px}
+.lab-doc .bdag .node-t{font-size:16px}
+.lab-doc .bdag .kv.row.small span{background:var(--sunk);padding:2px 8px}
+.lab-doc .bdag .kv.row.small span.ok{color:var(--a);font-weight:700}
+.lab-doc .bdag .kv.row.small span.bad{color:var(--b);font-weight:700}
+.lab-doc .bdag .hint{margin-top:8px}
+.lab-doc #b-log{margin-top:14px;max-height:220px;min-height:80px}
+.lab-doc .ins-out td.diff{color:var(--b);font-weight:700}
+.lab-doc .ins-out td.same{color:var(--a)}
+.lab-doc .ins-out td.why{font-size:13.5px;color:var(--ink2)}
+.lab-doc .ins-out td.leak{color:var(--b);font-weight:700}
+.lab-doc #b-sql{margin:0 0 8px}
+.lab-doc #b-sql-out table{font-size:14px}
+@media(max-width:1180px){.lab-doc .bdag{grid-template-columns:1fr 1fr}.lab-doc .bdag .arrow{display:none}}
+@media(max-width:720px){.lab-doc .bdag{grid-template-columns:1fr}}
+
+/* ── 모니터링과 장애 ── */
+.lab-doc .mo-four{grid-template-columns:repeat(auto-fit,minmax(150px,1fr))}
+.lab-doc .mo-four .cnt .cn{font-size:24px}
+.lab-doc .mo-four .cnt.over .cn{color:var(--b)}
+.lab-doc .mo-four .cnt .cl{font-size:13.5px}
+.lab-doc .mo-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:8px}
+.lab-doc .mo-grid iframe{width:100%;height:280px;border:1px solid var(--hair);background:var(--card)}
+@media(max-width:1000px){.lab-doc .mo-grid{grid-template-columns:1fr}}
+.lab-doc #mo-alerts td.st-firing{color:var(--b);font-weight:800}
+.lab-doc #mo-alerts td.st-pending{color:var(--ink);font-weight:700}
+.lab-doc #mo-alerts td.st-inactive{color:var(--ink3)}
+.lab-doc #mo-alerts td.expr{font-family:var(--font-mono);font-size:13px;color:var(--ink2);word-break:break-all}
+.lab-doc .steps-t td:first-child{white-space:nowrap;font-weight:700}
+/* 장애 실험 — 단계 카드의 결과 줄, 지켜볼 알림, 유진의 추천 4번 표 */
+.lab-doc .cx-res{margin:10px 0 14px}
+.lab-doc .cx-res:empty{display:none}
+.lab-doc .cx-res .cx-l{font-size:15px;line-height:1.7;color:var(--ink);margin:0 0 4px}
+.lab-doc .cx-res .cx-watch:not(:empty){margin-top:8px;padding:6px 12px;border-left:3px solid var(--a-bd)}
+.lab-doc .cx-res .cx-al{color:var(--ink2)}
+.lab-doc .cx-res .cx-al code{font-size:14px}
+.lab-doc .cx-res .cx-dim{font-size:14.5px;color:var(--ink3)}
+.lab-doc .cx-res b.st-firing{color:var(--b);font-weight:800}
+.lab-doc .cx-res b.st-pending{color:var(--ink);font-weight:700}
+.lab-doc .cx-res b.st-inactive{color:var(--ink3);font-weight:600}
+.lab-doc .cx-res table.cx-t{margin:4px 0 8px}
+.lab-doc .cx-res table.cx-t td{font-size:14.5px;padding:6px 10px}
+.lab-doc .cx-cast li b{margin-right:8px}
+.lab-doc #dlq-out td.raw{font-family:var(--font-mono);font-size:13px;color:var(--ink2);word-break:break-all}
+.lab-doc #dlq-out td.why{color:var(--b);font-weight:700}
+
+
+/* ── 길잡이 — 첫 페이지 맨 위의 회차별 체크 목록과, 다른 페이지 맨 위의 「이 페이지에서 할 것」 띠 ── */
+.lab-doc .guide{border-color:var(--a-bd)}
+.lab-doc .guide h2{color:var(--a)}
+.lab-doc .gstate{margin:4px 0 12px}
+.lab-doc .gstate .chip.ok{color:var(--a);border-color:var(--a-bd);background:var(--a-bg)}
+.lab-doc .gstate .chip.bad{color:var(--b);border-color:var(--b-bd);background:var(--b-bg)}
+.lab-doc .gstate code{font-size:14px}
+.lab-doc .gtabs{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 12px}
+.lab-doc .gtabs button{font-size:15px;font-weight:700;padding:7px 12px;border:1px solid var(--hair);background:var(--card);color:var(--ink2);cursor:pointer}
+.lab-doc .gtabs button .gp{font-weight:600;color:var(--ink3);margin-left:6px;font-family:var(--font-mono);font-size:13.5px}
+.lab-doc .gtabs button.on{color:var(--a);border-color:var(--a-bd);background:var(--a-bg)}
+.lab-doc .gtabs button.done{border-color:var(--a-bd)}
+.lab-doc .gtabs button.done .gp{color:var(--a)}
+.lab-doc .gsteps{list-style:none;margin:0;padding:0;border-top:2px solid var(--ink)}
+.lab-doc .gsteps li{display:grid;grid-template-columns:28px 34px 1fr auto;gap:4px 12px;align-items:start;padding:10px 4px;border-bottom:1px solid var(--hair2)}
+.lab-doc .gsteps li.done{color:var(--ink3)}
+.lab-doc .gsteps li.done .gdo{text-decoration:line-through;color:var(--ink3)}
+.lab-doc .gsteps input[type=checkbox]{width:18px;height:18px;margin:3px 0 0;accent-color:var(--a);cursor:pointer}
+.lab-doc .gsteps .gn{font-family:var(--font-mono);font-size:14px;color:var(--ink3);padding-top:3px}
+.lab-doc .gsteps .gdo{font-size:16px;font-weight:700;color:var(--ink)}
+.lab-doc .gsteps .gsee{display:block;font-size:15px;color:var(--ink2);margin-top:2px}
+.lab-doc .gsteps .gsee b{font-weight:700;color:var(--ink3)}
+.lab-doc .gsteps .gterm{display:block;font-family:var(--font-mono);font-size:14px;color:var(--ink2);background:var(--sunk);padding:3px 8px;margin-top:5px;width:max-content;max-width:100%}
+.lab-doc .gsteps .gnext{font-size:13.5px;font-weight:700;color:var(--a);border:1px solid var(--a-bd);padding:1px 6px;margin-left:8px;vertical-align:1px}
+.lab-doc .gsteps a.btn{white-space:nowrap}
+.lab-doc .gfoot{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:12px;font-size:15px;color:var(--ink2)}
+.lab-doc .gfoot .sp{flex:1}
+.lab-doc .gfoot b{color:var(--ink)}
+.lab-doc .gstrip{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center;background:var(--a-bg);border:1px solid var(--a-bd);padding:8px 14px;margin:-12px 0 20px;font-size:15px;color:var(--ink2)}
+.lab-doc .gstrip .gl{font-weight:800;color:var(--a)}
+.lab-doc .gstrip label{display:inline-flex;align-items:center;gap:5px;border:1px solid var(--a-bd);background:var(--card);padding:3px 8px;cursor:pointer;color:var(--ink)}
+.lab-doc .gstrip label.done{color:var(--ink3);text-decoration:line-through}
+.lab-doc .gstrip input{accent-color:var(--a);margin:0}
+.lab-doc .gstrip a{color:var(--a);font-weight:700;margin-left:auto}
+.lab-doc .gstrip .gall{margin-left:auto}
+.lab-doc .exp:target,.lab-doc section.panel:target,.lab-doc .node:target,.lab-doc .fs-box:target{outline:2px solid var(--a);outline-offset:6px}
+@media(max-width:720px){.lab-doc .gsteps li{grid-template-columns:24px 1fr;grid-auto-flow:dense}.lab-doc .gsteps .gn{display:none}.lab-doc .gsteps a.btn{grid-column:2}}
+
+
+/* ════════════════════════════════════════════════════════════════
+   신문 위의 청사진 — adtech-blog 와 같은 옷. 위 규칙을 덮어쓴다.
+   신문에서 온 것: 명조 제목, 이중 괘선 절 머리, 발행선과 제호, 칸 사이 가는 선.
+   청사진에서 온 것: 모눈 종이(원본 토큰 CSS), 파란 1px 선, 모노 라벨과 숫자.
+   색은 토큰만 쓴다. 모서리 0, 그림자 없음.
+   ════════════════════════════════════════════════════════════════ */
+
+/* 발행선과 차례 줄은 calc(50% - 50vw) 로 화면 끝까지 편다. 100vw 에는 세로 스크롤바 폭이 들어 있어서,
+   스크롤바가 늘 보이는 환경(마우스를 연결한 맥)에서는 오른쪽으로 그 절반만큼 넘쳐 가로 스크롤바가 생긴다.
+   넘친 몇 px 만 잘라 낸다. clip 은 스크롤 상자를 만들지 않아 차례 줄의 sticky 가 그대로 붙는다 */
+.lab-doc{overflow-x:clip}
+
+/* ---- 발행선 (신문 1면 맨 위의 가는 줄). lab.js 가 차례 줄 위에 넣는다 ---- */
+.lab-doc .mast{display:flex;justify-content:space-between;gap:16px;align-items:baseline;
+  margin:0 calc(50% - 50vw);padding:7px max(24px,calc(50vw - 776px));
+  border-top:2px solid var(--ink);border-bottom:1px solid var(--hair);background:var(--paper);
+  font-family:var(--font-mono);font-size:12px;letter-spacing:.06em;color:var(--ink3)}
+.lab-doc .mast b{font-weight:600;color:var(--ink)}
+.lab-doc .mast a{color:var(--ink3);text-decoration:none}
+.lab-doc .mast a:hover{color:var(--a)}
+
+/* ---- 머리띠: 제호(명조)와 차례. 흰 종이, 아래 먹선 하나. 위에 붙어 따라온다 ---- */
+.lab-doc .pages{position:sticky;top:0;z-index:60;background:var(--paper);border:0;border-bottom:1px solid var(--ink);
+  margin:0 calc(50% - 50vw) 28px;padding:10px max(24px,calc(50vw - 776px));gap:2px 4px}
+.lab-doc .pages .logo{font-family:var(--font-serif);font-size:21px;font-weight:700;letter-spacing:-.01em;color:var(--ink);text-decoration:none;
+  padding:4px 14px 4px 0;margin-right:8px;border-right:1px solid var(--hair);white-space:nowrap}
+.lab-doc .pages .logo:hover{color:var(--a)}
+.lab-doc .pages a{font-size:14px;font-weight:600;color:var(--ink2);padding:6px 9px;border:0;border-bottom:2px solid transparent;position:relative;letter-spacing:-.005em}
+.lab-doc .pages a:hover{color:var(--a);background:transparent}
+.lab-doc .pages a.on{color:var(--a);background:transparent;border-color:var(--a)}
+.lab-doc .pages .btn.small{border-color:var(--hair);color:var(--ink2);font-family:var(--font-mono);font-size:12px;letter-spacing:.04em;padding:5px 9px}
+.lab-doc .pages .btn.small:hover{border-color:var(--a);color:var(--a);background:transparent}
+.lab-doc .pages .chip.live{font-size:12.5px;padding:4px 9px}
+.lab-doc .pages .toggle{position:static;margin-left:4px}
+@media(max-width:1100px){.lab-doc .pages .logo{border-right:0;margin-right:0;padding-right:8px;flex-basis:100%}}
+@media(max-width:760px){.lab-doc .pages{padding:8px 12px;margin-bottom:16px}.lab-doc .pages a{font-size:13.5px;padding:5px 7px}}
+
+/* ---- 길잡이 띠는 머리띠 바로 아래 ---- */
+.lab-doc .gstrip{margin:-14px 0 18px;background:var(--plate);border:1px solid var(--hair);border-left:4px solid var(--a);font-size:14.5px}
+.lab-doc .gstrip .gl{display:inline;grid-template-columns:none;font-family:var(--font-mono);font-size:12.5px;letter-spacing:.06em;font-weight:600;color:var(--a)}   /* 용어 페이지의 .gl 격자(최소 430px)가 띠의 라벨에도 걸려 모바일에서 넘쳤다 */
+.lab-doc .gstrip label{font-size:14px;border-color:var(--hair)}
+.lab-doc .gstrip a,.lab-doc .gstrip .gall{font-family:var(--font-mono);font-size:12.5px;letter-spacing:.04em;font-weight:600}
+
+/* ---- 면 머리 (신문의 섹션 제목): 첫 칸은 테두리 없이 큰 명조 제목, 아래 먹선 ---- */
+.lab-doc.wrap.plain>.panel.hero,.lab-doc.wrap.plain>.panel.head{background:transparent;border:0;border-bottom:1px solid var(--ink);padding:14px 0 28px}
+.lab-doc .panel.hero h2{font-size:clamp(28px,2.9vw,40px);line-height:1.18;margin-bottom:12px}
+.lab-doc .panel.hero h2 .no{font-size:17px;color:var(--ink2);margin-top:8px}
+.lab-doc .panel.hero .sec-desc{font-size:17px;line-height:1.75}
+.lab-doc .panel.head .sub{font-size:17.5px}
+
+/* ---- 절 제목과 설명 — 명조 제목, 아래 사선 설명 ---- */
+.lab-doc.wrap.plain>.panel>h2:first-child{margin-top:-4px}
+.lab-doc h2 .no{font-weight:450}
+.lab-doc .sec-desc b{color:var(--ink)}
+
+/* ---- 모노 라벨 (청사진의 도면 번호): 작은 제목과 「무엇」 표시 ---- */
+.lab-doc .c-lab,.lab-doc .intro-t,.lab-doc .guess-l,.lab-doc .lane-leg,.lab-doc .shelf-h .ty,.lab-doc .exp-n,.lab-doc .stop-s,.lab-doc .gn,.lab-doc .gsteps .gsee b,.lab-doc .learn b,.lab-doc .goal b,.lab-doc .sum b,.lab-doc .demo-k{
+  font-family:var(--font-mono);letter-spacing:.05em;font-weight:600}
+.lab-doc .c-lab{font-size:12.5px;color:var(--a);text-transform:uppercase}
+.lab-doc .c-lab .node-s{font-family:var(--font-sans);letter-spacing:0;text-transform:none;font-weight:500;font-size:14px}
+.lab-doc .intro{background:var(--card);border:1px solid var(--hair);border-top:2px solid var(--ink);padding:16px 20px 10px}
+.lab-doc .intro-t{font-family:var(--font-serif);font-size:19px;letter-spacing:-.01em;font-weight:700;display:flex;flex-wrap:wrap;align-items:baseline;gap:6px 12px;margin-bottom:8px}
+.lab-doc .intro-t .node-s{font-family:var(--font-sans);font-weight:500;font-size:14.5px;letter-spacing:0}
+.lab-doc .toc-l li{font-size:15.5px;line-height:1.7;margin:5px 0}
+.lab-doc .toc-l a{font-weight:700;color:var(--a)}
+.lab-doc .toc-l li::marker{font-family:var(--font-mono);color:var(--ink3)}
+
+/* ---- 끝나면 말할 수 있어야 하는 것, 배우는 것 — 플레이트 위에 파란 왼쪽 선 (블로그의 요약 상자) ---- */
+.lab-doc .goal{font-size:16px;line-height:1.7;padding:14px 18px;background:var(--sunk);border:1px solid var(--hair);border-left:4px solid var(--a);margin:0 0 18px}
+.lab-doc .goal b{display:block;font-size:12.5px;color:var(--a);margin:0 0 4px;letter-spacing:.08em}
+.lab-doc .learn{font-size:15px;line-height:1.7;padding:12px 14px;background:var(--sunk);border:1px solid var(--hair);border-left:4px solid var(--a)}
+.lab-doc .learn b{display:block;font-size:12px;color:var(--a);margin:0 0 3px;letter-spacing:.08em}
+.lab-doc .sum{font-size:14.5px;background:var(--sunk);border-left:3px solid var(--ink3)}
+.lab-doc .sum b{font-size:12px;color:var(--ink3)}
+.lab-doc .guess-said{font-size:14.5px}
+.lab-doc .hint{font-size:14.5px;line-height:1.65;color:var(--ink3)}
+
+/* ---- 설명(이 자리는 무엇인가) — 플레이트 칸, 파란 ＋ 표시, 본문 15.5px ---- */
+.lab-doc details.why>summary{color:var(--ink);font-size:15px}
+.lab-doc details.why>div li{font-size:15.5px;line-height:1.75;color:var(--ink2);margin:7px 0}
+.lab-doc details.why>div li code{font-size:13.5px}
+.lab-doc .node details.why{background:var(--a-bg);border:0;border-top:1px solid var(--a-bd)}
+.lab-doc .node details.why>summary{font-size:14.5px;padding:11px 18px}
+.lab-doc .node details.more>summary{font-size:14.5px}
+
+/* ---- 흐름 상자 — 칸 위 2px 먹선(신문 칸), 제목은 명조 ---- */
+.lab-doc .node{border:1px solid var(--hair);border-top:2px solid var(--ink);padding:18px 18px 16px}
+.lab-doc .node.kafka{border-top-color:var(--a)}
+.lab-doc .node.redis{border-top-color:var(--b)}
+.lab-doc .node-t{font-family:var(--font-serif);font-size:20px;font-weight:700;letter-spacing:-.015em;margin-bottom:12px;gap:4px}
+.lab-doc .node-s{font-family:var(--font-sans);font-size:14px;font-weight:500;color:var(--ink3);letter-spacing:0;line-height:1.5}
+.lab-doc .sub-t{font-size:15px;font-weight:700;margin:16px 0 6px;color:var(--ink)}
+.lab-doc .kv{font-size:15px}
+.lab-doc .kv b{font-size:15px}
+.lab-doc .kv.small{font-size:14px}
+.lab-doc .mini{font-size:13.5px;line-height:1.65;border:1px solid var(--hair2)}
+.lab-doc .cnt{background:var(--card);border:1px solid var(--hair);border-top:2px solid var(--ink);padding:10px 12px}
+.lab-doc .cnt .cn{font-size:24px;font-weight:500;letter-spacing:-.02em}
+.lab-doc .cnt .cl{font-size:12.5px;letter-spacing:.02em}
+.lab-doc .cnt.b{border-top-color:var(--b)} .lab-doc .cnt.a{border-top-color:var(--a)}
+.lab-doc .bar,.lab-doc .brow .bb,.lab-doc .fs-bar,.lab-doc .ttlbar,.lab-doc .res .cmp .bb{background:var(--plate);border:1px solid var(--hair2)}
+.lab-doc .empty{font-size:14px}
+
+/* ---- 단추와 입력 — 파란 테두리, 누르면 파랑으로 채움 (블로그의 btn-try) ---- */
+.lab-doc .btn{font-size:14.5px;font-weight:600;padding:8px 14px;border:1px solid var(--a);background:transparent;color:var(--a);letter-spacing:-.005em;transition:background .15s,color .15s}
+.lab-doc .btn:hover{background:var(--a);color:var(--paper)}
+.lab-doc .btn.on{background:var(--a);color:var(--paper)}
+.lab-doc .btn.warn{border-color:var(--b);color:var(--b)}
+.lab-doc .btn.warn:hover{background:var(--b);color:var(--paper)}
+.lab-doc .btn.small{font-size:13px;padding:5px 10px}
+.lab-doc .btn:disabled{opacity:.45;cursor:wait}
+.lab-doc .btn:disabled:hover{background:transparent;color:var(--a)}
+.lab-doc .inp,.lab-doc .send input,.lab-doc .send select,.lab-doc select.inp{font-size:15px;padding:7px 10px;border:1px solid var(--hair);background:var(--paper);color:var(--ink)}
+.lab-doc .inp:focus,.lab-doc .send input:focus,.lab-doc .send select:focus{outline:2px solid var(--a);outline-offset:-1px;border-color:var(--a)}
+.lab-doc .gtabs button,.lab-doc .c-log button,.lab-doc .klist button{border-radius:0}
+.lab-doc .gtabs button{font-size:14.5px;padding:8px 14px;border:1px solid var(--hair)}
+.lab-doc .gtabs button.on{border-color:var(--a);color:var(--a);background:var(--a-bg)}
+
+/* ---- 실험 카드 — 번호는 모노 도면 번호, 제목은 명조, 칸 위 먹선 ---- */
+.lab-doc .exps{gap:16px}
+.lab-doc .exp{border:1px solid var(--hair);border-top:2px solid var(--ink);padding:18px 20px 16px;grid-template-columns:40px 1fr;gap:14px}
+.lab-doc .exp:hover{border-color:var(--a-bd);border-top-color:var(--ink)}
+.lab-doc .exp-n{font-size:13px;font-weight:600;color:var(--a);letter-spacing:.04em;border:1px solid var(--a-bd);padding:3px 0;text-align:center;line-height:1.2;align-self:start}
+.lab-doc .exp-t{font-family:var(--font-serif);font-size:19px;font-weight:700;letter-spacing:-.015em;margin:2px 0 8px;line-height:1.35}
+.lab-doc .exp p{font-size:15px;line-height:1.7;color:var(--ink2)}
+.lab-doc .res{font-size:14.5px}
+.lab-doc .res table{font-size:14px}
+.lab-doc .res td,.lab-doc .res th{font-size:14px;padding:6px 10px}
+
+/* ---- 표 — 머리글은 모노 라벨 ---- */
+.lab-doc .rounds th,.lab-doc .stop-b th,.lab-doc .node details.more th,.lab-doc #topic-out th,.lab-doc .ins-out th,.lab-doc .res th,.lab-doc table.fr-rows th,.lab-doc table.fs-state th,.lab-doc table.fl-cmp th,.lab-doc table.fam th{
+  font-family:var(--font-mono);font-weight:600;letter-spacing:.06em;font-size:12.5px;color:var(--ink3)}
+.lab-doc .rounds td{font-size:15px;line-height:1.65}
+.lab-doc .rounds td:first-child{font-size:14.5px}
+.lab-doc table.fl-cmp td,.lab-doc table.fam td,.lab-doc .steps-t td{font-size:15px}
+
+/* ---- 「왜」 질문 — Q 는 모노 파랑, 물음은 명조 ---- */
+.lab-doc .ask details.qa{border-top:2px solid var(--ink)}
+.lab-doc .ask details.qa>summary{font-family:var(--font-serif);font-size:17.5px;line-height:1.5;padding:14px 18px}
+.lab-doc .ask details.qa>summary::before{font-size:14px;letter-spacing:.06em;align-self:flex-start;margin-top:3px}
+.lab-doc .ask details.qa>div{font-size:15.5px;line-height:1.75;padding:0 18px 16px 40px}
+
+/* ---- 한 건 따라가기, 저장소, 콘솔 — 칸 위 먹선 ---- */
+.lab-doc .c-req,.lab-doc .c-res,.lab-doc .ins,.lab-doc .fs-box,.lab-doc .shelf{border:1px solid var(--hair);border-top:2px solid var(--ink)}
+.lab-doc .stop-t{font-family:var(--font-serif);font-size:17px;font-weight:700}
+.lab-doc .stop-n{font-size:15px}
+.lab-doc .c-what{font-size:14.5px;color:var(--ink2)}
+
+/* ---- 용어 — 낱말은 모노 파랑, 그룹 제목은 명조 ---- */
+.lab-doc .gl .words h3{font-family:var(--font-serif);font-size:19px;margin:0 0 14px;padding-bottom:8px;border-bottom:1px solid var(--hair)}
+.lab-doc .gl .words dt{font-size:14.5px}
+.lab-doc .gl .words dd{font-size:15px;line-height:1.65}
+
+/* ---- 길잡이 — 첫 페이지 ---- */
+.lab-doc .guide{border-color:var(--hair)}
+.lab-doc.wrap.plain>.panel.guide{border-top:2px solid var(--a)}
+.lab-doc .guide h2{color:var(--ink)}
+.lab-doc .gsteps .gdo{font-size:16px}
+.lab-doc .gsteps .gsee{font-size:14.5px}
+.lab-doc .gsteps .gn{font-size:13px;color:var(--a)}
+.lab-doc .gsteps .gnext{font-family:var(--font-mono);font-size:12px;letter-spacing:.04em}
+.lab-doc .gsteps .gterm{font-size:13.5px}
+.lab-doc .gfoot{font-size:15px}
+
+/* ---- 이전 다음, 꼬리 ---- */
+.lab-doc .pn-nav{margin:6px 0 0}
+.lab-doc .pn-nav a{font-size:15px;font-weight:600;color:var(--ink2);background:var(--paper);border:1px solid var(--hair)}
+.lab-doc .pn-nav a:hover{color:var(--a);border-color:var(--a)}
+.lab-doc .source{font-family:var(--font-sans);font-size:13.5px;color:var(--ink3);border-top:2px solid var(--ink)}
+
+/* ---- 아키텍처 그림과 지도 — 선은 파랑 잉크, 글자는 본문 ---- */
+.lab-doc .al{stroke:var(--a);stroke-width:1.6}
+.lab-doc .am{fill:var(--a)}
+.lab-doc .ar{stroke:var(--a)} .lab-doc .ah{fill:var(--a)}
+.lab-doc .at{font-size:13px;fill:var(--ink2);font-weight:600}
+.lab-doc .an rect{stroke-width:1.5}
+.lab-doc .an-t{font-family:var(--font-serif);font-size:16px;font-weight:700}
+.lab-doc .an-s{font-size:12px}
+
+/* ---- 모니터링, 배치, Flink 칸 ---- */
+.lab-doc .mo-grid iframe{border:1px solid var(--hair)}
+.lab-doc .fr-kv{font-size:13.5px;line-height:1.8}
+.lab-doc .fs-ev{font-size:13.5px}
+.lab-doc .fs-log{font-size:13px}
+.lab-doc table.fr-rows td,.lab-doc table.fr-rows th{font-size:14px}
+
+@media(max-width:760px){
+  .lab-doc .panel.hero h2{font-size:26px}
+  .lab-doc .panel.hero .sec-desc{font-size:16px}
+  .lab-doc .node-t{font-size:18px}
+  .lab-doc .exp-t{font-size:17.5px}
+}
+@media(max-width:900px){.lab-doc .mast .mast-mid{display:none}}
+@media(max-width:600px){.lab-doc .mast{font-size:11px;padding:6px 12px}.lab-doc .mast span:last-child{display:none}}
+
+/* 발행선 오른쪽의 연결 상태 — 칩 테두리 없이 모노 한 줄 */
+.lab-doc .mast .mast-live{text-align:right}
+.lab-doc .mast .chip.live{border:0;padding:0;background:transparent;font-size:12px;letter-spacing:.04em;color:var(--ink3);margin:0}
+.lab-doc .mast .chip.live.ok{color:var(--a)} .lab-doc .mast .chip.live.bad{color:var(--b)}
+/* 모노 라벨의 한글은 자간을 좁힌다 — 대체 글꼴로 그려져 넓어 보인다 */
+.lab-doc .c-lab,.lab-doc .guess-l,.lab-doc .gsteps .gsee b,.lab-doc .learn b,.lab-doc .goal b,.lab-doc .sum b,.lab-doc .gstrip .gl,.lab-doc .gn,.lab-doc .exp-n,.lab-doc .stop-s{letter-spacing:.02em}
+.lab-doc th,.lab-doc .rounds th,.lab-doc .stop-b th,.lab-doc .node details.more th,.lab-doc #topic-out th,.lab-doc .ins-out th,.lab-doc .res th,.lab-doc table.fr-rows th,.lab-doc table.fs-state th,.lab-doc table.fl-cmp th,.lab-doc table.fam th{letter-spacing:.03em}
+.lab-doc .pages{row-gap:4px}
+
+/* ---- 머리띠를 두 줄로: 윗줄 제호와 단추, 아랫줄 차례. 폭이 어떻든 같은 모양 ---- */
+.lab-doc .pages{row-gap:0;padding-top:8px;padding-bottom:0}
+.lab-doc .pages .logo{order:0;border-right:0;margin:0;padding:6px 0 8px;font-size:23px;flex-basis:auto}
+.lab-doc .pages .sp{display:none}
+.lab-doc .pages .btn.small,.lab-doc .pages .toggle{order:1;align-self:center}
+.lab-doc .pages .btn.small{margin-left:auto}
+.lab-doc .pages .toggle{margin-left:6px}
+.lab-doc .pages::before{content:"";order:2;flex-basis:100%;height:0;border-top:1px solid var(--hair)}
+.lab-doc .pages a:not(.logo){order:3;padding:9px 9px 8px;margin-bottom:-1px;font-size:14px}
+.lab-doc .pages a.on{border-bottom-width:2px}
+@media(max-width:900px){
+  .lab-doc .pages{position:static;padding:8px 12px 0}
+  .lab-doc .pages .logo{font-size:20px}
+  .lab-doc .pages a:not(.logo){font-size:13.5px;padding:8px 7px 7px}
+  .lab-doc .mast .mast-live{display:none}
+}
+
+/* 다섯 회차표는 좁은 화면에서 안쪽으로 가로 스크롤 */
+.lab-doc .rounds-w{overflow-x:auto}
+.lab-doc .rounds{min-width:560px}
+
+/* ── 지연은 어디서 오나 (lab-pipeline-latency.html) ── */
+.lab-doc .formula{font-family:var(--font-sans);font-size:17px;line-height:1.7;color:var(--ink);background:var(--a-bg);border:1px solid var(--a-bd);border-left:4px solid var(--a);padding:12px 16px;margin:4px 0 16px}
+.lab-doc .formula b{font-weight:700;margin-right:6px}
+.lab-doc .formula span{display:block;font-size:13.5px;color:var(--ink2)}
+.lab-doc .fig-w{overflow-x:auto;margin:6px 0 12px}
+.lab-doc .fig-w svg{display:block;width:100%;min-width:720px;height:auto}
+.lab-doc .tl-h,.lab-doc .pr-h{font-family:var(--font-mono);font-size:13px;font-weight:600;fill:var(--ink)}
+.lab-doc .tl-s,.lab-doc .pr-s{font-size:12.5px;fill:var(--ink2)}
+.lab-doc .tl-t{font-size:12.5px;fill:var(--ink)}
+.lab-doc .tl-t.w{fill:var(--card)}
+.lab-doc .tl-c{fill:var(--ink);stroke:var(--ink)}
+.lab-doc .tl-w{fill:var(--a-bg);stroke:var(--a)}
+.lab-doc .tl-n{fill:var(--sunk);stroke:var(--hair)}
+.lab-doc .pr-box{fill:var(--card);stroke:var(--ink);stroke-width:1.2}
+.lab-doc .pr-loop{fill:var(--a-bg);stroke:var(--a)}
+.lab-doc .pr-pool{fill:var(--sunk);stroke:var(--hair)}
+.lab-doc .pr-co{fill:var(--card);stroke:var(--a)}
+.lab-doc .pr-th{fill:var(--card);stroke:var(--ink2)}
+.lab-doc .pr-gil{fill:var(--b-bg);stroke:var(--b)}
+.lab-doc .pr-t{font-size:13.5px;font-weight:700;fill:var(--ink)}
+.lab-doc .pr-c{font-size:12.5px;fill:var(--ink)}
+.lab-doc .res .lad{display:grid;grid-template-columns:minmax(220px,2.2fr) 70px 90px 90px 80px minmax(120px,2fr);gap:4px 10px;align-items:center;font-size:14px;margin:8px 0}
+.lab-doc .res .lad .h{font-family:var(--font-mono);font-size:12px;color:var(--ink3);letter-spacing:.04em;border-bottom:2px solid var(--ink);padding-bottom:4px}
+.lab-doc .res .lad .n{font-family:var(--font-mono);text-align:right;color:var(--ink)}
+.lab-doc .res .lad .k2{font-family:var(--font-mono);font-size:12px;color:var(--ink3)}
+.lab-doc .res .lad .bar{height:12px;background:var(--sunk);position:relative}
+.lab-doc .res .lad .bar i{position:absolute;left:0;top:0;bottom:0;background:var(--a)}
+.lab-doc .res .lad .bar i.b{background:var(--b)}
+.lab-doc .res .lad .bar i.c{background:var(--ink2)}
+.lab-doc .res .lad .note{grid-column:1/-1;font-size:12.5px;color:var(--ink3);margin:-2px 0 4px}
+.lab-doc .res .pings{display:flex;align-items:flex-end;gap:1px;height:36px;border-bottom:1px solid var(--hair)}
+.lab-doc .res .pings i{display:block;width:5px;background:var(--a)}
+.lab-doc .res .pings i.slow{background:var(--b)}
+.lab-doc .res .stack{display:flex;height:22px;margin:8px 0 4px;border:1px solid var(--hair)}
+.lab-doc .res .stack i{display:block;height:100%}
+.lab-doc .res .stack i.c{background:var(--ink)}
+.lab-doc .res .stack i.w{background:var(--a);opacity:.45;border-right:1px solid var(--card)}
+.lab-doc .qchart{width:100%;height:220px;display:block;border:1px solid var(--hair);background:var(--card);margin:8px 0}
+.lab-doc .qchart .ax{stroke:var(--hair)} .lab-doc .qchart .axl{font-family:var(--font-mono);font-size:10.5px;fill:var(--ink3)}
+.lab-doc .qchart .p50{fill:none;stroke:var(--a);stroke-width:1.6} .lab-doc .qchart .p99{fill:none;stroke:var(--ink);stroke-width:1.6}
+.lab-doc .qchart .dot50{fill:var(--a)} .lab-doc .qchart .dot99{fill:var(--ink)} .lab-doc .qchart .cap{stroke:var(--b);stroke-dasharray:4 3}
+@media(max-width:700px){.lab-doc .res .lad{grid-template-columns:1fr 70px 80px}.lab-doc .res .lad .x{display:none}}
+.lab-doc .res .cmp.wide{grid-template-columns:minmax(160px,300px) 1fr auto}
+.lab-doc .exps.one{grid-template-columns:1fr}
+.lab-doc .exps.one .exp{max-width:none}
+
+/* ── 읽기 쉽게 (2026-11-04) — 글자를 키우고 줄 간격을 넓힌다. 문단 폭은 막지 않는다. ch 로 막았더니 넓은 화면에서 문단이 칸의 절반쯤에서 멈추고 오른쪽이 비었다. 아래 규칙이 위쪽과 원본 토큰 CSS 를 덮는다 ── */
+.lab-doc{font-size:17.5px;line-height:1.85}
+.lab-doc p,.lab-doc li{font-size:17.5px;line-height:1.85}
+.lab-doc p{margin:0 0 16px}
+.lab-doc li{margin:0 0 8px}
+.lab-doc .sub{font-size:19px;line-height:1.8}
+.lab-doc .sec-desc{font-size:17.5px;line-height:1.85;margin:0 0 24px}
+.lab-doc h2{font-size:27px;margin:0 0 12px}
+.lab-doc h2 .no{font-size:16.5px;line-height:1.6;margin-top:6px}
+.lab-doc h3{font-size:21px;margin:30px 0 12px}
+.lab-doc .goal{font-size:17px;line-height:1.8}
+.lab-doc table{font-size:16px}
+.lab-doc th{font-size:13.5px}
+.lab-doc td{font-size:16px;line-height:1.7;padding:12px 14px}
+.lab-doc .node details.more table,.lab-doc .node details.more td,.lab-doc .node details.more th,.lab-doc .node details.more td.num{font-size:15px}
+.lab-doc details.why>div li{font-size:16.5px;line-height:1.8;margin:8px 0}
+.lab-doc details.why>div li code{font-size:14.5px}
+.lab-doc details.why>summary,.lab-doc .node details.why>summary,.lab-doc .node details.more>summary{font-size:15.5px}
+.lab-doc .learn{font-size:15.5px;line-height:1.8}
+.lab-doc .hint{font-size:16px;line-height:1.8}
+.lab-doc .node-s{font-size:15px}
+.lab-doc .sub-t{font-size:16px}
+.lab-doc .kv{font-size:16px}
+.lab-doc .kv.small{font-size:15px}
+.lab-doc .mini{font-size:15px;line-height:1.75}
+.lab-doc .empty{font-size:15px}
+.lab-doc .btn{font-size:15.5px}
+.lab-doc .inp,.lab-doc .send input,.lab-doc .send select{font-size:15.5px}
+.lab-doc .intro-t{font-size:16px}
+.lab-doc .steps-read li{font-size:17px;line-height:1.8}
+.lab-doc .gl .words dt{font-size:15.5px}
+.lab-doc .gl .words dd{font-size:16px;line-height:1.8}
+.lab-doc .part,.lab-doc .brow{font-size:15px}
+.lab-doc .cnt .cl{font-size:14px}
+.lab-doc pre.raw{font-size:14.5px;line-height:1.6}
+
+/* ── JSON 뷰어 — 키는 파랑, 문자열은 자주, 숫자는 먹, 불리언과 null 은 회색. 중첩은 details 로 접힌다 ── */
+.lab-doc pre.raw .json,.lab-doc .json{font-family:var(--font-mono);font-size:14.5px;line-height:1.75;white-space:normal;color:var(--ink2)}
+.lab-doc pre.raw:has(.json){white-space:normal}
+.lab-doc .json .jr{padding:1px 0}
+.lab-doc .json .jk{color:var(--a);font-weight:700}
+.lab-doc .json .js{color:var(--b)}
+.lab-doc .json .jn{color:var(--ink);font-weight:600}
+.lab-doc .json .jb{color:var(--c);font-weight:700}
+.lab-doc .json .jc{color:var(--ink3)}
+.lab-doc .json .jm{color:var(--ink3);font-size:13px}
+.lab-doc .json details.jd{margin:0}
+.lab-doc .json details.jd>summary{cursor:pointer;list-style:none;padding:1px 0;color:var(--ink2)}
+.lab-doc .json details.jd>summary::-webkit-details-marker{display:none}
+.lab-doc .json details.jd>summary::before{content:"\25B8";display:inline-block;width:14px;color:var(--ink3);font-size:11px}
+.lab-doc .json details.jd[open]>summary::before{content:"\25BE"}
+.lab-doc .json .jo{margin-left:18px;padding-left:10px;border-left:1px solid var(--hair)}
+
+/* 「쉽게 보기」 — 처음 온 사람이 찾도록 차례 줄 맨 앞에 상자로 둔다. lab.js 가 모든 페이지에 넣는다.
+   .pages a.on 과 특이도가 같아서 이 규칙이 뒤에 있어야 상자 테두리가 남는다 */
+.lab-doc .pages a.easy{color:var(--a);background:var(--a-bg);border:1px solid var(--a-bd);margin-right:6px}
+.lab-doc .pages a.easy:hover{border-color:var(--a)}
+.lab-doc .pages a.easy.on{color:var(--paper);background:var(--a);border-color:var(--a)}
+
+/* ---- 코드를 에디터처럼. lab.js(codeLook)가 pre.raw 를 .codebox 로 감싸고 줄마다 .cl 로 나눈다 ----
+   색은 세 색조 안에서만 — 키워드와 숫자는 파랑, 문자열은 빨강, 주석은 옅은 글자. 모서리 0, 그림자 없음 */
+.lab-doc .codebox{border:1px solid var(--hair);background:var(--card);margin:6px 0;min-width:0}
+.lab-doc .codebox-h{display:flex;align-items:center;gap:10px;padding:4px 8px 4px 12px;background:var(--sunk);border-bottom:1px solid var(--hair2);
+  font-family:var(--font-mono);font-size:12px;letter-spacing:.06em;color:var(--ink3)}
+.lab-doc .codebox-h .lang{font-weight:700}
+.lab-doc .codebox-h .copy{margin-left:auto;font:inherit;font-size:12px;letter-spacing:.04em;border:1px solid var(--hair);background:var(--card);color:var(--ink2);padding:2px 9px;cursor:pointer;border-radius:0}
+.lab-doc .codebox-h .copy:hover{border-color:var(--a);color:var(--a)}
+.lab-doc .codebox-h .copy:focus-visible{outline:2.5px solid var(--a);outline-offset:2px}
+.lab-doc .codebox.bare .codebox-h{display:none}
+.lab-doc .codebox:has(>pre[hidden]){display:none}
+.lab-doc .codebox>pre.raw{margin:0;background:transparent;padding:9px 12px 9px 0;counter-reset:line}
+.lab-doc .codebox>pre.raw .cl{display:grid;grid-template-columns:1fr;padding-left:12px}
+.lab-doc .codebox>pre.raw .cl .ct{min-width:0;white-space:pre-wrap;word-break:break-all}
+.lab-doc .codebox>pre.raw.ln .cl{grid-template-columns:3.4ch 1fr;padding-left:0;counter-increment:line}
+.lab-doc .codebox>pre.raw.ln .cl::before{content:counter(line);text-align:right;padding-right:14px;color:var(--ink3);font-size:12px;user-select:none}
+.lab-doc .hljs-keyword,.lab-doc .hljs-built_in,.lab-doc .hljs-type,.lab-doc .hljs-literal,.lab-doc .hljs-selector-tag{color:var(--a);font-weight:650}
+.lab-doc .hljs-number,.lab-doc .hljs-symbol{color:var(--a)}
+.lab-doc .hljs-string,.lab-doc .hljs-regexp,.lab-doc .hljs-template-tag{color:var(--b)}
+.lab-doc .hljs-attr,.lab-doc .hljs-attribute,.lab-doc .hljs-variable,.lab-doc .hljs-property{color:var(--ink);font-weight:600}
+.lab-doc .hljs-title,.lab-doc .hljs-title.function_,.lab-doc .hljs-title.class_{color:var(--ink);font-weight:700}
+.lab-doc .hljs-comment,.lab-doc .hljs-quote,.lab-doc .hljs-meta{color:var(--ink3);font-style:italic}
+.lab-doc .hljs-params,.lab-doc .hljs-punctuation,.lab-doc .hljs-operator{color:inherit}
+
+/* ── 어디까지 알면 되나 — 페이지마다 작은 상자, lab-pipeline-depth.html 은 지도 ── */
+.lab-doc .depth{border:1px solid var(--hair);background:var(--card);margin:0 0 18px}
+.lab-doc .depth-h{display:flex;align-items:baseline;gap:12px;flex-wrap:wrap;padding:9px 14px;background:var(--sunk);border-bottom:1px solid var(--hair2)}
+.lab-doc .depth-h .k{font-family:var(--font-mono);font-size:12.5px;letter-spacing:.08em;color:var(--a);font-weight:700}
+.lab-doc .depth-h .t{font-size:14px;color:var(--ink2)}
+.lab-doc .depth-h .all{margin-left:auto;font-size:13.5px;white-space:nowrap}
+.lab-doc .drow{display:grid;grid-template-columns:minmax(150px,210px) minmax(250px,330px) 1fr;gap:16px;align-items:center;padding:10px 14px;border-top:1px solid var(--hair2)}
+.lab-doc .depth-h+.drow{border-top:0}
+.lab-doc .dn{font-weight:700;font-size:15px;line-height:1.35}
+.lab-doc .dn small{display:block;font-weight:400;font-size:12.5px;color:var(--ink3);font-family:var(--font-mono);margin-top:2px}
+.lab-doc .dmeter{display:grid;grid-template-columns:repeat(4,1fr);gap:2px}
+.lab-doc .dmeter span{font-size:11.5px;line-height:1.25;text-align:center;padding:4px 2px 5px;background:var(--sunk);color:var(--ink3);border:1px solid var(--hair2);word-break:keep-all}
+.lab-doc .dmeter span b{display:block;font-size:14px;line-height:1.1;margin-bottom:2px;font-weight:700}
+.lab-doc .dmeter span.on{background:var(--a-bg);color:var(--a);border-color:var(--a-bd)}
+.lab-doc .dmeter span.line{background:var(--a);color:var(--card);border-color:var(--a);font-weight:700}
+.lab-doc .dl{font-size:14.5px;line-height:1.6;color:var(--ink2)}
+.lab-doc .dl b{color:var(--ink);font-weight:700;margin-right:6px}
+@media(max-width:900px){.lab-doc .drow{grid-template-columns:1fr;gap:8px}}
+.lab-doc .dq{border:1px solid var(--hair);margin:0 0 18px}
+.lab-doc .dq .q{margin:0;padding:12px 16px;background:var(--sunk);font-weight:700;font-size:16px;line-height:1.6}
+.lab-doc .dq .a{margin:0;padding:12px 16px;font-size:16px;line-height:1.75;border-top:1px solid var(--hair2)}
+.lab-doc .dq .a b{color:var(--a)}
+.lab-doc .dscroll{overflow-x:auto;margin:0 0 18px}
+.lab-doc table.dlv,.lab-doc table.dmap,.lab-doc table.dmv{width:100%;border-collapse:collapse;margin:0;font-size:14.5px}
+.lab-doc .dlv th,.lab-doc .dmap th,.lab-doc .dmv th{text-align:left;font-size:13px;letter-spacing:.04em;color:var(--ink2);padding:8px 10px;border-bottom:2px solid var(--ink)}
+.lab-doc .dlv td,.lab-doc .dmap td,.lab-doc .dmv td{padding:9px 10px;border-bottom:1px solid var(--hair2);vertical-align:top;line-height:1.6}
+.lab-doc .dlv tr.line td{background:var(--a-bg)}
+.lab-doc .dlv .badge{display:inline-block;font-size:12px;padding:1px 7px;border:1px solid var(--a-bd);color:var(--a);margin-left:6px;vertical-align:middle;border-radius:0}
+.lab-doc .dmap tr.grp th{background:var(--sunk);color:var(--ink);font-size:14px;letter-spacing:0;padding:8px 10px;border-bottom:1px solid var(--hair)}
+.lab-doc .dmap td.dn a{color:inherit;text-decoration:none}
+.lab-doc .dmap td.dn a:hover{color:var(--a)}
+.lab-doc .dmap td:nth-child(2){min-width:280px}
+.lab-doc .dmap td.dw{font-size:13.5px}
+.lab-doc .dg{font-size:13px;letter-spacing:.08em;color:var(--ink3);font-family:var(--font-mono);margin:18px 0 6px}
+.lab-doc .dcard>summary .dsum{display:inline-block;margin-left:10px;font-size:12.5px;font-weight:700;color:var(--a);border:1px solid var(--a-bd);background:var(--a-bg);padding:1px 7px}
+.lab-doc .dcard>summary .dsub{display:inline-block;margin-left:8px;font-size:12.5px;font-weight:400;color:var(--ink3);font-family:var(--font-mono)}
+.lab-doc .dcols{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;margin:10px 0 6px}
+.lab-doc .dcols h4{margin:0 0 4px;font-size:12.5px;letter-spacing:.08em;color:var(--ink3);font-family:var(--font-mono);font-weight:700}
+.lab-doc .dcols>div:first-child h4{color:var(--a)}
+.lab-doc .dcols ul{margin:0;padding-left:18px;font-size:14.5px;line-height:1.65}
+.lab-doc .dcols li{margin:0 0 10px}
+.lab-doc .dcols li:last-child{margin-bottom:0}
+.lab-doc .dwhy{font-size:14.5px;line-height:1.7;margin:8px 0 0}
+.lab-doc .dwhy b{display:inline-block;font-size:12px;letter-spacing:.06em;color:var(--ink3);font-family:var(--font-mono);margin-right:8px}
+@media(max-width:900px){.lab-doc .dcols{grid-template-columns:1fr}.lab-doc .dmap td:nth-child(2){min-width:0}}
+
+/* ── 용어 — 첫 등장의 점선 밑줄, 「이 페이지의 용어」 상자, 쉬운 첫 문장, 원문 접기 ── */
+.lab-doc a.term{color:inherit;text-decoration:none;border-bottom:1px dotted var(--a);cursor:help}
+.lab-doc a.term:hover{color:var(--a);border-bottom-style:solid}
+.lab-doc .terms{border:1px solid var(--hair);background:var(--card);margin:0 0 18px}
+.lab-doc .terms-h{display:flex;align-items:baseline;gap:12px;flex-wrap:wrap;padding:9px 14px;background:var(--sunk);border-bottom:1px solid var(--hair2)}
+.lab-doc .terms-h .k{font-family:var(--font-mono);font-size:12.5px;letter-spacing:.08em;color:var(--a);font-weight:700}
+.lab-doc .terms-h .t{font-size:14px;color:var(--ink2)}
+.lab-doc .terms-h .all{margin-left:auto;font-size:13.5px;white-space:nowrap}
+.lab-doc .terms dl{margin:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:0 18px;padding:6px 14px 10px}
+.lab-doc .terms dl>div{display:grid;grid-template-columns:minmax(90px,36%) 1fr;gap:10px;padding:6px 0;border-bottom:1px solid var(--hair2);align-items:baseline}
+.lab-doc .terms dt{margin:0;font-weight:700;font-size:14.5px;word-break:keep-all;overflow-wrap:anywhere}
+.lab-doc .terms dt a{color:inherit;text-decoration:none}
+.lab-doc .terms dt a:hover{color:var(--a)}
+.lab-doc .terms dd{margin:0;font-size:14px;line-height:1.55;color:var(--ink2)}
+.lab-doc .terms-more{margin:0;padding:8px 14px 10px;font-size:13.5px;color:var(--ink3)}
+.lab-doc p.say.lead{font-size:17.5px;line-height:1.75;margin:0 0 12px}
+/* 해 보기 — 버튼마다 「누르면 무슨 일이, 어디를 보나」. 모든 데모 페이지가 같은 모양 */
+.lab-doc .howto{margin:4px 0 14px;padding-left:22px;font-size:16px;line-height:1.8}
+.lab-doc .howto li{margin:2px 0}
+.lab-doc .howto li::marker{font-family:var(--font-mono);font-weight:600;color:var(--a)}
+.lab-doc .howto li .see{color:var(--ink3)}
+.lab-doc .exp .howto{font-size:14.5px;line-height:1.7;margin:0 0 10px;padding-left:20px;color:var(--ink2)}
+.lab-doc .exp .howto li b{color:var(--ink)}
+.lab-doc .ins .howto,.lab-doc .node .howto{font-size:14.5px;line-height:1.7;margin:0 0 10px;padding-left:20px;color:var(--ink2)}
+.lab-doc .ins .howto li b,.lab-doc .node .howto li b{color:var(--ink)}
+/* 읽기용 표 — 「표 읽는 법」, 「이 페이지의 시스템」처럼 설명이 주인 표 */
+.lab-doc table.read{width:100%;border-collapse:collapse;font-size:15px;margin:8px 0 14px}
+.lab-doc table.read th{text-align:left;font-size:13.5px;color:var(--ink3);border-bottom:2px solid var(--ink);padding:8px}
+.lab-doc table.read td{padding:8px;border-bottom:1px solid var(--hair2);vertical-align:top;line-height:1.65}
+.lab-doc table.read td:first-child{font-weight:700;white-space:nowrap}
+.lab-doc table.read.wrap1 td:first-child{white-space:normal;min-width:11em}
+.lab-doc .panel>details.more.src{margin:0 0 16px}
+.lab-doc .panel>details.more.src>summary{font-size:14px}
+.lab-doc .panel>details.more.src .sec-desc{margin:10px 0 4px;font-size:16px}
+.lab-doc .shelf-h .pat.ko{font-family:var(--font-sans);letter-spacing:0;font-size:13px}
+.lab-doc .gl dt{scroll-margin-top:140px}
+.lab-doc .gl dt:target{background:var(--a-bg);outline:2px solid var(--a-bd);outline-offset:2px}
+
+/* ── 읽기 간격 — 해 보기 항목 사이를 띄우고 기대 결과는 다음 줄로. 용어 상자와 작은 글자를 키우고, 고정폭 글자는 빈칸에서 먼저 줄을 바꾼다 ── */
+.lab-doc .howto li{margin:0 0 12px}
+.lab-doc .howto li:last-child{margin-bottom:0}
+.lab-doc .howto li .see{display:block;margin-top:3px}
+.lab-doc .terms dl>div{padding:9px 0}
+.lab-doc .terms dt{font-size:15px}
+.lab-doc .terms dd{font-size:15px;line-height:1.65}
+.lab-doc .terms-more{font-size:14.5px}
+.lab-doc .source{font-size:14.5px;line-height:1.75}
+.lab-doc .tnotes li{font-size:15px;margin:6px 0}
+.lab-doc .ask details.qa>summary{line-height:1.6}
+.lab-doc .node-s{line-height:1.6}
+.lab-doc .ins-out td,.lab-doc .ins-out th{padding:7px 10px;font-size:14.5px}
+.lab-doc .ins-out td.json{font-size:13.5px}
+.lab-doc .mini,.lab-doc .fr-kv,.lab-doc .stop-b .kline,.lab-doc .fs-log li,.lab-doc .fs-ck,.lab-doc pre.raw,.lab-doc .codebox>pre.raw .cl .ct,.lab-doc .ins-out td.json,.lab-doc #mo-alerts td.expr,.lab-doc #dlq-out td.raw{word-break:normal;overflow-wrap:anywhere}
+/* 상자별 설명 — 상자 줄(.flow, .mflow)에는 제목, 숫자, 버튼만 두고 해 보기, 읽는 법, 설명, 자세히는 줄 아래 2칸 격자로. 한 칸이 좁아 한 줄에 8~12자씩 늘어지던 것을 막는다 */
+.lab-doc .node-notes{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px 18px;margin:18px 0 0;align-items:start}
+.lab-doc .node-notes>.nn{min-width:0;display:flex;flex-direction:column;gap:8px}
+.lab-doc .node-notes>.nn>details.more{margin:0}
+@media(max-width:900px){.lab-doc .node-notes{grid-template-columns:1fr}}
+.lab-doc .flow>.node .mini,.lab-doc .mflow>.node .mini{max-height:360px;overflow:auto}
+.lab-doc .node-notes>.nn>.nn-t{font-size:16px;font-weight:800;letter-spacing:-.01em;border-top:2px solid var(--ink);padding-top:8px}
+.lab-doc .node-notes>.nn>.howto{margin:0 0 4px}
+.lab-doc .node-notes>.nn>.hint{margin:0;max-width:none}
+/* 상자별 설명을 한 줄에 하나씩 — 설명을 풀어 쓴 페이지(학습과 서빙)는 2칸이면 한 칸이 한 줄 30자 남짓이라 긴 문단이 벽처럼 보인다. 본문 설명이라 글자색도 한 단계 진하게 */
+.lab-doc .node-notes.one{grid-template-columns:1fr;gap:26px}
+.lab-doc .node-notes.one>.nn>.hint{color:var(--ink2)}
+/* 맞추는 지점 카드 — 위는 학습 경로, 가운데는 두 경로가 같이 쓰는 것, 아래는 서빙 경로, 맨 아래는 같은 입력에서 나온 두 값.
+   파랑 실선은 코드 하나를 같이 부르는 곳, 자주 점선(.two)은 코드가 둘이라 결과를 비교해 맞추는 곳.
+   옛 그림은 가운데 줄에서 위아래로 화살표만 그어 「무엇을 어떻게 맞추나」가 안 읽혔다. 칸 수는 담은 칸의 폭으로 정한다 */
+.lab-doc .al-wrap{container-type:inline-size;margin:32px 0 18px}
+.lab-doc .align3{display:grid;grid-template-columns:1fr;gap:16px;align-items:stretch}
+@container (min-width:960px){.lab-doc .align3{grid-template-columns:repeat(3,minmax(0,1fr))}}
+.lab-doc .al-card{background:var(--card);border:1px solid var(--hair);border-top:4px solid var(--a);padding:16px 18px 18px;display:flex;flex-direction:column;min-width:0}
+.lab-doc .al-card.two{border-top-color:var(--b)}
+.lab-doc .al-h{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap}
+.lab-doc .al-no{font-family:var(--font-mono);font-weight:700;color:var(--ink3);font-size:14.5px}
+.lab-doc .al-t{font-size:18px;font-weight:800;letter-spacing:-.015em}
+.lab-doc .al-s{font-size:14.5px;color:var(--ink3)}
+.lab-doc .al-how{margin:6px 0 14px;font-size:14.5px;font-weight:750;color:var(--a)}
+.lab-doc .al-card.two .al-how{color:var(--b)}
+.lab-doc .al-k{display:block;font-size:12.5px;font-weight:800;letter-spacing:.05em;color:var(--ink3);margin-bottom:3px}
+.lab-doc .al-path,.lab-doc .al-share{padding:10px 12px;font-size:15px;line-height:1.6;min-width:0}
+.lab-doc .al-path{background:var(--sunk)}
+.lab-doc .al-path>b,.lab-doc .al-share>b{display:block;font-size:15.5px;overflow-wrap:anywhere}
+.lab-doc .al-path>span:not(.al-k),.lab-doc .al-share>span:not(.al-k){display:block;color:var(--ink2);font-size:14.5px;margin-top:2px}
+.lab-doc .al-share{border:2px solid var(--a);background:var(--a-bg)}
+.lab-doc .al-card.two .al-share{border-style:dashed;border-color:var(--b);background:var(--b-bg)}
+.lab-doc .al-share code{font-size:14px;background:transparent;padding:0}
+.lab-doc .al-link{margin:0 0 0 22px;padding:7px 0 7px 12px;border-left:2px solid var(--a);font-size:14.5px;color:var(--ink2);overflow-wrap:anywhere}
+.lab-doc .al-card.two .al-link{border-left-style:dashed;border-left-color:var(--b)}
+.lab-doc .al-link code{font-size:13.5px;display:inline-block;white-space:nowrap}   /* 코드가 줄 중간에서 끊기지 않고 통째로 다음 줄로 */
+.lab-doc .al-eq{margin-top:auto;padding-top:14px}
+.lab-doc .al-eq>.al-k{border-top:2px solid var(--ink);padding-top:10px}
+.lab-doc .al-eq>b{display:block;font-family:var(--font-mono);font-size:17px;font-weight:700}
+.lab-doc .al-eq>span:not(.al-k){display:block;font-size:14.5px;color:var(--ink2);margin-top:2px}
+/* 긴 글이 든 표 — 본문 폭이 좁으면 행마다 세로 카드로 편다. 왼쪽 차례(240px)를 연 1024px 화면에서 3~5칸 표의 칸이 한 줄 8~15자로 좁아졌다.
+   칸 수를 화면 폭이 아니라 표를 담은 칸의 폭으로 정한다. 칸 이름은 td 의 data-label 로 붙인다 */
+.lab-doc .tw.stack{container-type:inline-size}
+@container (max-width:960px){
+  .lab-doc .tw.stack table.read thead,.lab-doc .tw.stack table.read colgroup{display:none}
+  .lab-doc .tw.stack table.read,.lab-doc .tw.stack table.read tbody,.lab-doc .tw.stack table.read tr,.lab-doc .tw.stack table.read td{display:block;width:auto}
+  .lab-doc .tw.stack table.read tr{border-top:2px solid var(--ink);padding:10px 0 8px}
+  .lab-doc .tw.stack table.read td{border-bottom:none;padding:5px 0;white-space:normal;min-width:0}
+  .lab-doc .tw.stack table.read td:first-child{font-size:16px}
+  .lab-doc .tw.stack table.read td[data-label]:not(:first-child)::before{content:attr(data-label);display:block;font-size:12.5px;font-weight:800;letter-spacing:.04em;color:var(--ink3);margin-bottom:2px}
+}
+/* 용어 페이지 —이름 칸이 가장 긴 이름만큼 넓어져 풀이 칸이 149px 까지 좁아졌다. 이름 칸에 상한을 두고 그룹 폭을 넓힌다 */
+.lab-doc .gl{grid-template-columns:repeat(auto-fit,minmax(min(560px,100%),1fr))}
+.lab-doc .gl .words dl{grid-template-columns:minmax(6em,30%) minmax(0,1fr)}
+.lab-doc .gl .words dt{word-break:keep-all;overflow-wrap:anywhere}
+/* 실험 카드 안 해 보기는 카드 설명과 같은 크기로. 전역 p,li 17.5px 가 덮어 카드 한 줄이 19자였다 */
+.lab-doc .exp .howto li{font-size:16px;line-height:1.7}
+/* curl 명령 읽는 법 — 손글씨 주석 그림(API 테스트). 선과 글씨 색은 토큰이라 다크에서도 뒤집힌다 */
+.lab-doc .curl-fig,.lab-doc .sketch-fig{overflow-x:auto;margin:32px 0 18px}
+.lab-doc .curl-fig svg,.lab-doc .sketch-fig svg{display:block;width:100%;min-width:900px;max-width:1200px;height:auto;margin:0 auto}
+.lab-doc .cf-code{font-family:var(--font-mono);font-size:17px;fill:var(--ink);white-space:pre}
+.lab-doc .cf-hand text{font-family:var(--font-sans);font-size:26px}
+.lab-doc .cf-hand .cf-small{font-size:21px}
+.lab-doc .cf-note text{font-family:var(--font-sans);font-size:24px;fill:var(--ink2)}
+.lab-doc .cf-mono{font-family:var(--font-mono);font-size:14.5px}
+.lab-doc .cf-a{fill:var(--a)} .lab-doc .cf-b{fill:var(--b)} .lab-doc .cf-c{fill:var(--c)} .lab-doc .cf-ink{fill:var(--ink)} .lab-doc .cf-ink2{fill:var(--ink2)}
+.lab-doc .cf-sa{stroke:var(--a)} .lab-doc .cf-sb{stroke:var(--b)} .lab-doc .cf-sc{stroke:var(--c)}
+.lab-doc .cf-line{fill:none;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
+.lab-doc .cf-line.thin{stroke-width:1.1;opacity:.55}
+.lab-doc .cf-paper{fill:var(--sunk)}
+.lab-doc .cf-edge{fill:none;stroke:var(--ink3);stroke-width:1.2;stroke-linecap:round}
+/* Grafana 보는 법 그림(모니터링) — 손글씨 그림에서 쓰는 눈금, 큰 숫자, 격자, 점선 */
+.lab-doc .cf-tick{font-family:var(--font-mono);font-size:13px;fill:var(--ink3)}
+.lab-doc .cf-big{font-family:var(--font-mono);font-size:26px;font-weight:600}
+.lab-doc .cf-hand .cf-big2{font-size:34px}
+.lab-doc .cf-grid{fill:none;stroke:var(--hair2);stroke-width:1}
+.lab-doc .cf-dash{fill:none;stroke:var(--ink3);stroke-width:1.2;stroke-dasharray:5 5}
+/* API 디버그 모드(API 테스트) — 보통 응답과 디버그로 더 붙는 칸을 나란히 */
+.lab-doc .dbg-two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;margin:14px 0 6px;align-items:start}
+.lab-doc .dbg-two>div{min-width:0}
+@media(max-width:900px){.lab-doc .dbg-two{grid-template-columns:1fr}}
+/* ---- 코드는 에디터처럼 줄을 바꾸지 않는다. 긴 줄은 상자 안에서 가로로 스크롤하고 줄 번호 칸은 왼쪽에 고정한다.
+   출력과 로그(텍스트로 판정된 것)는 그대로 줄바꿈. 줄 번호 칸이 좁아 「10」이 두 줄로 꺾이던 것도 함께 고친다 ---- */
+.lab-doc .codebox>pre.raw:not([data-lang-shown="text"]) .cl{width:max-content;min-width:100%}
+.lab-doc .codebox>pre.raw:not([data-lang-shown="text"]) .cl .ct{white-space:pre;overflow-wrap:normal;word-break:normal}
+.lab-doc .codebox>pre.raw.ln .cl{grid-template-columns:5ch auto}
+.lab-doc .codebox>pre.raw.ln .cl::before{white-space:nowrap;position:sticky;left:0;z-index:1;background:var(--card)}
+/* ---- 상자 줄을 한 줄에 상자 하나로. 좁은 세로 칸 5개가 나란히 서서 한 칸에 8~12자씩 늘어지던 것을 고친다.
+   상자 하나가 폭 전체를 쓰고 제목은 왼쪽 칸, 내용은 오른쪽에 가로로 놓는다. 화살표는 아래를 향한다 ---- */
+.lab-doc .flow.rows{display:flex;flex-direction:column;gap:0;margin-top:8px}
+.lab-doc .flow.rows>.node{display:grid;grid-template-columns:200px repeat(2,minmax(0,1fr));column-gap:28px;row-gap:14px;align-items:start;margin:0}
+.lab-doc .flow.rows>.node.redis,.lab-doc .flow.rows>.node.api{grid-template-columns:200px repeat(3,minmax(0,1fr))}
+.lab-doc .flow.rows>.node>.node-t{grid-column:1;grid-row:1 / span 2;margin:0}
+.lab-doc .flow.rows>.node>.fcol{min-width:0;display:flex;flex-direction:column;gap:10px}
+.lab-doc .flow.rows>.node>.fcol.full{grid-column:2 / -1}
+.lab-doc .flow.rows>.node .mini{max-height:240px}
+.lab-doc .flow.rows>.arrow{display:block;width:52px;height:52px;margin:6px 0 6px 74px;transform:rotate(90deg)}
+@media(max-width:1100px){
+  .lab-doc .flow.rows>.node,.lab-doc .flow.rows>.node.redis,.lab-doc .flow.rows>.node.api{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .lab-doc .flow.rows>.node>.node-t{grid-column:1 / -1;grid-row:auto}
+  .lab-doc .flow.rows>.node>.fcol.full{grid-column:1 / -1}
+}
+@media(max-width:720px){
+  .lab-doc .flow.rows>.node,.lab-doc .flow.rows>.node.redis,.lab-doc .flow.rows>.node.api{grid-template-columns:1fr}
+}
+/* 학습과 서빙의 상자 4개는 2칸씩 두 줄로. 순서는 화살표 대신 「1단계」 같은 번호로 */
+.lab-doc .mflow{grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;counter-reset:mstep}
+.lab-doc .mflow>.arrow{display:none}
+.lab-doc .mflow>.node>.node-t::before{counter-increment:mstep;content:counter(mstep) "단계";font-family:var(--font-mono);font-size:13px;font-weight:700;letter-spacing:.02em;color:var(--ink3)}
+@media(max-width:720px){.lab-doc .mflow{grid-template-columns:1fr}}
+/* ---- 용어 설명 상자 — 밑줄에 마우스를 올리면 그 자리에 뜬다. 각진 모서리, 그림자 없이 먹선 테두리 ---- */
+.lab-doc .term-tip{position:absolute;z-index:60;width:max-content;max-width:min(440px,calc(100vw - 32px));background:var(--card);border:1px solid var(--ink);border-top:3px solid var(--a);padding:12px 15px 13px;font-family:var(--font-sans);font-size:15px;line-height:1.65;color:var(--ink)}
+.lab-doc .term-tip .tt-n{display:block;font-size:15.5px;font-weight:800;letter-spacing:-.01em;margin-bottom:4px}
+.lab-doc .term-tip .tt-d{margin:0;color:var(--ink2)}
+.lab-doc .term-tip .tt-a{display:none;margin-top:9px;font-size:14.5px;font-weight:700;color:var(--a);text-decoration:none}
+.lab-doc .term-tip.pinned .tt-a{display:inline-block}
+.lab-doc .term-tip .tt-a:hover{text-decoration:underline}
+.lab-doc .term-tip .tt-a:focus-visible{outline:2.5px solid var(--a);outline-offset:2px}
+/* ---- 머리 칸 — 위는 설명과 해 보기, 아래는 학습 목표. 학습 목표를 오른쪽 칸에 두었더니 설명이 긴 페이지에서 그 아래 오른쪽이 비어 한 칸으로 쌓는다 ---- */
+.lab-doc .hero-intro{display:grid;grid-template-columns:minmax(0,1fr);align-items:start}
+.lab-doc .hero-intro>.hi-main{min-width:0}
+.lab-doc .hero-intro>.hi-main>:last-child{margin-bottom:0}
+.lab-doc .hero-intro>.hi-side{min-width:0;display:flex;flex-direction:column;gap:14px;margin-top:16px}
+.lab-doc .hero-intro>.hi-side>.goal,.lab-doc .hero-intro>.hi-side>.terms{margin:0}
+.lab-doc .hero-intro+.terms{margin-top:20px}
+/* ---- 지연 분석 맨 위 그림 — 상자는 컴퓨터와 저장소, 선 위 숫자는 그 구간의 왕복 시간, 선 굵기는 시간에 비례 ---- */
+.lab-doc .lm-fig{overflow-x:auto;margin:32px 0 18px}
+.lab-doc .lm-fig svg{display:block;width:100%;height:auto;min-width:880px;max-width:1300px;margin:0 auto}
+.lab-doc .lm-fig text{font-family:var(--font-sans)}
+.lab-doc .lm-cb{stroke-width:1.4}
+.lab-doc .lm-cb.ra{stroke:var(--a)} .lab-doc .lm-cb.rb{stroke:var(--b)} .lab-doc .lm-cb.rc{stroke:var(--c)}
+.lab-doc .lm-f{fill:var(--card)}
+.lab-doc .lm-t.ra{fill:var(--a-bg)} .lab-doc .lm-t.rb{fill:var(--b-bg)} .lab-doc .lm-t.rc{fill:var(--c-bg)}
+.lab-doc .lm-s.ra{fill:var(--a-bd)} .lab-doc .lm-s.rb{fill:var(--b-bd)} .lab-doc .lm-s.rc{fill:var(--c-bd)}
+.lab-doc .lm-tt{fill:var(--ink);font-weight:800}
+.lab-doc .lm-ts{fill:var(--ink2)}
+.lab-doc .lm-tm{fill:var(--ink3)}
+.lab-doc .lm-v{fill:var(--ink);font-weight:800;font-family:var(--font-mono)}
+.lab-doc .lm-vr{fill:var(--ink2);font-family:var(--font-mono)}
+.lab-doc .lm-ln{fill:none;transition:stroke-width .4s}
+.lab-doc .lm-ln.a{stroke:var(--a)} .lab-doc .lm-ln.b{stroke:var(--b)} .lab-doc .lm-ln.c{stroke:var(--c)}
+.lab-doc .lm-mk.a{fill:var(--a)} .lab-doc .lm-mk.b{fill:var(--b)} .lab-doc .lm-mk.c{fill:var(--c)}
+.lab-doc .lm-sep{stroke:var(--hair);stroke-width:1}
+.lab-doc .lm-total{font-size:17px;margin:12px 0 0}
+.lab-doc .lm-total #lm-total{font-family:var(--font-mono);font-weight:800;font-size:19px;margin:0 8px 0 4px}
+.lab-doc .lm-bar{display:flex;height:30px;margin:10px 0 10px;border:1px solid var(--hair);background:var(--sunk)}
+.lab-doc .lm-bar>i{display:block;height:100%;min-width:2px}
+.lab-doc .lm-bar>i.model,.lab-doc .lm-leg i.model{background:var(--a)}
+.lab-doc .lm-bar>i.cpu,.lab-doc .lm-leg i.cpu{background:var(--a-bd)}
+.lab-doc .lm-bar>i.redis,.lab-doc .lm-leg i.redis{background:var(--b)}
+.lab-doc .lm-bar>i.cache,.lab-doc .lm-leg i.cache{background:var(--b-bd)}
+.lab-doc .lm-bar>i.http,.lab-doc .lm-leg i.http{background:var(--c-bd)}
+.lab-doc .lm-leg{display:flex;flex-wrap:wrap;gap:8px 24px;margin:0 0 14px;font-size:15px;color:var(--ink2)}
+.lab-doc .lm-leg span{display:inline-flex;align-items:center;gap:8px}
+.lab-doc .lm-leg i{width:14px;height:14px;display:inline-block;flex:none}
+.lab-doc .lm-leg b{font-family:var(--font-mono);color:var(--ink)}
+.lab-doc .lm-read{margin:6px 0 0;padding-left:20px}
+.lab-doc .lm-read li{margin:0 0 10px;font-size:16px}
+/* ---- JSON 문법 그림 — curl 그림과 같은 손글씨. 번호 동그라미와 오른쪽 풀이 ---- */
+.lab-doc .jf-code{font-size:15.5px}
+.lab-doc .jf-dot{fill:var(--card);stroke-width:1.8}
+.lab-doc .jf-da{stroke:var(--a)} .lab-doc .jf-db{stroke:var(--b)} .lab-doc .jf-dc{stroke:var(--c)}
+.lab-doc .jf-num{font-family:var(--font-sans);font-size:21px;fill:var(--ink)}
+.lab-doc .cf-hand .jf-li text.jf-num{font-size:21px}
+/* ---- 왼쪽 차례 — 위 탭 줄 대신. 주제별 5그룹, 지금 페이지는 왼쪽 파란 줄. 「숨기기」로 접고 「▸ 차례」로 다시 연다.
+   900px 아래에서는 처음에 접혀 있고 열면 본문 위에 겹쳐 뜬다 ---- */
+.lab-doc{--side-w:240px;--side-top:0px}
+.lab-doc.side-closed{--side-w:0px;--side-top:50px}
+@media(max-width:900px){.lab-doc{--side-w:0px}}
+.lab-doc.has-side{padding-left:var(--side-w);padding-top:var(--side-top);transition:padding-left .18s ease}
+.lab-doc.has-side nav.pages,.lab-doc.has-side .mast{display:none}
+/* 왼쪽 차례를 쓰면 위쪽 탭 줄이 숨어 그 여백도 사라진다. 할 일 띠가 없는 페이지에서 제목이 창 위쪽 끝에 붙지 않게 위 여백을 둔다(전체 화면 도구 페이지는 뺀다) */
+.lab-doc.has-side .wrap.plain:not(.tools-wrap){padding-top:32px}
+.lab-doc aside.side{position:fixed;top:0;bottom:0;left:0;width:240px;z-index:90;display:flex;flex-direction:column;background:var(--card);
+  border-right:1px solid var(--hair);padding-left:env(safe-area-inset-left,0px);transition:transform .18s ease,visibility 0s}
+.lab-doc.side-closed aside.side{transform:translateX(-100%);visibility:hidden;transition:transform .18s ease,visibility 0s .18s}
+.lab-doc .side-h{display:flex;flex-direction:column;align-items:stretch;gap:9px;padding:20px 14px 16px 20px;border-bottom:2px solid var(--ink)}
+.lab-doc .side-x{font:inherit;font-size:12.5px;font-weight:700;letter-spacing:.02em;border:1px solid var(--hair);background:var(--card);color:var(--ink3);padding:4px 8px;cursor:pointer;border-radius:0}
+.lab-doc .side-x:hover{color:var(--a);border-color:var(--a)}
+.lab-doc .side-nav{flex:1;overflow-y:auto;padding:4px 0 18px;overscroll-behavior:contain}
+.lab-doc .side-g{padding:14px 0 4px}
+.lab-doc .side-g+.side-g{border-top:1px solid var(--hair2)}
+.lab-doc .side-gl{font-size:12px;font-weight:800;letter-spacing:.08em;color:var(--ink3);padding:0 20px 6px}
+.lab-doc .side-nav a{display:block;padding:7px 16px 7px 17px;border-left:3px solid transparent;font-size:15px;font-weight:600;line-height:1.45;color:var(--ink2);text-decoration:none}
+.lab-doc .side-nav a:hover{background:var(--sunk);color:var(--ink)}
+.lab-doc .side-nav a.on{border-left-color:var(--a);background:var(--a-bg);color:var(--a);font-weight:750}
+.lab-doc .side-nav a:focus-visible,.lab-doc .side-x:focus-visible,.lab-doc .side-open:focus-visible{outline:2.5px solid var(--a);outline-offset:-2px}
+.lab-doc .side-f{border-top:1px solid var(--hair);padding:12px 14px 16px 20px;display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.lab-doc .side-f .btn.small,.lab-doc .side-f .toggle{position:static;font-size:12.5px;padding:5px 9px;margin:0}
+.lab-doc .side-f .chip.live{margin:0;font-size:12.5px}
+.lab-doc .side-open{position:fixed;top:10px;left:max(12px,env(safe-area-inset-left,0px));z-index:85;display:none;font:inherit;font-size:14px;font-weight:700;
+  padding:6px 12px;background:var(--card);color:var(--ink);border:1px solid var(--ink);cursor:pointer;border-radius:0}
+.lab-doc .side-open:hover{color:var(--a);border-color:var(--a)}
+.lab-doc.side-closed .side-open{display:block}
+.lab-doc .side-bg{display:none}
+@media(max-width:900px){.lab-doc:not(.side-closed) .side-bg{display:block;position:fixed;inset:0;z-index:88;background:rgba(0,0,0,.35)}}
+@media(prefers-reduced-motion:reduce){.lab-doc aside.side,.lab-doc.has-side{transition:none}}
+/* 왼쪽 차례 간격 — 18개가 높이 900px 화면에서 스크롤 없이 다 보이게 줄 높이를 줄이고 연결 상태는 테두리 없는 한 줄로 */
+.lab-doc.side-closed{--side-top:60px}
+.lab-doc .side-h{padding:16px 14px 13px 20px}
+.lab-doc .side-g{padding:10px 0 2px}
+.lab-doc .side-gl{padding:0 20px 4px}
+.lab-doc .side-nav a{padding:5px 16px 5px 17px;font-size:14.5px;line-height:1.4}
+.lab-doc .side-f{padding:10px 14px 14px 20px;row-gap:6px}
+.lab-doc .side-f .chip.live{flex-basis:100%;border:0;background:transparent;padding:0;font-size:12px;line-height:1.5;letter-spacing:.02em;color:var(--ink3)}
+.lab-doc .side-f .chip.live.ok{color:var(--a)} .lab-doc .side-f .chip.live.bad{color:var(--b)}
+.lab-doc .side-hb{display:flex;align-items:center;justify-content:space-between;gap:8px}
+/* ---- 질문 페이지에서 옮긴 그림과 표 — 상자는 서버 한 대 또는 작업 하나. 파랑 저장, 자주 계산, 회색 보내는 쪽 ---- */
+.lab-doc .qf-cards{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;margin:16px 0 10px}
+@media(max-width:1100px){.lab-doc .qf-cards{grid-template-columns:1fr}}
+.lab-doc .qf-card{border:1px solid var(--hair);background:var(--card);min-width:0;display:flex;flex-direction:column}
+.lab-doc .qf-h{padding:11px 16px;font-size:16px;font-weight:750;background:var(--sunk);border-bottom:1px solid var(--hair)}
+.lab-doc .qf-card .qf-fig{padding:12px 10px 0;overflow-x:auto}
+.lab-doc .qf-card .qf-fig svg{display:block;width:100%;height:auto;min-width:440px;max-width:720px;margin:0 auto}
+/* 그림 앞뒤 간격 — 글과 그림 사이 32px, 그림과 설명 줄 사이 18px, 설명 줄 뒤 32px. 그림이 칸보다 좁으면 가운데에 둔다.
+   12~18px 이던 때 위아래 글이 그림에 붙어 보였고 그림은 왼쪽에 붙어 오른쪽이 비었다 */
+.lab-doc .qf-cap{font-size:15px;line-height:1.7;color:var(--ink2);margin:6px 0 32px}
+.lab-doc .qf-card .qf-cap{padding:0 16px 16px;margin:6px 0 0}
+.lab-doc .qf-fig.wide{overflow-x:auto;margin:32px 0 18px}
+.lab-doc .qf-fig.wide svg{display:block;width:100%;height:auto;min-width:880px;max-width:1300px;margin:0 auto}
+.lab-doc .qf-fig text{font-family:var(--font-sans)}
+.lab-doc .qf-fig text.qf-tk{font-family:var(--font-mono)}
+.lab-doc .qf-sub{display:block;color:var(--ink3);font-size:14.5px;font-weight:400;margin-top:2px}
+.lab-doc .qf-list li,.lab-doc .qf-steps li{margin:0 0 10px;font-size:16px}
+.lab-doc .qf-cb{stroke-width:1.3}
+.lab-doc .qf-cb.ra{stroke:var(--a)} .lab-doc .qf-cb.rb{stroke:var(--b)} .lab-doc .qf-cb.rc{stroke:var(--c)}
+.lab-doc .qf-f{fill:var(--card)}
+.lab-doc .qf-t.ra{fill:var(--a-bg)} .lab-doc .qf-t.rb{fill:var(--b-bg)} .lab-doc .qf-t.rc{fill:var(--c-bg)}
+.lab-doc .qf-s.ra{fill:var(--a-bd)} .lab-doc .qf-s.rb{fill:var(--b-bd)} .lab-doc .qf-s.rc{fill:var(--c-bd)}
+.lab-doc .qf-tt{fill:var(--ink);font-weight:750}
+.lab-doc .qf-ts{fill:var(--ink2)}
+.lab-doc .qf-tk{fill:var(--ink);font-family:var(--font-mono)}
+.lab-doc .qf-tm{fill:var(--ink3)}
+.lab-doc .qf-ta{fill:var(--a)} .lab-doc .qf-tb{fill:var(--b)}
+.lab-doc .qf-ln{fill:none;stroke-width:1.7}
+.lab-doc .qf-ln.a{stroke:var(--a)} .lab-doc .qf-ln.b{stroke:var(--b)} .lab-doc .qf-ln.c{stroke:var(--c)} .lab-doc .qf-ln.i{stroke:var(--ink2)}
+.lab-doc .qf-ln.dash{stroke-dasharray:6 5}
+.lab-doc .qf-mk.a{fill:var(--a)} .lab-doc .qf-mk.b{fill:var(--b)} .lab-doc .qf-mk.c{fill:var(--c)} .lab-doc .qf-mk.i{fill:var(--ink2)}
+.lab-doc .qf-dot{fill:var(--ink);stroke:var(--card);stroke-width:1.6}
+.lab-doc .qf-reg-a{fill:var(--a-bg)} .lab-doc .qf-reg-b{fill:var(--b-bg)}
+.lab-doc .qf-ev{fill:var(--ink2)}
+.lab-doc .qf-ev-l{fill:var(--b);stroke:var(--card);stroke-width:2}
+.lab-doc .qf-tick{stroke:var(--ink2);stroke-width:2.2}
+.lab-doc .qf-tline{stroke:var(--ink);stroke-width:1.6;stroke-dasharray:6 5}
+.lab-doc .qf-axis{stroke:var(--ink3);stroke-width:1.4}
+@media(prefers-reduced-motion:reduce){.lab-doc .qf-dot{display:none}}
+/* 왼쪽 차례가 생겨 본문 폭이 240px 줄면서 생긴 것 — 차례 목록의 두 줄 항목 사이 틈, 머리 칸 아래 작은 글자, 피처 표의 눌린 칸 */
+.lab-doc ol.toc-l li{margin:0 0 8px}
+.lab-doc .panel.head p.meta{font-size:14.5px}
+.lab-doc #f-table{min-width:1240px}
+.lab-doc table.ct-table td{font-size:14.5px}
+.lab-doc #f-table td:nth-child(4),.lab-doc #f-table td:nth-child(5){min-width:300px}
+.lab-doc .qf-cb.dash{stroke-dasharray:5 4}
+/* ---- 추천 폴백 2가지 — API 메모리 안의 두 상자. 그 폴백이 답을 꺼내는 상자만 칠한다 ---- */
+.lab-doc .qf-mem{fill:var(--card);stroke:var(--c-bd);stroke-width:1.3;stroke-dasharray:4 3}
+.lab-doc .qf-mem.on{fill:var(--a-bg);stroke:var(--a);stroke-width:2.4;stroke-dasharray:none}
+.lab-doc .qf-x{fill:none;stroke:var(--b);stroke-width:2.6;stroke-linecap:round}
+.lab-doc .qf-live{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;margin:10px 0 8px}
+@media(max-width:900px){.lab-doc .qf-live{grid-template-columns:1fr}}
+.lab-doc .qf-live-c{border:1px solid var(--hair);background:var(--card);padding:14px 18px 10px;min-width:0}
+.lab-doc .qf-live-t{font-size:16px;font-weight:750;margin:0 0 8px;display:flex;flex-wrap:wrap;gap:4px 10px;align-items:baseline}
+.lab-doc .qf-pop{margin:0;padding-left:26px;columns:2;column-gap:24px}
+.lab-doc .qf-pop li{margin:0 0 6px;font-size:15px;break-inside:avoid}
+.lab-doc .qf-pop li::marker{font-family:var(--font-mono);color:var(--ink3)}
+/* ---- 쿠버네티스에 올린 모습 — 점선 테두리는 Deployment, StatefulSet. Pod 안 메모리 줄 중 폴백이 꺼내는 줄만 칠한다 ---- */
+.lab-doc .qf-k8s{fill:none;stroke:var(--ink3);stroke-width:1.4;stroke-dasharray:8 5}
+.lab-doc .qf-grp{fill:none;stroke:var(--c-bd);stroke-width:1.3;stroke-dasharray:5 4}
+.lab-doc .qf-row{fill:var(--sunk);stroke:var(--hair);stroke-width:1}
+.lab-doc .qf-row.on{fill:var(--a-bg);stroke:var(--a);stroke-width:1.6}
+/* ---- 부하 테스트 그래프 — TPS 는 파랑, p99 는 자주. 세로 점선은 가상 사용자를 늘린 때 ---- */
+.lab-doc .lt-chart{overflow-x:auto;margin:12px 0 6px}
+.lab-doc .lt-chart svg{display:block;width:100%;height:auto;min-width:360px}
+.lab-doc #lt-tps svg{min-width:680px}
+.lab-doc .qf-card .lt-chart{padding:8px 10px 4px;margin:0}
+.lab-doc .ltc-grid{stroke:var(--hair2);stroke-width:1}
+.lab-doc .ltc-tick{fill:var(--ink3);font-size:12px}
+.lab-doc .ltc-lab{fill:var(--ink2);font-size:12.5px;font-weight:700}
+.lab-doc .ltc-lab.a{fill:var(--a)} .lab-doc .ltc-lab.b{fill:var(--b)}
+.lab-doc .ltc-step{stroke:var(--ink3);stroke-width:1;stroke-dasharray:4 4}
+.lab-doc .ltc-area{fill:var(--a-bg)}
+.lab-doc .ltc-line{fill:none;stroke:var(--a);stroke-width:2.2;stroke-linejoin:round}
+.lab-doc .ltc-line.b{stroke:var(--b)}
+.lab-doc .ltc-pt{fill:var(--a);stroke:var(--card);stroke-width:1.5}
+.lab-doc .ltc-pt.b{fill:var(--b)}
+
+/* dev, stage, real 그림 — ConfigMap 에서 환경마다 다른 값 */
+.lab-doc .qf-fig tspan.qf-env{fill:var(--a);font-weight:800}
+/* 따로 두는 자원 그림 — 계정 경계. 운영 계정은 자주색 */
+.lab-doc .qf-acct{fill:none;stroke:var(--ink2);stroke-width:2.2}
+.lab-doc .qf-acct.real{stroke:var(--b);stroke-width:2.6}
+/* 학습과 서빙의 피처를 맞추는 곳 — 두 줄이 같이 쓰는 코드 상자 */
+.lab-doc .qf-code{fill:var(--card);stroke:var(--ink);stroke-width:2}
+.lab-doc .qf-code.warn{stroke:var(--b);stroke-dasharray:6 4}
+.lab-doc .qf-code.chk{stroke:var(--c);stroke-width:1.5;stroke-dasharray:5 4}
+
+/* 그림 17장 — 막대, 눈금, 곡선 */
+.lab-doc .qf-fig.half{overflow-x:auto;margin:32px 0 18px}
+.lab-doc .qf-fig.half svg{display:block;width:100%;height:auto;min-width:440px;max-width:640px;margin:0 auto}
+.lab-doc .qf-bar{fill:var(--a)} .lab-doc .qf-bar.b{fill:var(--b)} .lab-doc .qf-bar.c{fill:var(--c)} .lab-doc .qf-bar.soft{fill:var(--a-bd)}
+.lab-doc .qf-bar.wait{fill:none;stroke:var(--b);stroke-width:1.2;stroke-dasharray:4 3}
+.lab-doc .qf-bar.off{fill:none;stroke:var(--c);stroke-width:1.3;stroke-dasharray:4 3}
+.lab-doc .qf-fan{stroke-width:1} .lab-doc .qf-fan.a{fill:var(--a-bg);stroke:var(--a-bd)} .lab-doc .qf-fan.c{fill:var(--c-bg);stroke:var(--c-bd)}
+.lab-doc .qf-fan.off{fill:none;stroke:var(--c-bd);stroke-width:1.2;stroke-dasharray:5 4}
+.lab-doc .qf-sep{stroke:var(--card);stroke-width:2}
+.lab-doc .qf-gl{stroke:var(--hair);stroke-width:1}
+.lab-doc .qf-curve{fill:none;stroke:var(--b);stroke-width:2.4}
+.lab-doc .qf-band{fill:var(--a-bg)}
+.lab-doc .qf-pt{fill:var(--b);stroke:var(--card);stroke-width:1.5}
+.lab-doc .qf-tline.b{stroke:var(--b)}
+.lab-doc .qf-num{fill:var(--ink)} .lab-doc .qf-num-t{fill:var(--card);font-weight:800}
+.lab-doc .qf-p{fill:var(--ink3)} .lab-doc .qf-edge{stroke:var(--c-bd);stroke-width:1.4}
+.lab-doc .qf-ring{fill:var(--a-bg);stroke:var(--a-bd);stroke-width:1.3} .lab-doc .qf-ring.off{fill:none;stroke:var(--c-bd)}
+
+/* ANN 후보 검색 — 인기순 후보와 ANN 후보를 나란히. 좁으면 위아래로 */
+.lab-doc .ann-cols{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-top:10px}
+.lab-doc .ann-cols>div{min-width:0}
+@media(max-width:900px){.lab-doc .ann-cols{grid-template-columns:1fr}}

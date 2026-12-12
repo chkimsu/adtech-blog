@@ -1,0 +1,445 @@
+<!DOCTYPE html>
+<html lang="ko" data-theme="light" data-lab="pipeline" data-lab-page="monitor">
+
+<head><script>(function(){try{var d=document.documentElement,t=localStorage.getItem('theme')||'light';d.setAttribute('data-theme',t);}catch(e){}if(location.search.indexOf('embed=1')>-1)document.documentElement.classList.add('is-embed');})();</script>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>모니터링과 장애 — 파이프라인 랩 — Ad Tech Blog</title>
+  <meta name="description" content="지표 네 그룹과 알림 규칙 7개를 읽고, 한 호출자의 요청 폭주와 모델 서버 장애를 일으켜 쿼터와 서킷 브레이커가 막는지 확인합니다.">
+  <link rel="icon" type="image/svg+xml" href="favicon.svg">
+  <link rel="stylesheet" href="css/style.css">
+  <link rel="stylesheet" href="css/lab-shell.css">
+  <link rel="stylesheet" href="css/lab-pipeline.css">
+<style>
+/* 블로그 판: Grafana 패널 캡처 그림은 칸 폭에 맞춘다 */
+.lab-doc .mo-grid .mo-shot{display:block;width:100%;height:auto;border:1px solid var(--hair)}
+/* 블로그 판: 테마에 맞는 캡처 그림만 보인다 */
+.lab-doc .mo-grid .mo-shot-dark{display:none}
+.lab-doc .mo-grid .mo-shot-dark:is([data-theme="dark"] *){display:block}
+.lab-doc .mo-grid .mo-shot-light:is([data-theme="dark"] *){display:none}
+/* 블로그 판: 브레이커 표의 출처 표시는 왼쪽에 둔다 */
+.lab-doc .cx-res table.cx-t caption{text-align:left;padding:0 0 4px}
+/* 블로그 판: 알림 표는 960px 아래로 줄이지 않는다 */
+.lab-doc #mo-alerts table{min-width:960px}
+/* 블로그 판: 브레이커 표의 칸은 꺾지 않는다 */
+.lab-doc .cx-res table.cx-t th,.lab-doc .cx-res table.cx-t td{white-space:nowrap}
+</style>
+</head>
+
+<body>
+  <header>
+    <nav>
+      <a href="index.html" class="logo">AdTech Blog</a>
+      <div class="nav-content">
+        <div class="nav-actions">
+          <a href="posts-browse.html" class="btn-demo">Posts</a>
+          <a href="topics.html" class="btn-demo">주제별</a>
+          <a href="ecosystem.html" class="btn-demo">Ecosystem</a>
+          <a href="demos.html" class="btn-demo">데모</a>
+          <a href="ml-track.html" class="btn-demo btn-ml">▸ ML 트랙</a>
+          <a href="labs.html" class="btn-demo btn-ml btn-demo-active">▸ 랩</a>
+          <button id="theme-toggle" class="theme-toggle" aria-label="테마 선택"></button>
+        </div>
+      </div>
+    </nav>
+  </header>
+  <div id="lab-strip"></div>
+
+  <main class="lab-doc wrap plain">
+
+  <section class="panel hero" id="sec-monitor">
+    <h2>모니터링과 장애 <span class="no">측정 항목, 알림 조건, 복구 절차</span></h2>
+    <p class="say lead"><b>실무 배경</b>: 서비스를 운영할 때는 사용자가 불편을 알려 오기 전에 문제를 먼저 알아채야 하므로, 서버의 숫자를 시간순으로 쌓아 두었다가 기준을 넘으면 당직자를 호출합니다. 개요 페이지에 보이는 숫자는 지금 이 순간의 값뿐이라서 몇 분 전에 무슨 일이 있었는지는 그 화면으로 알 수 없습니다.</p>
+    <p>이 랩에서는 서버의 지표를 주기적으로 가져와 시간순으로 저장하는 시계열 데이터베이스인 Prometheus가 5초마다 API와 모델 서버의 <code>/metrics</code>를 가져가 쌓아 두고 알림 규칙 7개를 평가합니다. 여기서 지표(metric)는 요청 수나 응답 시간처럼 서버가 세어 두는 숫자를 말하며 <code>/metrics</code>는 서버가 지금의 지표 값을 글자로 내놓는 주소입니다.</p>
+    <p>아래쪽 그래프는 Prometheus에 쌓인 값을 그래프로 그려 주는 대시보드 도구인 Grafana의 패널을 캡처해 실은 것이고, 맨 아래 장애 실험에서는 알림이 울렸다가 다시 돌아오는 과정을 직접 확인합니다.</p>
+    <p class="goal"><b>학습 목표</b> 트래픽, 지연, 오류, 포화로 나눈 지표 네 그룹과 모델 지표의 예를 하나씩 들고 알림 기준을 어떻게 정하는지 설명할 수 있습니다. 한 호출자가 요청을 대량으로 보내는 상황이라면 무엇으로 막고 어떤 순서로 복구하는지도 말할 수 있습니다.</p>
+    <details class="more why" open><summary>설명 — 네 그룹과 알림</summary><div><ul>
+      <li><b>네 그룹</b>: 업계에서 golden signals라고 부르는 4가지로, 트래픽은 초당 요청 수(QPS), 지연은 응답 시간의 p50과 p99, 오류는 5xx와 429와 폴백 비율이고 포화는 CPU, 메모리, 큐 길이, Kafka lag입니다. 그룹 하나에서 값이 움직이면 나머지 그룹의 값으로 원인을 좁혀 갑니다.</li>
+      <li><b>지연과 오류의 용어</b>: 요청 100개를 걸린 시간 순서로 정렬했을 때 99번째에 오는 값이 p99이고 한가운데 값이 p50입니다. 응답 코드에서 5xx는 서버 오류를 나타내고 429는 한도를 넘은 요청을 막을 때 돌려주는 코드(Too Many Requests)입니다.</li>
+      <li><b>폴백과 lag</b>: 폴백(fallback)은 정상 경로로 답하지 못할 때 그 대신 내보내는 덜 좋은 답을 말합니다. lag는 Kafka에는 들어왔으나 처리기가 아직 처리하지 않은 메시지의 수이며, 여기서 처리기(cp-processor)는 Kafka에서 이벤트를 읽어 피처를 계산하는 이 랩의 프로그램입니다.</li>
+      <li><b>모델 지표</b>: ML 서빙에서는 네 그룹 위에 예측 점수 분포와 함께, 서빙에 들어오는 피처 값의 분포가 학습할 때와 달라지는 현상인 피처 드리프트(feature drift)를 추가로 봅니다.</li>
+      <li><b>평균 대신 p99</b>: 평균만 보면 빠른 요청이 대부분을 차지해서 느린 요청 몇 개는 숫자에 거의 드러나지 않으므로 지연은 p99로 봅니다. 요청 100개 가운데 느린 1개도 사용자 한 명에게는 기다려야 하는 화면입니다.</li>
+      <li><b>기준과 지속 시간</b>: 알림은 기준값과 지속 시간으로 정합니다. 지속 시간(for)은 기준을 넘은 상태가 그 시간만큼 계속되어야 울린다는 조건이므로 「lag 합계가 300을 넘는 상태가 20초」처럼 for를 걸어 두면 값이 잠깐 오르는 정도로는 알림이 울리지 않습니다.</li>
+      <li><b>기준값의 출처</b>: 기준값은 「p99 150ms 이내」처럼 서비스가 지키기로 정한 수준인 SLO(service level objective)에서 가져오거나 평소 값의 몇 배로 잡으며, 이 랩의 기준은 랩 크기에 맞춰 정한 값입니다.</li>
+      <li><b>조용한 장애</b>: 폴백은 상태 코드 200으로 답하기 때문에 오류율은 멀쩡한데도 덜 좋은 답이 나가고 있어 가장 늦게 발견되며, 이처럼 상태 코드로는 보이지 않는 장애를 조용한 장애(silent failure)라고 부릅니다. 그래서 이 랩에서는 폴백 비율도 세어 두었다가 5%를 넘는 상태가 30초 이어지면 알립니다(FallbackRatioHigh).</li>
+      <li><b>pull 방식</b>: 서비스는 <code>/metrics</code>에 지금 값을 내놓기만 하고 Prometheus는 서비스가 보내 주기를 기다리지 않은 채 정해진 간격마다 직접 가져갑니다(pull). 이렇게 가져가는 일을 scrape라고 부르며 이 랩에서는 그 간격이 5초입니다(<code>monitor/prometheus.yml</code>의 scrape_interval).</li>
+      <li><b>exporter</b>: Kafka, Redis, 서버처럼 자기 <code>/metrics</code>가 없는 대상의 값을 읽어 와 <code>/metrics</code>로 내놓는 작은 프로그램입니다. 운영 환경에서는 kafka_exporter, redis_exporter, node_exporter를 띄워 Kafka, Redis, 서버의 값을 내놓게 하지만 이 랩은 exporter 없이 API가 lag와 처리기 카운터를 대신 내놓습니다.</li>
+    </ul></div></details>
+    <div class="legend">
+      <span class="chip">알림 상태와 그래프는 원본 랩에서 기록한 값</span>
+    </div>
+  </section>
+
+  <section class="panel" id="sec-four">
+    <h2>지금 값 <span class="no">네 그룹. 개요 페이지와 같은 /state에서 2초마다 갱신</span></h2>
+    <div class="counters mo-four" id="mo-four"></div>
+    <p class="hint"><b>지금 값과 시계열</b>: 지금 값만 봐서는 몇 분 전에 갑자기 오른 값이나 조금씩 늘어나는 추세를 알 수 없으므로 모니터링은 값을 시간순으로 쌓아 두고 봅니다. 위 숫자가 지금 값이라면 아래 그래프는 같은 값을 시각마다 이어 붙인 기록, 즉 시계열(time series)입니다.</p>
+    <p class="hint"><b>칸 읽는 법</b>: 원본 랩의 QPS 칸에는 최근 10초 동안 API가 받은 요청 수를 10으로 나눈 값이 나옵니다. p99와 p50은 API가 받은 최근 요청 5,000건으로 계산하기 때문에 p99 칸에는 몇 분 전에 들어온 느린 요청이 아직 남아 있을 수 있습니다. 지난 1분의 p99는 아래 그래프의 엔드포인트별 p99에서 보며, 여기서 엔드포인트(endpoint)는 /features, /recommend처럼 API의 주소 하나를 뜻합니다.</p>
+    <p class="hint"><b>429 칸과 DLQ 칸</b>: 「429 누적」은 한도를 넘어 막은 요청을 지금까지 더한 수이고 「DLQ로 보낸 메시지」는 처리기가 읽지 못해 DLQ 토픽으로 따로 보낸 메시지의 수입니다. 여기서 DLQ(dead letter queue)는 처리하지 못한 메시지를 원문 그대로 모아 두는 토픽이며 그 원문은 저장소 조회 페이지의 DLQ 절에서 봅니다.</p>
+    <p class="hint"><b>빨간색 칸</b>: 기준을 넘긴 칸은 빨간색으로 표시되며, lag 합계가 300을 넘을 때, p99가 150ms를 넘을 때, 서킷 브레이커가 열렸을 때, 처리기가 응답하지 않을 때가 여기에 해당합니다. 아래 장애 실험 3단계에서 직접 열어 볼 서킷 브레이커(circuit breaker)는 뒤 서비스가 연달아 실패하면 한동안 그 서비스를 부르지 않고 폴백으로 답하는 장치입니다.</p>
+  </section>
+
+  <section class="panel" id="sec-alerts">
+    <h2>알림 규칙 7개 <span class="no">monitor/alerts.yml. 지금 상태는 5초마다 갱신</span></h2>
+    <p class="say lead"><b>실무 배경</b>: 그래프를 사람이 계속 들여다보고 있을 수는 없으므로, 알림 규칙(alerting rule)이 사람 대신 값을 지켜보다가 기준을 넘으면 사람을 부릅니다. 규칙 하나에는 「어떤 값이 기준을 넘는 상태가 얼마 동안 이어지면 울린다」를 Prometheus에 쌓인 시계열을 계산하는 질의 언어인 PromQL 한 줄과 지속 시간으로 적어 둡니다. 이 랩의 규칙 7개는 <code>monitor/alerts.yml</code>에 들어 있습니다.</p>
+    <p><b>상태 3가지</b>: 아래 표는 규칙마다 지금 상태를 5초마다 새로 읽어 와서 보여 주며, 상태는 값이 기준 안에 있는 비활성(inactive), 기준은 넘었지만 지속 시간을 아직 채우는 중인 pending, 지속 시간까지 채워 알림이 나간 울림(firing)으로 나뉩니다. pending 상태에서 값이 기준 아래로 다시 내려오면 알림은 울리지 않고 비활성으로 돌아갑니다.</p>
+    <p><b>알림을 보내는 곳</b>: 운영 환경이라면 울린 알림을 Alertmanager가 받아 Slack이나 전화로 보내지만 원본 랩에는 Alertmanager가 없으므로 울린 알림은 표와 Prometheus 화면에서만 확인합니다.</p>
+    <p><b>지속 시간 0</b>: 아래 장애 실험에서 2단계와 3단계를 누르면 Gateway429Burst와 BreakerOpen이 울림으로 바뀌는데, 두 규칙은 지속 시간이 0이라서 pending을 거치지 않고 바로 울립니다. 다만 Prometheus는 5초마다 값을 가져가서 규칙을 평가하므로 버튼을 누른 뒤 알림이 울리기까지는 몇 초가 걸립니다(실험 결과 정리 표의 8초와 10초).</p>
+    <div class="tw ins-out" id="mo-alerts"><p class="empty">읽는 중...</p></div>
+    <p class="hint"><b>표 읽는 법</b>: 「그룹」 열은 그 규칙이 네 그룹 가운데 어디에 속하는지를 나타내고 「기준 (PromQL)」은 Prometheus가 계산하는 식, 「지속」은 for 값이며 「바로」라고 적힌 칸은 0초를 뜻합니다. pending 상태는 표에 「기준 넘음, 지속 시간 채우는 중」으로 표시되고 「뜻」은 규칙에 적어 둔 설명이자 알림이 울릴 때 함께 나가는 글입니다.</p>
+    <h3>예시 — 유진이 앱을 열 때 움직이는 지표</h3>
+    <p>유진(f39)의 추천을 두 번 연달아 요청하고 그 앞뒤로 API의 <code>/metrics</code>를 비교해 보았습니다. 첫 요청은 캐시가 없어서 새로 계산했고(2.5 ms) 두 번째 요청은 30초 안에 다시 온 것이라 캐시에서 꺼내 답했습니다(0.5 ms). 표의 나머지 두 줄은 같은 요청이 느려지거나 몰리는 경우입니다. 예시에 나오는 사용자 유진은 랩 데이터의 f39이고 영상 SNL은 m09입니다.</p>
+    <div class="tw"><table class="read wrap1"><thead><tr><th>유진의 요청</th><th>오르는 지표</th><th>걸릴 수 있는 알림</th></tr></thead><tbody><tr><td>첫 요청. 캐시 없음</td><td><code>recommend_total{source="model"}</code> +1<span class="qf-sub">응답 시간 히스토그램의 10ms 이하 버킷(<code>le="0.01"</code>) +1</span></td><td>없음</td></tr><tr><td>30초 안에 다시</td><td><code>recommend_total{source="cache"}</code> +1<span class="qf-sub">같은 버킷 +1</span></td><td>없음</td></tr><tr><td>계산이 200ms를 넘김</td><td><code>recommend_total{source="fallback"}</code> +1<span class="qf-sub">답은 인기순 목록(폴백 A)으로 나갑니다</span></td><td>FallbackRatioHigh<span class="qf-sub">지난 1분 동안의 폴백 비율이 5%를 넘는 상태로 30초가 지나면 울립니다</span></td></tr><tr><td>앱이 요청을 몰아 보냄</td><td><code>gateway_blocked{kind="429…"}</code> +1<span class="qf-sub">쿼터나 레이트 리밋을 켜 둔 상태에서 막힌 요청입니다</span></td><td>Gateway429Burst<span class="qf-sub">지난 1분 동안 429가 20번을 넘기면 바로 울립니다</span></td></tr></tbody></table></div>
+    <p class="hint"><b>지표 이름 읽는 법</b>: recommend_total은 추천 응답을 출처(source)별로 센 카운터이고, 응답 시간 히스토그램(histogram)은 요청마다 걸린 시간을 구간(버킷)별로 센 지표이며 그중 le="0.01"은 0.01초(10ms) 이하 구간입니다. 버킷은 「이 시간 이하」라는 기준으로 세기 때문에 2.5ms 걸린 요청은 5ms 이하 버킷(le="0.005")에 들어가고 10ms 이하 버킷을 비롯해 그보다 넓은 버킷에도 모두 함께 들어갑니다.</p>
+    <p class="hint"><b>게이트웨이</b>: gateway_blocked는 요청이 API에 닿기 전에 한도와 권한을 검사하는 단계인 게이트웨이(gateway)가 막은 요청을 종류(kind)별로 센 값이며, 이 랩에서는 API 안의 미들웨어가 이 게이트웨이 역할을 맡습니다.</p>
+    <p class="hint"><b>쿼터와 레이트 리밋</b>: 둘 다 호출자마다 받을 요청 수의 한도인데, 쿼터(quota)는 일정 기간에 받을 요청 수를 제한해 기간 총량을 막고 레이트 리밋(rate limit)은 1초에 받을 요청 수를 제한해 순간 속도를 막습니다. 이 랩에서는 두 한도 모두 기본으로 꺼져 있습니다.</p>
+  </section>
+
+  <section class="panel" id="sec-grafana-read">
+    <h2>Grafana 보는 법 <span class="no">지표가 그래프가 되는 흐름과 화면 구성</span></h2>
+    <p class="say lead"><b>실무 배경</b>: 알림을 받으면 대시보드를 열어 어느 엔드포인트가 어느 시각부터 달라졌는지를 먼저 확인합니다. 대시보드의 그래프는 서버가 <code>/metrics</code>에 숫자를 내놓으면 Prometheus가 5초마다 가져가 쌓고 Grafana가 PromQL로 그 값을 조회해 그리는 순서로 만들어집니다. 아래 그림은 이 랩의 대시보드 pipeline-lab을 손으로 옮겨 그린 것이고 그림 속 숫자는 예시이며, 실제 화면은 아래 「그래프」 절의 캡처에서 봅니다.</p>
+    <div class="sketch-fig">
+    <svg id="gf-svg" viewBox="0 0 1200 960" role="img" aria-labelledby="gf-title">
+      <title id="gf-title">Grafana 화면 읽는 법입니다. 서버의 /metrics를 Prometheus가 5초마다 가져가 쌓고 Grafana가 PromQL로 조회해 그립니다. 화면 위쪽은 보는 시간 범위와 새로고침, 큰 숫자는 지금 값, 그래프의 가로는 시간, 세로는 값, 선 이름은 엔드포인트입니다. 패널 하나는 PromQL 한 줄입니다.</title>
+      <g id="gf-marks"></g>
+      <g class="cf-hand">
+        <text class="cf-ink" x="60" y="74">서버마다 /metrics</text>
+        <text class="cf-ink2 cf-small" x="60" y="102">요청 수, 지연, lag 같은 숫자</text>
+        <text class="cf-ink" x="470" y="74">Prometheus</text>
+        <text class="cf-ink2 cf-small" x="470" y="102">시간마다 값을 쌓음</text>
+        <text class="cf-ink" x="880" y="74">Grafana</text>
+        <text class="cf-ink2 cf-small" x="880" y="102">물어서 그래프로 그림</text>
+        <text class="cf-c cf-small" x="375" y="68" text-anchor="middle">5초마다 가져감</text>
+        <text class="cf-c cf-small" x="785" y="68" text-anchor="middle">PromQL로 물음</text>
+        <text class="cf-ink" x="60" y="196">pipeline-lab</text>
+        <text class="cf-ink2 cf-small" x="72" y="242">lag 합계</text>
+        <text class="cf-ink2 cf-small" x="277" y="242">조회와 추천 p99</text>
+        <text class="cf-ink2 cf-small" x="482" y="242">폴백 비율</text>
+        <text class="cf-ink2 cf-small" x="687" y="242">서킷 브레이커</text>
+        <text class="cf-a cf-big2" x="687" y="290">닫힘</text>
+        <text class="cf-ink" x="78" y="346">지연 — 엔드포인트별 p99</text>
+        <text id="gf-yn" class="cf-a cf-small" x="140" y="390">세로 = 값. 단위는 눈금에 (ms)</text>
+        <text id="gf-refresh" class="cf-c" x="900" y="192">5초마다 다시 그림</text>
+        <text id="gf-range1" class="cf-c" x="900" y="230">보는 시간 범위</text>
+        <text class="cf-c" x="900" y="256">바꾸면 패널 전부가 같이</text>
+        <text id="gf-stat" class="cf-a" x="900" y="286">큰 숫자 = 지금 값 하나</text>
+        <text class="cf-a" x="900" y="312">기준을 넘으면 주황, 빨강</text>
+        <text id="gf-menu" class="cf-c" x="900" y="352">제목 메뉴의 Edit로 PromQL</text>
+        <text id="gf-tip" class="cf-a" x="900" y="414">마우스를 올리면 그 시각의 값</text>
+        <text id="gf-spike" class="cf-b" x="900" y="476">갑자기 오른 곳 = 그 시각에 느려짐</text>
+        <text id="gf-x" class="cf-c" x="900" y="580">가로 = 시간 (지난 15분)</text>
+        <text id="gf-legend" class="cf-c" x="900" y="616">선 이름 = 엔드포인트</text>
+        <text class="cf-c" x="900" y="642">누르면 그 선만 보임</text>
+        <text class="cf-ink" x="40" y="690">패널 하나 = PromQL 한 줄. 제목 메뉴의 Edit에서 보임</text>
+        <text id="gq-n1" class="cf-a" x="40" y="804">느린 쪽 1%의 경계 = p99</text>
+        <text id="gq-n2" class="cf-c" x="300" y="842">엔드포인트(path)마다 따로 집계</text>
+        <text id="gq-n3" class="cf-b" x="560" y="804">지난 1분 동안 초당 늘어난 양</text>
+        <text id="gq-n4" class="cf-c" x="800" y="842">지연을 구간(버킷)별로 센 값</text>
+      </g>
+      <g class="cf-mono-g">
+        <text class="cf-tick" x="572" y="194">Last 15 minutes</text>
+        <text class="cf-tick" x="760" y="194">Refresh 5s</text>
+        <text class="cf-a cf-big" x="72" y="288">0</text>
+        <text class="cf-a cf-big" x="277" y="288">13.6 ms</text>
+        <text class="cf-c cf-big" x="482" y="288">No data</text>
+        <text class="cf-tick" x="122" y="372" text-anchor="end">400 ms</text>
+        <text class="cf-tick" x="122" y="466" text-anchor="end">200 ms</text>
+        <text class="cf-tick" x="122" y="560" text-anchor="end">0</text>
+        <text class="cf-tick" x="250" y="580" text-anchor="middle">14:40</text>
+        <text class="cf-tick" x="485" y="580" text-anchor="middle">14:45</text>
+        <text class="cf-tick" x="720" y="580" text-anchor="middle">14:50</text>
+        <text class="cf-tick" x="174" y="609">/features</text>
+        <text class="cf-tick" x="304" y="609">/recommend</text>
+        <text class="cf-tick" x="400" y="392">14:42:30</text>
+        <text class="cf-tick" x="400" y="413">/recommend 110 ms</text>
+        <text class="cf-tick" x="400" y="434">/features   45 ms</text>
+        <text id="gq" class="cf-code" x="40" y="740" xml:space="preserve">histogram_quantile(0.99, sum by (le, path) (rate(http_request_duration_seconds_bucket[1m])))</text>
+      </g>
+      <g class="cf-note">
+        <text x="40" y="904">보는 순서: 트래픽(QPS) → 지연(p99) → 오류 → 포화(lag). 모니터링의 네 그룹</text>
+        <text x="40" y="938">No data = 그 시간에 값이 없음. 분모가 0 이거나 수집이 끊긴 것. Prometheus 화면의 Targets에서 확인</text>
+        <text class="cf-a" x="1010" y="870">값과 그래프</text>
+        <text class="cf-b" x="1010" y="902">이상 신호</text>
+        <text class="cf-c" x="1010" y="934">화면 조작</text>
+      </g>
+    </svg>
+    </div>
+    <script>
+    // Grafana 보는 법 그림 — 상자, 선, 화살표를 손으로 그은 듯 흔들어 그린다. PromQL 부분은 글자 위치를 측정해서 밑줄을 붙인다
+    (function grafanaSketch() {
+      const svg = document.getElementById("gf-svg"); if (!svg) return;
+      const NS = "http://www.w3.org/2000/svg", marks = svg.querySelector("#gf-marks"), q = svg.querySelector("#gq");
+      let seed = 11;
+      const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
+      const j = (k) => (rnd() - 0.5) * 2 * k, f = (n) => n.toFixed(1);
+      const add = (d, cls) => { const p = document.createElementNS(NS, "path"); p.setAttribute("d", d); p.setAttribute("class", cls); marks.appendChild(p); };
+      const wob = (x1, y1, x2, y2, k) => `M${f(x1 + j(1))},${f(y1 + j(1))} Q${f((x1 + x2) / 2 + j(k))},${f((y1 + y2) / 2 + j(k))} ${f(x2 + j(1))},${f(y2 + j(1))}`;
+      const box = (x0, y0, x1, y1, cls) => [[x0, y0, x1, y0], [x1, y0, x1, y1], [x1, y1, x0, y1], [x0, y1, x0, y0]].forEach(([a, b, c, d]) => add(wob(a + j(2), b + j(1.5), c + j(2), d + j(1.5), 2.5), cls));
+      const line = (pts, c) => {
+        for (let k = 0; k < 2; k++) {
+          const d = pts.map(([x, y], i) => `${i ? "L" : "M"}${f(x + j(0.8))},${f(y + j(1.2))}`).join(" ");
+          add(d, `cf-line ${k ? "thin " : ""}cf-s${c}`);
+        }
+      };
+      function arrow(x1, y1, x2, y2, bx, by, c) {
+        const cx = (x1 + x2) / 2 + bx + j(3), cy = (y1 + y2) / 2 + by + j(3), cls = `cf-line cf-s${c}`;
+        add(`M${f(x1)},${f(y1)} Q${f(cx)},${f(cy)} ${f(x2)},${f(y2)}`, cls);
+        const a = Math.atan2(y2 - cy, x2 - cx), L = 11;
+        [-0.45, 0.45].forEach((d) => add(`M${f(x2)},${f(y2)} L${f(x2 - L * Math.cos(a + d) + j(1))},${f(y2 - L * Math.sin(a + d) + j(1))}`, cls));
+      }
+      const bb = (id) => svg.querySelector("#" + id).getBBox();
+      function fromLeft(id, x2, y2, bx, by, c) { const b = bb(id); arrow(b.x - 5, b.y + b.height * 0.55, x2, y2, bx, by, c); }
+      function draw() {
+        if (!q.getNumberOfChars()) return;
+        marks.textContent = ""; seed = 11;
+        // 1. 숫자가 그래프가 되는 길
+        box(40, 40, 300, 118, "cf-edge"); box(450, 40, 710, 118, "cf-edge"); box(860, 40, 1120, 118, "cf-edge");
+        arrow(306, 86, 444, 86, 0, 6, "c"); arrow(716, 86, 854, 86, 0, 6, "c");
+        // 2. 대시보드 한 장
+        box(40, 160, 880, 640, "cf-edge");
+        box(560, 174, 735, 204, "cf-edge"); box(748, 174, 862, 204, "cf-edge");
+        [[60, 250], [265, 455], [470, 660], [675, 862]].forEach(([a, b]) => box(a, 218, b, 300, "cf-edge"));
+        box(60, 316, 862, 626, "cf-edge");
+        [365, 459, 553].forEach((y) => add(`M130,${y} L840,${y}`, "cf-grid"));
+        const feat = [], rec = [];
+        for (let x = 130; x <= 840; x += 30) {
+          feat.push([x, 535 + j(4)]);
+          rec.push([x, x === 670 ? 470 : x === 700 ? 392 : x === 730 ? 470 : 505 + j(5)]);
+        }
+        line(feat, "a"); line(rec, "b");
+        add("M380,362 L380,556", "cf-dash");
+        box(390, 372, 572, 444, "cf-edge");
+        line([[140, 604], [166, 604]], "a"); line([[270, 604], [296, 604]], "b");
+        // 화살표 — 손글씨 설명에서 화면의 그 부분으로
+        fromLeft("gf-refresh", 866, 189, 0, 0, "c");
+        fromLeft("gf-range1", 650, 210, 40, -6, "c");
+        fromLeft("gf-stat", 866, 262, 0, 0, "a");
+        fromLeft("gf-menu", 330, 340, 0, 4, "c");
+        fromLeft("gf-tip", 576, 400, 30, -64, "a");
+        fromLeft("gf-spike", 712, 410, 0, 10, "b");
+        fromLeft("gf-x", 748, 575, 0, 0, "c");
+        fromLeft("gf-legend", 392, 603, 0, 4, "c");
+        { const b = bb("gf-yn"); arrow(b.x - 4, b.y + 4, 126, 369, -8, -4, "a"); }
+        // 3. PromQL 한 줄 — 부분마다 밑줄과 설명
+        const s = q.textContent;
+        const part = (sub, from) => { const i = s.indexOf(sub, from || 0); const x0 = q.getStartPositionOfChar(i).x, x1 = q.getEndPositionOfChar(i + sub.length - 1).x; return { l: x0, r: x1, cx: (x0 + x1) / 2 }; };
+        const y = 748;
+        const P = [
+          [part("histogram_quantile(0.99,"), "gq-n1", "a"],
+          [part("sum by (le, path)"), "gq-n2", "c"],
+          [{ l: part("rate(").l, r: part("[1m])").r, cx: (part("rate(").l + part("[1m])").r) / 2 }, "gq-n3", "b"],
+          [part("_bucket"), "gq-n4", "c", 7],
+        ];
+        P.forEach(([p, id, c, dy]) => {
+          const yy = y + (dy || 0);
+          add(wob(p.l, yy, p.r, yy + j(1.5), 2), `cf-line cf-s${c}`);
+          add(wob(p.l + 3, yy + 2.5, p.r - 2, yy + 2, 2), `cf-line thin cf-s${c}`);
+          const t = svg.querySelector("#" + id), w = t.getBBox().width;
+          t.setAttribute("x", f(Math.max(40, Math.min(1180 - w, p.cx - w / 2))));
+          const b = t.getBBox();
+          arrow(b.x + b.width / 2, b.y - 3, p.cx, yy + 8, 6, 0, c);
+        });
+        // 4. 색 설명
+        [["a", 864], ["b", 896], ["c", 928]].forEach(([c, yy]) => { add(wob(950, yy, 996, yy + j(2), 2), `cf-line cf-s${c}`); add(wob(952, yy + 3, 994, yy + 2, 2), `cf-line thin cf-s${c}`); });
+      }
+      draw();
+      if (document.fonts && document.fonts.ready) document.fonts.ready.then(draw);
+    })();
+    </script>
+    <p class="hint"><b>PromQL 읽는 법</b>: 그림 아래쪽에 있는 식은 엔드포인트별 p99 패널의 PromQL이며 안쪽부터 바깥쪽으로 읽어 나갑니다. 가장 안쪽의 <code>rate(…_bucket[1m])</code>는 지난 1분 동안 버킷마다 1초에 늘어난 수를 구하고, 그다음 <code>sum by (le, path)</code>가 엔드포인트(path)마다 버킷을 합친 뒤 <code>histogram_quantile(0.99, …)</code>가 그 버킷 분포에서 느린 쪽 1%의 경계인 p99를 계산합니다.</p>
+  </section>
+
+  <section class="panel" id="sec-graphs">
+    <h2>그래프 <span class="no">원본 랩의 Grafana 패널 4개를 캡처한 그림</span></h2>
+    <p class="say lead"><b>원본 랩 Grafana 대시보드의 패널 4개를 캡처해 이 절에 실었습니다.</b> 왼쪽 위부터 차례로 엔드포인트별 p99, 파티션별 lag, 게이트웨이가 막은 수, 추천의 답 출처 패널이며 원본 랩의 Grafana 대시보드에는 패널이 12개 있습니다.</p>
+    <p>원본 랩에서 실험 페이지의 5번(1000건 한꺼번에 전송)과 10번(Redis 느리게, 타임아웃, 폴백), 그리고 아래 장애 실험을 누른 뒤에 선이 움직인 모습을 캡처했습니다. Prometheus가 값을 5초 간격으로 가져가기 때문에 원본 랩에서는 선도 5초마다 점 하나씩 길어집니다.</p>
+    <div class="mo-grid" id="mo-grid">
+      <img class="mo-shot mo-shot-light" src="images/lab/pipeline-grafana-p6-light.png" width="1508" height="416" alt="원본 랩 Grafana의 엔드포인트별 p99 패널 캡처" loading="lazy">
+      <img class="mo-shot mo-shot-dark" src="images/lab/pipeline-grafana-p6-dark.png" width="1508" height="416" alt="원본 랩 Grafana의 엔드포인트별 p99 패널 캡처" loading="lazy">
+      <img class="mo-shot mo-shot-light" src="images/lab/pipeline-grafana-p7-light.png" width="1508" height="560" alt="파티션별 lag 패널 캡처" loading="lazy">
+      <img class="mo-shot mo-shot-dark" src="images/lab/pipeline-grafana-p7-dark.png" width="1508" height="560" alt="파티션별 lag 패널 캡처" loading="lazy">
+      <img class="mo-shot mo-shot-light" src="images/lab/pipeline-grafana-p8-light.png" width="1508" height="560" alt="게이트웨이가 막은 수 패널 캡처" loading="lazy">
+      <img class="mo-shot mo-shot-dark" src="images/lab/pipeline-grafana-p8-dark.png" width="1508" height="560" alt="게이트웨이가 막은 수 패널 캡처" loading="lazy">
+      <img class="mo-shot mo-shot-light" src="images/lab/pipeline-grafana-p9-light.png" width="1508" height="560" alt="추천의 답 출처 패널 캡처" loading="lazy">
+      <img class="mo-shot mo-shot-dark" src="images/lab/pipeline-grafana-p9-dark.png" width="1508" height="560" alt="추천의 답 출처 패널 캡처" loading="lazy">
+    </div>
+    <p class="hint" id="mo-grid-note">원본 랩의 Grafana 패널을 캡처한 그림이라 버튼을 눌러도 선이 움직이지 않습니다.</p>
+    <p class="hint"><b>패널 읽는 법</b>: 「파티션별 lag」는 처리기가 아직 처리하지 않은 메시지 수를 파티션마다 보여 주고, 「게이트웨이가 막은 수」는 지난 1분 동안 늘어난 수를 막은 종류(kind)별로 보여 줍니다. 「추천의 답 출처」에는 1초에 나간 응답 수가 출처(model, cache, fallback)별로 나옵니다.</p>
+  </section>
+
+  <section class="panel" id="sec-chaos">
+    <h2>장애 실험 <span class="no">한 호출자의 요청 폭주와 모델 서버 장애</span></h2>
+    <p class="say lead"><b>알림 규칙과 막는 장치(쿼터, 서킷 브레이커)는 진짜 장애가 나야 처음으로 동작하기 때문에 만들어 두기만 해서는 설계대로 움직이는지 알 수 없습니다.</b> 장애 실험에서는 장애를 일부러 만들어 설계대로 동작하는지를 진짜 장애가 나기 전에 확인하며, 업계에서는 이렇게 장애를 일부러 만드는 실험을 카오스 엔지니어링(chaos engineering) 또는 장애 주입 테스트라고 부릅니다.</p>
+
+    <h3>실험 목적</h3>
+    <p>장애를 만든 뒤 아래 표의 3가지를 확인하고 단계마다 나오는 결과도 이 3가지에 비추어 읽습니다.</p>
+    <div class="tw"><table class="read wrap1">
+      <thead><tr><th>확인 항목</th><th>질문</th><th>이 실험에서 보는 값</th></tr></thead>
+      <tbody>
+        <tr><td>피해 범위</td><td>장애가 원인이 된 호출자에서 멈춥니까, 다른 사용자에게까지 번집니까?</td><td>유진의 피처 조회 응답 시간과 상태 코드</td></tr>
+        <tr><td>막는 장치</td><td>쿼터와 서킷 브레이커가 설계한 대로 막아 줍니까?</td><td>noisy가 받은 429 수, 서킷 브레이커 상태</td></tr>
+        <tr><td>알림</td><td>사람이 알아챌 수 있게 알림이 울립니까? 울리기까지는 몇 초가 걸립니까?</td><td>카드마다 결과 줄 아래의 알림 상태와 걸린 시간</td></tr>
+      </tbody>
+    </table></div>
+
+    <h3>실험 장면</h3>
+    <p>한 서비스에 무한 루프가 생겨 모델 서버로 요청을 대량으로 보내면 모델 서버가 멈춥니다. 이렇게 한 호출자의 폭주가 같은 서버를 쓰는 다른 호출자까지 느리게 만드는 문제를 업계에서는 noisy neighbor라고 부릅니다. 이 실험에서는 그 장면을 랩 크기로 줄였으며 아래 3가지가 등장합니다.</p>
+    <ul class="cx-cast">
+      <li><b>호출자 noisy</b> 무한 루프에 빠진 서비스 역할로, 피처 조회 300번을 20개씩 동시에 보냅니다.</li>
+      <li><b>유진의 앱</b> 피해를 받는지 지켜볼 사용자 역할이며 호출자 이름은 yujin-app입니다. noisy가 부르는 것과 같은 API에 유진(f39)이 SNL(m09)을 본 시청 기록의 피처 조회와 유진의 추천을 평소처럼 요청합니다.</li>
+      <li><b>모델 서버</b> 멈춘 모델 서버 역할로, 3단계에서 이 서버를 부르는 호출이 실패하도록 장애를 주입합니다.</li>
+    </ul>
+    <div class="qf-fig wide"><svg viewBox="0 0 1200 330" role="img" aria-label="호출자 noisy가 300번을 몰아 보내도 게이트웨이의 호출자별 쿼터가 61번째부터 429로 막고 유진의 요청은 그대로 지나갑니다. 모델 서버가 실패하면 브레이커가 열려 폴백 B(numpy 점수)로 답합니다."><defs><marker id="qf-mk-nz-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="qf-mk a" d="M0,0 L10,5 L0,10 z"/></marker><marker id="qf-mk-nz-b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="qf-mk b" d="M0,0 L10,5 L0,10 z"/></marker><marker id="qf-mk-nz-i" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="qf-mk i" d="M0,0 L10,5 L0,10 z"/></marker></defs><polygon class="qf-cb qf-t rc" points="16,40 28,28 248,28 236,40"/><polygon class="qf-cb qf-s rc" points="236,40 248,28 248,114 236,126"/><rect class="qf-cb qf-f rc" x="16" y="40" width="220" height="86"/><text class="qf-tt" x="28" y="62" font-size="14">호출자 noisy</text><text class="qf-ts" x="28" y="79.5" font-size="11.5">피처 조회 300번 한꺼번에</text><polygon class="qf-cb qf-t rc" points="16,186 28,174 248,174 236,186"/><polygon class="qf-cb qf-s rc" points="236,186 248,174 248,260 236,272"/><rect class="qf-cb qf-f rc" x="16" y="186" width="220" height="86"/><text class="qf-tt" x="28" y="208" font-size="14">유진의 앱</text><text class="qf-ts" x="28" y="225.5" font-size="11.5">피처 조회와 추천</text><polygon class="qf-cb qf-t rb" points="360,100 372,88 612,88 600,100"/><polygon class="qf-cb qf-s rb" points="600,100 612,88 612,198 600,210"/><rect class="qf-cb qf-f rb" x="360" y="100" width="240" height="110"/><text class="qf-tt" x="372" y="122" font-size="14">게이트웨이</text><text class="qf-ts" x="372" y="139.5" font-size="11.5">호출자별 분당 쿼터 60</text><text class="qf-tb" x="372" y="162.5" font-size="12">61번째부터 429</text><polygon class="qf-cb qf-t rb" points="700,100 712,88 912,88 900,100"/><polygon class="qf-cb qf-s rb" points="900,100 912,88 912,198 900,210"/><rect class="qf-cb qf-f rb" x="700" y="100" width="200" height="110"/><text class="qf-tt" x="712" y="122" font-size="14">API</text><text class="qf-ts" x="712" y="139.5" font-size="11.5">피처 조회, 추천</text><polygon class="qf-cb qf-t rb" points="990,100 1002,88 1192,88 1180,100"/><polygon class="qf-cb qf-s rb" points="1180,100 1192,88 1192,198 1180,210"/><rect class="qf-cb qf-f rb" x="990" y="100" width="190" height="110"/><text class="qf-tt" x="1002" y="121.5" font-size="13.5">모델 서버</text><text class="qf-ts" x="1002" y="139.0" font-size="11.5">장애 주입</text><text class="qf-tb" x="1002" y="161.5" font-size="11.5">브레이커 열림 → 폴백 B</text><path id="nz-n" class="qf-ln i" d="M252,82 C300,82 310,132 356,132" marker-end="url(#qf-mk-nz-i)"/><circle class="qf-dot" r="4.5"><animateMotion dur="1.6s" begin="-0.00s" repeatCount="indefinite"><mpath href="#nz-n"/></animateMotion></circle><circle class="qf-dot" r="4.5"><animateMotion dur="1.6s" begin="-0.53s" repeatCount="indefinite"><mpath href="#nz-n"/></animateMotion></circle><circle class="qf-dot" r="4.5"><animateMotion dur="1.6s" begin="-1.07s" repeatCount="indefinite"><mpath href="#nz-n"/></animateMotion></circle><path id="nz-s" class="qf-ln a" d="M252,228 C300,228 310,180 356,180" marker-end="url(#qf-mk-nz-a)"/><circle class="qf-dot" r="4.5"><animateMotion dur="2.4s" begin="-0.00s" repeatCount="indefinite"><mpath href="#nz-s"/></animateMotion></circle><path id="nz-g" class="qf-ln i" d="M616,156 L696,156" marker-end="url(#qf-mk-nz-i)"/><text class="qf-ts" x="656" y="146" font-size="11.5" text-anchor="middle">60번까지</text><path id="nz-back" class="qf-ln b" d="M380,96 C366,52 300,40 256,52" marker-end="url(#qf-mk-nz-b)"/><text class="qf-tb" x="330" y="30" font-size="12" text-anchor="middle" font-weight="750">429 240번</text><text class="qf-ta" x="656" y="182" font-size="11.5" text-anchor="middle" font-weight="700">유진은 200</text><path id="nz-m" class="qf-ln i" d="M916,156 L986,156" marker-end="url(#qf-mk-nz-i)"/><rect class="qf-cb qf-t rb" x="360" y="276" width="240" height="36"/><text class="qf-tt" x="480.0" y="298.5" font-size="12.5" text-anchor="middle">1 한도 없이 → ApiP99High</text><rect class="qf-cb qf-t rb" x="650" y="276" width="240" height="36"/><text class="qf-tt" x="770.0" y="298.5" font-size="12.5" text-anchor="middle">2 쿼터 60 → Gateway429Burst</text><rect class="qf-cb qf-t rb" x="940" y="276" width="240" height="36"/><text class="qf-tt" x="1060.0" y="298.5" font-size="12.5" text-anchor="middle">3 모델 서버 실패 → BreakerOpen</text><text class="qf-tt" x="16" y="300" font-size="13" text-anchor="start">지켜볼 알림</text></svg></div>
+    <p class="qf-cap">쿼터를 호출자마다 따로 세기 때문에 noisy만 막히고 유진의 요청은 그대로 통과합니다. 그림 아래쪽 띠에는 단계마다 지켜볼 알림이 적혀 있습니다.</p>
+
+    <h3>실험 순서</h3>
+    <ol class="howto">
+      <li><b>준비</b> 원본 랩에서는 페이지 맨 위의 칩 2개에 「Prometheus 살아 있음」, 「Grafana 살아 있음」이 떠 있는지 먼저 봅니다. <span class="see">알림을 계산하는 쪽이 Prometheus라서 Prometheus가 꺼져 있으면 알림 상태가 표시되지 않습니다. 이 페이지의 알림 상태는 원본 랩에서 기록한 값이라 준비 없이 1단계부터 누릅니다.</span></li>
+      <li><b>1단계부터 4단계까지</b> 아래 카드에 있는 버튼을 순서대로 한 번씩 누릅니다. <span class="see">누르면 결과 줄이 곧바로 나오고 그 아래의 알림 상태는 원본 랩에서 2.5초마다 읽어 온 기록을 같은 간격으로 보여 줍니다. Prometheus가 5초마다 값을 가져가서 규칙을 평가하므로 알림이 울리기까지는 15초쯤 걸립니다. 다음 버튼은 「지켜보기 끝」이 나온 다음에 누릅니다.</span></li>
+      <li><b>결과 해석</b> 카드마다 나온 결과를 그 아래의 「결과 읽는 법」과 맞춰 보고 마지막에는 「실험 결과 정리」 표에서 처음 정한 3가지 목적을 확인합니다. <span class="see">같은 버튼을 다시 눌러도 되지만 쿼터는 시계의 1분 단위로 세기 때문에, 2단계를 같은 1분 안에 다시 누르면 noisy가 이미 60번을 쓴 뒤라서 300번 모두 429를 받습니다.</span></li>
+    </ol>
+
+    <div class="exps one">
+      <div class="exp" id="cx-1">
+        <div class="exp-n">1</div>
+        <div class="exp-b">
+          <div class="exp-t">막는 장치가 없는 폭주</div>
+          <p>막는 장치가 없을 때 피해가 어디까지 번지는지 보는 단계로, 쿼터와 레이트 리밋을 모두 끈 상태에서 noisy가 피처 조회 300번을 보냅니다. 이 단계의 결과가 2단계와 비교할 기준이 됩니다.</p>
+          <p class="sum"><b>안에서 일어나는 일</b> API 서버는 noisy의 300번을 전부 받아 피처 Redis를 300번 조회하고, 유진의 요청도 같은 API 서버로 들어오기 때문에 noisy의 요청 사이에서 차례를 기다립니다.</p>
+          <ol class="howto">
+            <li><b>1 한도 없이 300번 호출</b> noisy가 300번을 보내는 동안 유진의 피처 조회도 0.05초 간격으로 함께 보냅니다. <span class="see">noisy는 300번 모두 200을 받고 유진의 응답 시간은 평소보다 길어지는데 ApiP99High는 대개 비활성 상태 그대로 남습니다.</span></li>
+          </ol>
+          <button class="btn" id="mo-noisy-plain">1 한도 없이 300번 호출</button>
+          <div class="res cx-res" id="mo-chaos-1"></div>
+          <p class="learn"><b>결과 읽는 법</b> 유진의 응답 시간이 늘었다면 noisy 하나가 일으킨 폭주가 다른 사용자에게까지 영향을 준 것입니다. 한 번 돌려 본 결과 유진의 피처 조회는 6.5ms에서 17ms로 2.6배쯤 느려졌지만, ApiP99High가 보는 p99는 20ms로 기준인 150ms보다 낮았기 때문에 이 알림은 울리지 않았습니다.</p>
+          <p class="hint"><b>알림 기준</b>: 알림 기준은 사용자가 느낄 만큼 느려진 때로 정하는데 300번 폭주는 아직 그 정도에 이르지 않습니다. 폭주가 더 크거나 길어져서 p99가 150ms를 넘는 상태가 30초 동안 이어지면 그때 울리며, 여기서 ApiP99High가 쓰는 p99는 지난 1분 동안의 조회와 추천 요청 전체로 계산한 값입니다.</p>
+          <p class="hint"><b>결과 줄의 숫자</b>: 둘 다 원본 랩에서 유진의 피처 조회 시간을 측정해 구한 중앙값으로, 「평소」는 noisy가 보내기 전에 3번, 「noisy가 보내는 동안」은 noisy가 보내는 동안 최대 12번 측정한 값입니다. 값이 1.5배 이상으로 늘어난 경우에는 괄호 안에 몇 배인지가 함께 나옵니다.</p>
+        </div>
+      </div>
+
+      <div class="exp" id="cx-2">
+        <div class="exp-n">2</div>
+        <div class="exp-b">
+          <div class="exp-t">호출자별 쿼터</div>
+          <p>쿼터가 noisy만 막고 유진의 요청은 그대로 받아 주는지 확인하는 단계로, 호출자마다 1분에 60번까지만 받도록 쿼터를 켠 뒤 1단계와 같은 300번을 보냅니다.</p>
+          <p class="sum"><b>안에서 일어나는 일</b> 게이트웨이는 요청 헤더에 담긴 호출자 이름(X-Client-Id)별로 이번 1분 동안의 요청 수를 캐시 Redis의 카운터(gw:quota)에 세어 두다가, 카운터가 60을 넘는 61번째 요청부터는 피처를 조회하지 않고 곧바로 429로 돌려보냅니다. 유진의 앱은 호출자 이름이 yujin-app으로 다르기 때문에 noisy와 따로 셉니다.</p>
+          <ol class="howto">
+            <li><b>2 분당 쿼터 60 켜고 300번 호출</b> 이번에는 쿼터만 켠 상태로 1단계와 같은 300번과 유진의 피처 조회를 보냅니다. <span class="see">noisy는 200을 60번, 429를 240번 받고 유진은 모두 200을 받으며 15초 안에 Gateway429Burst가 울립니다.</span></li>
+          </ol>
+          <button class="btn" id="mo-noisy-quota">2 분당 쿼터 60 켜고 300번 호출</button>
+          <div class="res cx-res" id="mo-chaos-2"></div>
+          <p class="learn"><b>결과 읽는 법</b> noisy만 429를 받고 유진은 200을 받았다면 쿼터가 noisy를 격리했다는 뜻입니다. 300번 가운데 처음 60번만 통과하므로 429는 300 − 60 = 240번이 되고 거절된 이 240번은 피처 Redis까지 가지 않았습니다. 이때 울리는 Gateway429Burst는 누군가 요청을 대량으로 보내고 있다는 신호입니다.</p>
+          <p class="hint"><b>유진의 응답 시간</b>: 이 랩에서는 요청을 거절하는 일까지 같은 API 서버 안에서 처리하기 때문에 유진의 응답 시간이 1단계와 비슷하게 늘어날 수 있습니다. 운영 환경에서는 게이트웨이를 API 앞에 별도 서버로 두어 거절에 드는 부담이 API 서버로 넘어오지 않게 합니다.</p>
+        </div>
+      </div>
+
+      <div class="exp" id="cx-3">
+        <div class="exp-n">3</div>
+        <div class="exp-b">
+          <div class="exp-t">모델 서버 장애와 서킷 브레이커</div>
+          <p>모델 서버가 멈췄을 때 서킷 브레이커가 모델 서버 호출을 끊는지 확인하는 단계입니다. 추천이 모델 서버를 부르도록 설정을 바꾼 다음 그 호출이 실패하게 장애를 주입하고 이어서 유진의 추천을 4번 요청합니다.</p>
+          <p class="sum"><b>안에서 일어나는 일</b> 모델 서버 호출이 실패하면 API는 자기 메모리에 있는 numpy 가중치로 점수를 매겨 답하며 이 답을 폴백 B라고 합니다. 서킷 브레이커는 과전류가 흐르면 회로를 끊는 전기 차단기처럼 같은 실패가 3번 연달아 나면 열리고, 열려 있는 10초 동안은 모델 서버를 아예 부르지 않은 채 곧바로 폴백 B로 답합니다. 멈춘 서버를 계속 부르면 요청마다 실패를 기다려야 하고 그 기다림이 쌓여 API까지 멈추게 되므로 브레이커가 그 흐름을 끊어 줍니다.</p>
+          <ol class="howto">
+            <li><b>3 모델 서버 장애 주입 (브레이커 열기)</b> 모델 서버에 장애를 주입한 뒤 유진의 추천을 4번 요청합니다. <span class="see">응답은 4번 모두 200으로 오며 결과 표의 「모델 서버」 열에는 1~3번째가 「불렀다가 실패」, 4번째가 「부르지 않음」으로 표시됩니다. 3번째 실패에서 브레이커가 열리고 15초 안에 BreakerOpen이 울립니다.</span></li>
+          </ol>
+          <button class="btn warn" id="mo-breaker">3 모델 서버 장애 주입 (브레이커 열기)</button>
+          <div class="res cx-res" id="mo-chaos-3"></div>
+          <p class="learn"><b>결과 읽는 법</b> 4번째 요청에서 모델 서버를 부르지 않았다면 브레이커가 동작한 것입니다. 유진이 받은 응답은 4번 모두 200이지만 학습한 모델이 아니라 학습하지 않은 numpy 가중치로 점수를 매긴 덜 좋은 답이고, 상태 코드만 봐서는 장애가 없는 것처럼 보이기 때문에 BreakerOpen 알림과 위 「지금 값」의 서킷 브레이커 칸이 이 상황을 따로 알려 줍니다.</p>
+          <p class="hint"><b>「추천의 답 출처」 그래프</b>: 이 그래프의 fallback 선은 계산이 200ms를 넘을 때 내주는 인기순 목록(폴백 A)만 세고 폴백 B로 낸 답은 model 쪽에 세기 때문에, 3단계를 실행해도 이 그래프는 달라지지 않습니다.</p>
+          <p class="hint"><b>반쯤 열림</b>: 열린 지 10초가 지나면 브레이커는 반쯤 열림(half-open) 상태로 바뀌어 다음 요청 하나로 모델 서버를 다시 시험해 보고, 그 요청이 성공하면 닫히고 실패하면 다시 열립니다. 이 단계에서는 캐시를 건너뛰는 요청(nocache=1)을 보내기 때문에 4번의 요청이 모두 점수 계산을 거칩니다.</p>
+        </div>
+      </div>
+
+      <div class="exp" id="cx-4">
+        <div class="exp-n">4</div>
+        <div class="exp-b">
+          <div class="exp-t">되돌리기와 복구 확인</div>
+          <p>설정을 되돌린 뒤 알림이 모두 꺼지는지 확인하는 단계로, 쿼터를 끄고 모델 서버 장애를 풀고 브레이커를 닫으며 추천도 3단계 전의 설정으로 돌려놓습니다.</p>
+          <p class="sum"><b>안에서 일어나는 일</b> 설정은 곧바로 처음 값으로 돌아가지만 알림은 그렇게 바로 꺼지지 않고 Prometheus가 5초마다 값을 다시 가져가 규칙을 다시 평가한 뒤에야 꺼집니다. Gateway429Burst는 지난 1분 동안 늘어난 429를 세기 때문에 마지막 429가 나온 뒤 1분이 지나야 꺼집니다.</p>
+          <ol class="howto">
+            <li><b>되돌리기 (한도 끄기, 브레이커 닫기)</b> 설정을 처음 상태로 복구한 다음 알림 3개(Gateway429Burst, BreakerOpen, ApiP99High)가 꺼질 때까지 지켜봅니다. <span class="see">BreakerOpen은 15초 안에 비활성이 되고 Gateway429Burst는 마지막 429 뒤 1분쯤 지나서야 비활성이 됩니다.</span></li>
+          </ol>
+          <button class="btn" id="mo-restore">되돌리기 (한도 끄기, 브레이커 닫기)</button>
+          <div class="res cx-res" id="mo-chaos-4"></div>
+          <p class="learn"><b>결과 읽는 법</b> 복구는 설정을 되돌린 순간에 끝나지 않고 알림이 모두 비활성으로 돌아왔을 때 끝납니다. 운영 환경에서도 문제를 고친 다음 지표가 기준 아래로 내려오고 알림까지 꺼진 것을 확인하고 나서야 장애 종료를 알립니다.</p>
+        </div>
+      </div>
+    </div>
+
+    <h3>실험 결과 정리</h3>
+    <p>아래 표에는 원본 랩에서 실험을 한 번 돌렸을 때 나온 값을 처음에 정한 목적 3가지에 맞춰 적어 두었으며 버튼을 눌러 나온 값을 이 표와 비교합니다. 응답 시간과 알림이 울린 시각은 원본 랩에서 한 번 기록한 값이라 누를 때마다 같은 결과가 나옵니다.</p>
+    <div class="tw"><table class="read wrap1">
+      <thead><tr><th>확인 항목</th><th>한 번 돌린 값</th><th>판단</th></tr></thead>
+      <tbody>
+        <tr><td>피해 범위</td><td>막는 장치가 없을 때 유진의 피처 조회 6.5ms → 17ms</td><td>noisy 하나가 다른 사용자까지 느리게 만들었으니 쿼터가 필요합니다</td></tr>
+        <tr><td>쿼터</td><td>noisy는 200 60번, 429 240번. 유진은 모두 200(응답 시간은 1단계처럼 4.8ms → 16ms)</td><td>noisy만 격리됐습니다</td></tr>
+        <tr><td>서킷 브레이커</td><td>연속 실패 3번에 열림. 유진의 추천은 4번 모두 200</td><td>사용자는 오류 대신 폴백 B의 답을 받았고 멈춘 모델 서버는 더 이상 호출되지 않았습니다</td></tr>
+        <tr><td>알림</td><td>울림: Gateway429Burst 누른 지 8초, BreakerOpen 누른 지 10초. 안 울림: ApiP99High(p99 20ms)</td><td>폭주와 브레이커 열림은 알림으로 알아챌 수 있습니다. 300번 폭주는 지연 기준(150ms)을 넘지 않았습니다</td></tr>
+      </tbody>
+    </table></div>
+
+    <h3>진짜 장애 때의 대응 순서</h3>
+    <p>위 실험은 장애를 일부러 만들었기 때문에 원인을 처음부터 알고 있었지만, 진짜 장애에서는 원인을 모르는 채로 알림을 받으므로 사람이 아래 순서에 따라 움직입니다. 이 순서는 원인을 찾기 전에 피해부터 멈추도록 짜여 있고 순서마다 위 실험의 장면이 하나씩 해당합니다.</p>
+    <div class="tw"><table class="steps-t">
+      <thead><tr><th>순서</th><th>하는 일</th><th>위 실험에서 해당하는 장면</th></tr></thead>
+      <tbody>
+        <tr><td>감지</td><td>알림을 받고 어느 엔드포인트, 어느 구간이 느린지 p99로 확인합니다</td><td>2단계에서 Gateway429Burst가, 3단계에서 BreakerOpen이 울린 순간입니다</td></tr>
+        <tr><td>완화</td><td>원인을 찾기 전에 피해부터 멈추는데, 요청을 대량으로 보내는 호출자는 쿼터로 막고 뒤 서비스는 서킷 브레이커와 폴백으로 보호합니다</td><td>2단계에서 쿼터를 켰고 3단계의 브레이커는 사람이 손대지 않아도 스스로 열렸습니다</td></tr>
+        <tr><td>원인</td><td>배포, 트래픽, 의존 서비스, 데이터 가운데 어느 것이 바뀌었는지 찾습니다</td><td>위 그래프 「게이트웨이가 막은 수」에서 429_quota 선이 올랐고 결과 줄을 보니 429 240번이 모두 noisy에게 갔으므로 원인은 트래픽입니다</td></tr>
+        <tr><td>복구와 확인</td><td>지표가 돌아왔는지 점검하고 부하 테스트로 다시 확인합니다</td><td>4단계에서 알림이 모두 비활성으로 돌아왔습니다</td></tr>
+        <tr><td>포스트모템</td><td>장애가 끝난 뒤 시간표, 원인, 못 막은 이유, 할 일을 포스트모템(postmortem)이라는 문서로 남기되 사람 탓은 적지 않습니다</td><td>할 일 첫 줄은 「호출자별 쿼터가 기본으로 켜져 있었어야 했다」입니다</td></tr>
+      </tbody>
+    </table></div>
+    <p class="hint">「게이트웨이가 막은 수」 그래프에는 막은 종류(429_quota, 429_rate, 429_bulkhead 등)마다 선이 하나씩 있어서 어느 호출자가 막혔는지는 드러나지 않습니다. 이 랩에서는 막힌 호출자를 결과 줄의 noisy 429 수로 확인하고 운영 환경에서는 게이트웨이 접근 로그에 남은 호출자 이름으로 찾습니다.</p>
+  </section>
+
+  <section class="panel ask">
+    <h2>설계 이유 <span class="no">예상 질문</span></h2>
+    <p class="sec-desc">답을 펼치기 전에 먼저 소리 내어 설명해 본 뒤 펼쳐서 빠진 근거와 숫자를 확인합니다.</p>
+    <details class="qa"><summary>무엇을 모니터링합니까? 하나만 고른다면 무엇입니까?</summary><div>
+      <p><b>결론</b>: 트래픽(QPS), 지연(p99), 오류(5xx, 429, 폴백 비율), 포화(CPU, 메모리, lag)의 네 그룹을 보고 그중 하나만 꼽는다면 엔드포인트별 p99입니다.</p>
+      <p><b>이유</b>: 사용자가 직접 느끼는 값이 응답 시간이므로 p99를 고르고 나머지 지표는 p99가 오른 이유를 좁혀 가는 데 씁니다.</p>
+      <p><b>모델 지표</b>: 모델이 있으면 예측 분포와 피처 드리프트까지 추가로 봅니다. 모델 지표가 떨어졌다면 보통 피처 파이프라인이 먼저 깨졌다는 신호입니다.</p>
+    </div></details>
+    <details class="qa"><summary>알림 기준은 어떻게 정합니까?</summary><div>
+      <p><b>결론</b>: 약속한 수준(SLO)이 있으면 그 수준을 그대로 기준으로 씁니다. p99 150ms를 약속했다면 기준도 150ms입니다. SLO가 없을 때는 평소 값의 몇 배로 시작한 다음 알림이 울린 기록을 보면서 기준을 조정해 나갑니다.</p>
+      <p><b>지속 시간</b>: 기준값과 함께 지속 시간(for)도 둡니다. 값이 잠깐 오를 때마다 알림이 울리면 사람이 알림을 꺼 두기 시작하고 결국 진짜 장애까지 놓치게 됩니다. 업계에서는 이렇게 알림이 너무 잦아 사람이 무뎌진 상태를 알림 피로(alert fatigue)라고 부릅니다.</p>
+      <p><b>할 일</b>: 울리는 알림마다 누군가 해야 할 행동이 따라와야 하며 이 랩의 규칙도 「뜻」에 그 할 일을 적어 두었습니다. 예를 들어 KafkaLagHigh의 뜻은 「처리기나 파티션을 늘립니다」로 끝납니다.</p>
+    </div></details>
+    <details class="qa"><summary>폴백으로 200을 주는데 왜 알립니까?</summary><div>
+      <p><b>결론</b>: 폴백이 늘어나도 오류율에는 변화가 없고 덜 좋은 답이 나갈 뿐이라 폴백을 따로 세지 않으면 알아챌 수 없습니다. 이처럼 상태 코드로는 보이지 않는 장애를 조용한 장애라고 부릅니다.</p>
+      <p><b>원리</b>: 추천이 모두 인기순 목록으로 바뀌더라도 상태 코드는 200이어서 오류율에는 드러나지 않으므로, 폴백 비율을 따로 세다가 5%를 넘는 상태가 30초 이어지면 알립니다(FallbackRatioHigh).</p>
+      <p><b>출처 기록</b>: 응답에 출처(source)를 넣어 두면 나중에 「그때 몇 %가 폴백이었나」를 로그로 셀 수 있어서 이 랩은 추천 응답에 source를 담아 보냅니다. 다만 장애 실험 3단계에서 나간 폴백 B는 source가 model로 세어지므로 이 경우는 BreakerOpen 알림으로 따로 확인합니다.</p>
+    </div></details>
+    <details class="qa"><summary>한 서비스의 무한 루프가 모델 서버를 마비시켰습니다. 무엇으로 막습니까?</summary><div>
+      <p><b>결론</b>: 장치 3가지를 겹쳐 적용하는데, 쿼터와 레이트 리밋은 문제를 일으킨 호출자를 격리하고 벌크헤드는 자원을 나눠 다른 호출자의 몫을 지키며 서킷 브레이커는 죽은 모델 서버를 부르지 않게 합니다.</p>
+      <p><b>쿼터와 레이트 리밋</b>: 요청 수를 호출자마다 따로 세기 때문에 요청을 대량으로 보내는 호출자만 429를 받게 되며, 실제로 장애 실험 2단계에서도 쿼터 60이 noisy만 429 240번으로 막았습니다.</p>
+      <p><b>벌크헤드</b>: 벌크헤드(bulkhead)는 배의 격벽처럼 자원을 여러 칸으로 나눠 두어 한 칸이 가득 차도 나머지 칸은 그대로 쓸 수 있게 하는 장치입니다. 이 랩에서는 호출자마다 동시에 처리 중인 요청 수와 모델 서버로 나가는 동시 호출 슬롯을 따로 세다가 넘치면 429를 돌려주거나 곧바로 폴백으로 답합니다(17번 실험).</p>
+      <p><b>서킷 브레이커</b>: 죽은 모델 서버를 계속 부르면 실패를 기다리는 요청이 쌓여서 앞단의 API까지 멈춰 버리므로, 브레이커가 그 호출을 끊어 줍니다(장애 실험 3단계).</p>
+      <p><b>사람의 순서</b>: 그다음은 사람이 움직일 차례로, 먼저 피해를 멈추고(완화) 무엇이 바뀌었는지 찾은 다음(원인) 지표가 돌아왔는지 확인하고 나서 포스트모템에 「쿼터가 기본으로 켜져 있었어야 했다」를 적습니다.</p>
+    </div></details>
+  </section>
+
+<nav class="pn-nav" aria-label="이전 다음"><a href="lab-pipeline-latency.html">← 이전: 응답 지연 분석</a><a href="lab-pipeline-platform.html">다음: ML 플랫폼 구성 →</a></nav>
+  <p class="source">원본 랩(맥 한 대에 컨테이너로 띄워 실습하던 랩)의 기본 컨테이너 13개 — cp-kafka, cp-kafka-init(토픽을 만들고 끝남), cp-redis, cp-redis-cache, cp-processor, cp-api, cp-batch, cp-trainer, cp-model, cp-model-gunicorn, cp-catalog-db, cp-qdrant, cp-indexer. Flink를 켜면 3개(cp-flink-jm, cp-flink-tm, cp-flink-tm-2)가, 모니터링을 켜면 2개(cp-prometheus, cp-grafana)가, 브라우저 도구를 켜면 5개가 더 생깁니다. 모델을 이미지로 배포하면 cp-model-v2가 하나 더 생깁니다.</p>
+  </main>
+
+  <footer>
+    <div class="footer-content">
+      <p class="footer-text">&copy; 2026 Ad Tech Blog. 한국어로 읽는 애드테크 기술 블로그.</p>
+    </div>
+  </footer>
+
+  <script src="js/main.js"></script>
+  <script src="js/lab-seed-pipeline.js"></script>
+  <script src="js/lab-model-pipeline.js"></script>
+  <script src="js/lab-rec-pipeline.js"></script>
+  <script src="js/lab-sim-pipeline.js"></script>
+  <script src="js/lab-backend.js"></script>
+  <script src="js/lab-guide-data.js"></script>
+  <script src="js/lab-shell.js"></script>
+  <script src="js/lab-pipeline-ui.js"></script>
+  <script src="js/lab-pipeline-depth.js"></script>
+</body>
+
+</html>

@@ -3,8 +3,10 @@
     "demo-api-contract.html": 1,
     "demo-attribution-window.html": 1,
     "js/http-methods-demo.js": 1,
+    "js/lab-pipeline-ui.js": 4,
     "js/posts.js": 4,
-    "js/version-cards-demo.js": 1
+    "js/version-cards-demo.js": 1,
+    "lab-pipeline-easy.html": 3
   },
   "we": {},
   "banned": {},

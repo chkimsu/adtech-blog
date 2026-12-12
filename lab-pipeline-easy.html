@@ -1,0 +1,528 @@
+<!DOCTYPE html>
+<html lang="ko" data-theme="light" data-lab="pipeline" data-lab-page="easy">
+
+<head><script>(function(){try{var d=document.documentElement,t=localStorage.getItem('theme')||'light';d.setAttribute('data-theme',t);}catch(e){}if(location.search.indexOf('embed=1')>-1)document.documentElement.classList.add('is-embed');})();</script>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>입문 — 파이프라인 랩 — Ad Tech Blog</title>
+  <meta name="description" content="버튼으로 보낸 재생 이벤트 하나가 API, Kafka, 처리기, Redis를 거쳐 다시 조회되기까지의 다섯 단계를 실제 값으로 따라갑니다.">
+  <link rel="icon" type="image/svg+xml" href="favicon.svg">
+  <link rel="stylesheet" href="css/style.css">
+  <link rel="stylesheet" href="css/lab-shell.css">
+  <link rel="stylesheet" href="css/lab-pipeline.css">
+<style>
+/* 쉽게 보기 — 처음 보는 사람을 위한 한 장. 랩의 토큰(색, 글꼴)을 그대로 쓰고 글자와 여백만 키운다.
+   모서리 0, 그림자 없음. 색은 토큰만. 파랑은 흐르는 것과 지금, 빨강은 저장된 값, 회색은 참고 */
+.lab-doc.ez .sec-desc{font-size:17px;line-height:1.8}
+/* 다른 페이지는 「설명 모두 접기」 단추가 오른쪽으로 밀어 준다. 이 페이지에는 그 단추가 없어 테마 단추가 직접 민다 */
+.lab-doc.ez .pages .toggle{margin-left:auto}
+.lab-doc.ez h3{letter-spacing:-.01em}
+.lab-doc .ez-off{font-size:16px;color:var(--b);background:var(--b-bg);border:1px solid var(--b-bd);padding:12px 16px;margin:0}
+
+/* 맨 위 — 지금 숫자 넷 */
+.lab-doc .ez-facts{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));border-top:2px solid var(--ink);margin:22px 0 20px}
+.lab-doc .ez-facts>div{padding:16px 20px 4px;border-left:1px solid var(--hair2);min-width:0}
+.lab-doc .ez-facts>div:first-child{border-left:0;padding-left:0}
+.lab-doc .ez-facts b{display:block;font-family:var(--font-mono);font-size:34px;font-weight:600;letter-spacing:-.04em;line-height:1.1;color:var(--ink)}
+.lab-doc .ez-facts span{display:block;font-size:14.5px;color:var(--ink3);margin-top:7px;line-height:1.45}
+.lab-doc .ez-cta{display:inline-block;font-size:16.5px;font-weight:700;color:var(--paper);background:var(--a);border:1px solid var(--a);padding:12px 20px;text-decoration:none}
+.lab-doc .ez-cta:hover{background:var(--ink);border-color:var(--ink);color:var(--paper)}
+
+/* 다섯 단계 — 칸 뒤로 선 하나가 지나가고, 새 이벤트가 들어오면 네모 점이 그 선을 따라 간다 */
+.lab-doc .ez-flow{position:relative;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:18px;margin-top:10px}
+.lab-doc .ez-line{position:absolute;left:3%;right:3%;top:62px;height:2px;background:var(--a-bd);z-index:0}
+.lab-doc .ez-line::after{content:"";position:absolute;right:-2px;top:50%;transform:translateY(-50%);
+  border-left:10px solid var(--a-bd);border-top:6px solid transparent;border-bottom:6px solid transparent}
+.lab-doc .ez-dot{position:absolute;top:50%;left:0;width:14px;height:14px;margin:-7px 0 0 -7px;background:var(--a);opacity:0}
+.lab-doc .ez-dot.go{animation:ez-run 2.6s ease-in-out forwards}
+@keyframes ez-run{0%{left:0;opacity:1}92%{left:100%;opacity:1}100%{left:100%;opacity:0}}
+.lab-doc .ez-step{position:relative;z-index:1;background:var(--card);border:1px solid var(--hair);border-top:3px solid var(--a);
+  padding:18px 18px 16px;display:flex;flex-direction:column;gap:9px;min-width:0;transition:background .3s,border-color .3s}
+.lab-doc .ez-step.lit{background:var(--a-bg);border-color:var(--a)}
+.lab-doc .ez-step .ez-n{font-family:var(--font-mono);font-size:13px;font-weight:600;color:var(--a);letter-spacing:.06em}
+.lab-doc .ez-step svg{width:46px;height:46px;color:var(--a);flex:none}
+.lab-doc .ez-step h3{font-family:var(--font-serif);font-size:21px;line-height:1.3;margin:0}
+.lab-doc .ez-step h3 small{font-family:var(--font-sans);font-size:13.5px;font-weight:600;color:var(--ink3);margin-left:6px;letter-spacing:0}
+.lab-doc .ez-step p{margin:0;font-size:15.5px;line-height:1.65;color:var(--ink2)}
+.lab-doc .ez-step .ez-now{margin-top:auto;padding-top:10px;border-top:1px dashed var(--hair);font-size:14.5px;line-height:1.55;color:var(--ink)}
+.lab-doc .ez-step .ez-now b{display:block;font-size:12.5px;letter-spacing:.06em;color:var(--ink3);font-weight:700;margin-bottom:2px}
+
+/* 직접 해 보기 */
+.lab-doc .ez-howto{margin:4px 0 0;padding-left:22px;font-size:16px;line-height:1.75}
+.lab-doc .ez-howto li::marker{font-family:var(--font-mono);font-weight:600;color:var(--a)}
+.lab-doc .ez-ctl{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:18px 0 12px}
+.lab-doc .ez-ctl label{font-size:15px;color:var(--ink2);display:inline-flex;gap:8px;align-items:center;margin-right:6px}
+.lab-doc .ez-ctl select{font:inherit;font-size:15.5px;padding:9px 10px;border:1px solid var(--hair);background:var(--card);color:var(--ink);border-radius:0}
+.lab-doc .ez-act{font:inherit;font-size:16px;font-weight:700;padding:11px 18px;border:1px solid var(--a);background:var(--card);color:var(--a);cursor:pointer;border-radius:0}
+.lab-doc .ez-act:hover{background:var(--a-bg)}
+.lab-doc .ez-act.main{background:var(--a);color:var(--paper)}
+.lab-doc .ez-act.main:hover{background:var(--ink);border-color:var(--ink)}
+.lab-doc .ez-act:disabled{opacity:.45;cursor:wait}
+.lab-doc .ez-act:focus-visible,.lab-doc .ez-cta:focus-visible,.lab-doc .ez-ctl select:focus-visible,.lab-doc .ez-more a:focus-visible{outline:2.5px solid var(--a);outline-offset:3px}
+.lab-doc .ez-mine{font-size:15px;color:var(--ink2);margin:0 0 12px}
+.lab-doc .ez-mine b{color:var(--b)}
+.lab-doc .ez-msg{font-size:16.5px;line-height:1.65;color:var(--ink);background:var(--sunk);border-left:4px solid var(--a);padding:13px 18px;margin:0 0 16px}
+.lab-doc .ez-track{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:12px}
+.lab-doc .ez-track>li{border:1px solid var(--hair);border-top:3px solid var(--hair);background:var(--card);padding:14px 16px;min-width:0;color:var(--ink3);transition:border-color .3s}
+.lab-doc .ez-track>li.done{border-color:var(--a-bd);border-top-color:var(--a);color:var(--ink)}
+.lab-doc .ez-track>li.wait{border-top:3px dashed var(--uk);color:var(--ink)}
+.lab-doc .ez-track .h{display:block;font-size:15px;font-weight:800;margin-bottom:6px}
+.lab-doc .ez-track .h i{font-style:normal;font-family:var(--font-mono);color:var(--a);margin-right:6px}
+.lab-doc .ez-track p{margin:0 0 6px;font-size:15px;line-height:1.6}
+.lab-doc .ez-track .s{display:block;font-size:14px;line-height:1.55;color:var(--ink3)}
+.lab-doc .ez-track .ms{display:block;font-family:var(--font-mono);font-size:12.5px;color:var(--a);margin-top:8px}
+.lab-doc .ez-ba{width:100%;border-collapse:collapse;margin-top:6px}
+.lab-doc .ez-ba th,.lab-doc .ez-ba td{font-size:15px;padding:8px 10px;border-bottom:1px solid var(--hair2);text-align:left;vertical-align:top;line-height:1.6}
+.lab-doc .ez-ba th{font-size:12.5px;color:var(--ink3);font-weight:700;border-bottom:1px solid var(--ink)}
+.lab-doc .ez-ba td:first-child,.lab-doc .ez-ba th:first-child{padding-left:0}
+.lab-doc .ez-ba tr.chg td{color:var(--b);font-weight:700}
+
+/* 지금 쌓여 있는 데이터 */
+.lab-doc .ez-grid3{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr) minmax(0,1fr);gap:18px}
+.lab-doc .ez-card{border:1px solid var(--hair);border-top:3px solid var(--ink);background:var(--card);padding:18px 20px 16px;min-width:0}
+.lab-doc .ez-card h3{font-family:var(--font-serif);font-size:19px;margin:0 0 4px}
+.lab-doc .ez-card .sub{font-size:15px;color:var(--ink3);margin:0 0 12px;line-height:1.65}
+.lab-doc .ez-list{list-style:none;margin:0;padding:0}
+.lab-doc .ez-list>li{display:grid;grid-template-columns:62px minmax(0,1fr) auto;gap:10px;align-items:baseline;padding:8px 0;border-bottom:1px solid var(--hair2);font-size:15px}
+.lab-doc .ez-list>li:last-child{border-bottom:0}
+.lab-doc .ez-list time{font-family:var(--font-mono);font-size:12.5px;color:var(--ink3);white-space:nowrap}
+.lab-doc .ez-list .who{min-width:0;overflow-wrap:anywhere}
+.lab-doc .ez-list .who small{display:block;font-family:var(--font-mono);font-size:12.5px;color:var(--ink3)}
+.lab-doc .ez-tag{display:inline-block;font-size:12.5px;font-weight:700;padding:1px 7px;border:1px solid var(--hair);white-space:nowrap}
+.lab-doc .ez-tag.a{color:var(--a);border-color:var(--a-bd);background:var(--a-bg)}
+.lab-doc .ez-tag.b{color:var(--b);border-color:var(--b-bd);background:var(--b-bg)}
+.lab-doc .ez-tag.c{color:var(--c);border-color:var(--c-bd);background:var(--c-bg)}
+.lab-doc .ez-bar{display:grid;grid-template-columns:54px minmax(0,1fr) auto;gap:10px;align-items:center;margin:9px 0;font-size:14.5px}
+.lab-doc .ez-bar .v{font-family:var(--font-mono);font-weight:600}
+.lab-doc .ez-bar .t{height:18px;background:var(--a-bg);position:relative}
+.lab-doc .ez-bar .t i{position:absolute;left:0;top:0;bottom:0;background:var(--a);transition:width .6s}
+.lab-doc .ez-bar .d{font-family:var(--font-mono);font-size:13px;color:var(--ink2);white-space:nowrap}
+.lab-doc .ez-fam{list-style:none;margin:0;padding:0}
+.lab-doc .ez-fam>li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 12px;padding:9px 0;border-bottom:1px solid var(--hair2)}
+.lab-doc .ez-fam>li:last-child{border-bottom:0}
+.lab-doc .ez-fam .nm{font-size:15px;font-weight:600}
+.lab-doc .ez-fam .pt{grid-column:1;font-family:var(--font-mono);font-size:12.5px;color:var(--ink3);overflow-wrap:anywhere}
+.lab-doc .ez-fam .ct{grid-column:2;grid-row:1 / span 2;align-self:center;text-align:right;font-family:var(--font-mono);font-size:20px;font-weight:600;color:var(--b)}
+.lab-doc .ez-fam .ct small{display:block;font-family:var(--font-sans);font-size:12px;font-weight:600;color:var(--ink3)}
+.lab-doc .ez-empty{font-size:14.5px;color:var(--ink3);margin:6px 0}
+
+/* 용어 풀이와 더 깊이 보기 */
+.lab-doc .ez-words{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:14px;margin:0}
+.lab-doc .ez-words>div{border:1px solid var(--hair);background:var(--card);padding:14px 16px}
+.lab-doc .ez-words dt{font-size:16.5px;font-weight:800}
+.lab-doc .ez-words dt small{font-family:var(--font-mono);font-size:13px;font-weight:500;color:var(--ink3);margin-left:6px}
+.lab-doc .ez-words dd{margin:6px 0 0;font-size:15px;line-height:1.65;color:var(--ink2)}
+.lab-doc .ez-more{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:14px}
+.lab-doc .ez-more a{display:flex;flex-direction:column;gap:6px;height:100%;border:1px solid var(--hair);border-top:3px solid var(--ink);padding:14px 16px;text-decoration:none;color:var(--ink);background:var(--card)}
+.lab-doc .ez-more a:hover{border-color:var(--a);border-top-color:var(--a)}
+.lab-doc .ez-more .n{font-family:var(--font-mono);font-size:12.5px;color:var(--ink3)}
+.lab-doc .ez-more b{font-size:16.5px}
+.lab-doc .ez-more span{font-size:14.5px;line-height:1.55;color:var(--ink2)}
+
+@media(max-width:1180px){
+  .lab-doc .ez-flow,.lab-doc .ez-track{grid-template-columns:1fr}
+  .lab-doc .ez-line{display:none}
+  .lab-doc .ez-grid3{grid-template-columns:1fr}
+  .lab-doc .ez-words,.lab-doc .ez-more{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media(max-width:640px){
+  .lab-doc .ez-facts{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .lab-doc .ez-facts>div:nth-child(3){border-left:0;padding-left:0}
+  .lab-doc .ez-facts b{font-size:28px}
+  .lab-doc .ez-words,.lab-doc .ez-more{grid-template-columns:1fr}
+}
+@media(prefers-reduced-motion:reduce){.lab-doc .ez-dot{display:none}.lab-doc .ez-step,.lab-doc .ez-track>li,.lab-doc .ez-bar .t i{transition:none}}
+.lab-doc .ez-act small{display:block;font-size:11.5px;font-weight:400;letter-spacing:0;margin-top:2px;color:var(--ink3)}
+/* 블로그 판: 빈 목록 글자는 세 칸 격자의 줄 전체를 쓴다 */
+.lab-doc .ez-list>li>.ez-empty{grid-column:1/-1}
+/* 블로그 판: 단추 아래 작은 글자는 단추 글자색을 물려받는다 */
+.lab-doc .ez-act small{color:inherit}
+</style>
+</head>
+
+<body>
+  <header>
+    <nav>
+      <a href="index.html" class="logo">AdTech Blog</a>
+      <div class="nav-content">
+        <div class="nav-actions">
+          <a href="posts-browse.html" class="btn-demo">Posts</a>
+          <a href="topics.html" class="btn-demo">주제별</a>
+          <a href="ecosystem.html" class="btn-demo">Ecosystem</a>
+          <a href="demos.html" class="btn-demo">데모</a>
+          <a href="ml-track.html" class="btn-demo btn-ml">▸ ML 트랙</a>
+          <a href="labs.html" class="btn-demo btn-ml btn-demo-active">▸ 랩</a>
+          <button id="theme-toggle" class="theme-toggle" aria-label="테마 선택"></button>
+        </div>
+      </div>
+    </nav>
+  </header>
+  <div id="lab-strip"></div>
+
+  <main class="lab-doc wrap plain ez">
+
+  <section class="panel hero" id="ez-top">
+    <h2>재생 이벤트 한 건의 처리 흐름 <span class="no">처음 보는 분을 위한 한 장. 버튼으로 보낸 이벤트 하나가 다섯 단계를 지나는 모습과 실제 값</span></h2>
+    <p class="sec-desc"><b>추천에 방금 본 영상이 반영되려면 앱이 보낸 이벤트를 몇 초 안에 「누가 어떤 영상을 얼마나 봤는지」로 바꿔 두어야 합니다.</b> 영상 앱은 사용자가 영상을 재생하고 멈출 때마다 그 행동을 이벤트로 서버에 보내는데, 이 랩은 그 이벤트가 지나가는 경로(Kafka, 처리기, Redis, 추천 API)를 이 브라우저 안에서 도는 가상 랩으로 구성해 두었습니다. 아래 숫자는 랩의 지금 상태를 2초마다 새로 읽어 와 보여 주는 값입니다.</p>
+    <p class="sec-desc">이 랩에 들어 있는 데이터는 모두 버튼을 눌러 만든 가짜입니다. 이 페이지의 버튼은 이 페이지 전용 사용자인 me의 이벤트만 보내므로 마음껏 눌러도 유진(f39)과 SNL(m09)처럼 다른 페이지가 예시로 쓰는 값은 바뀌지 않습니다.</p>
+    <p class="ez-off" id="ez-off" hidden>값을 읽어 오지 못했습니다.</p>
+    <div class="ez-facts">
+      <div><b id="ez-f-total">-</b><span>지금까지 Kafka에 들어온 재생 이벤트</span></div>
+      <div><b id="ez-f-lag">-</b><span>처리기가 아직 처리하지 않은 이벤트 (lag)</span></div>
+      <div><b id="ez-f-keys">-</b><span>피처 Redis에 저장된 키</span></div>
+      <div><b id="ez-f-proc">-</b><span>처리기 상태</span></div>
+    </div>
+    <a class="ez-cta" href="#ez-try">이벤트 하나 보내 보기</a>
+  </section>
+
+  <section class="panel" id="ez-flow">
+    <h2>데이터 흐름 5단계 <span class="no">이벤트 한 건이 왼쪽에서 오른쪽으로 지나는 단계. 새 이벤트가 들어오면 파란 네모가 선을 따라 지나감</span></h2>
+    <p class="sec-desc"><b>실제 서비스에서도 이벤트는 이 다섯 단계를 거치며, 이렇게 단계를 나눠 두면 처리기가 느려지거나 멈추더라도 앱은 Kafka에 이벤트를 계속 넣을 수 있습니다.</b> 문제가 생기면 칸마다 아래쪽에 있는 「지금」 숫자를 차례로 따라가며 어느 단계에서 막혔는지 찾을 수 있습니다.</p>
+    <div class="ez-flow">
+      <div class="ez-line" aria-hidden="true"><i class="ez-dot" id="ez-dot"></i></div>
+      <article class="ez-step" id="ez-s1">
+        <span class="ez-n">1단계</span>
+        <svg viewBox="0 0 40 40" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="11" y="4" width="18" height="32"/><path d="M17 14 L26 20 L17 26 Z" fill="currentColor" stroke="none"/><path d="M17 31 H23"/></svg>
+        <h3>앱<small>버튼</small></h3>
+        <p>앱은 START, PLAY, PAUSE, END 같은 이벤트를 만들고 이벤트 한 건에는 누가, 어떤 영상을, 언제, 무엇을 했는지가 담겨 있습니다.</p>
+        <p class="ez-now"><b>지금</b><span id="ez-now-1">-</span></p>
+      </article>
+      <article class="ez-step" id="ez-s2">
+        <span class="ez-n">2단계</span>
+        <svg viewBox="0 0 40 40" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="4" y="6" width="32" height="7"/><path d="M12 6v7M20 6v7M28 6v7"/><rect x="4" y="17" width="32" height="7"/><path d="M12 17v7M20 17v7"/><rect x="4" y="28" width="24" height="7"/><path d="M12 28v7"/></svg>
+        <h3>Kafka<small>이벤트 저장</small></h3>
+        <p>이벤트를 들어온 순서대로 저장하는 곳으로, 파티션 4개에 나눠 담고 읽어 간 뒤에도 지우지 않은 채 7일 동안 둡니다.</p>
+        <p class="ez-now"><b>지금</b><span id="ez-now-2">-</span></p>
+      </article>
+      <article class="ez-step" id="ez-s3">
+        <span class="ez-n">3단계</span>
+        <svg viewBox="0 0 40 40" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M2 20h7M31 20h7"/><path d="M35 17l3 3-3 3"/><rect x="9" y="9" width="22" height="22"/><path d="M20 14v12M14 20h12"/></svg>
+        <h3>처리기<small>계산</small></h3>
+        <p>Kafka의 메시지를 차례로 읽어 사용자와 영상마다 재생 시간을 집계하는데, PLAY부터 PAUSE까지 흐른 초가 그 재생 시간에 더해집니다.</p>
+        <p class="ez-now"><b>지금</b><span id="ez-now-3">-</span></p>
+      </article>
+      <article class="ez-step" id="ez-s4">
+        <span class="ez-n">4단계</span>
+        <svg viewBox="0 0 40 40" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="5" y="7" width="30" height="26"/><path d="M5 15.5h30M5 24h30M15 7v26"/></svg>
+        <h3>Redis<small>결과 저장</small></h3>
+        <p>처리기가 집계한 결과를 저장하는 곳으로, 키만 대면 값을 바로 꺼낼 수 있어서 화면과 추천이 여기서 읽어 갑니다.</p>
+        <p class="ez-now"><b>지금</b><span id="ez-now-4">-</span></p>
+      </article>
+      <article class="ez-step" id="ez-s5">
+        <span class="ez-n">5단계</span>
+        <svg viewBox="0 0 40 40" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M5 10h5M5 20h5M5 30h5"/><path d="M14 10h21M14 20h15M14 30h9"/></svg>
+        <h3>추천 API<small>응답</small></h3>
+        <p>Redis에 저장된 값으로 추천 목록을 만들어 돌려주는데, 많이 본 영상을 후보로 삼고 끝까지 본 영상은 목록에서 뺍니다.</p>
+        <p class="ez-now"><b>지금</b><span id="ez-now-5">-</span></p>
+      </article>
+    </div>
+  </section>
+
+  <section class="panel" id="ez-try">
+    <h2>실습 <span class="no">버튼을 누르면 이벤트 한 건이 실제로 출발하고 아래 다섯 칸이 차례로 채워지는 과정</span></h2>
+    <p class="sec-desc"><b>모델 학습과 배포 페이지의 모델이 쓰는 피처와 정답은 재생 시간(playtime_sec)과 완주 여부(completed)를 바탕으로 하므로, 이벤트가 이 두 값으로 바뀌는 과정이 파이프라인의 출발점입니다.</b> 아래 버튼으로 이벤트를 직접 보내 보면서 재생 시간 피처가 만들어지는 과정을 확인합니다.</p>
+    <ol class="ez-howto howto">
+      <li><b>PLAY</b> 아래에서 e1, e2, e3 가운데 볼 영상을 고른 다음 누릅니다. <span class="see">처리기가 재생을 시작한 시각을 적어 두는데, 이때 4번 칸 표의 「재생 중 여부」는 「예」로 바뀌고 재생 시간은 아직 그대로입니다.</span></li>
+      <li><b>PAUSE</b> PLAY를 누르고 몇 초가 지난 뒤에 누릅니다. <span class="see">PLAY부터 PAUSE까지 흐른 초가 재생 시간에 더해지며 4번 칸 표에서는 값이 바뀐 줄이 빨간색 글자로 표시됩니다.</span></li>
+      <li><b>END</b> 고른 영상을 끝까지 본 것으로 표시할 때 누릅니다. <span class="see">「완주 여부」가 「예」로 바뀌고 END를 누를 때 재생 중이었다면 그동안 재생된 초도 재생 시간에 더해집니다.</span></li>
+    </ol>
+    <p class="hint"><b>사용자와 START</b>: 버튼이 보내는 이벤트의 사용자는 이 페이지 전용 이름인 me로 고정되어 있습니다. START는 새 시청이 시작됐다는 이벤트라서 앞에서 닫히지 않은 채 남아 있던 PLAY를 버립니다. 이미 재생 중인 상태에서 PLAY를 또 누르면 처음 PLAY의 시각이 바뀌지 않고 그대로 남습니다.</p>
+    <div class="ez-ctl">
+      <label>사용자 <b>me</b></label>
+      <label for="ez-video">영상 <select id="ez-video"><option value="e1">e1</option><option value="e2">e2</option><option value="e3">e3</option></select></label>
+      <button class="ez-act" type="button" data-act="START">START<small>재생 시작</small></button>
+      <button class="ez-act main" type="button" data-act="PLAY">PLAY<small>재생</small></button>
+      <button class="ez-act" type="button" data-act="PAUSE">PAUSE<small>일시정지</small></button>
+      <button class="ez-act" type="button" data-act="END">END<small>재생 완료</small></button>
+    </div>
+    <p class="ez-mine" id="ez-mine">내 값을 읽어 오는 중입니다.</p>
+    <p class="ez-msg" id="ez-msg" aria-live="polite">버튼을 누르고 나면 어떤 일이 일어났는지가 이 자리에 나옵니다.</p>
+    <ol class="ez-track">
+      <li id="ez-t1"><span class="h"><i>1</i>보냄</span><p>이벤트가 앱에서 출발합니다.</p></li>
+      <li id="ez-t2"><span class="h"><i>2</i>Kafka에 저장</span><p>키(user_id)의 해시로 들어갈 파티션이 정해지고 오프셋은 Kafka가 붙여 줍니다.</p></li>
+      <li id="ez-t3"><span class="h"><i>3</i>처리기가 읽음</span><p>처리기가 Kafka에서 메시지를 읽어 와 재생 시간을 집계합니다.</p></li>
+      <li id="ez-t4"><span class="h"><i>4</i>Redis 값이 바뀜</span><p>Redis에는 처리기가 집계한 결과가 저장됩니다.</p></li>
+      <li id="ez-t5"><span class="h"><i>5</i>API로 조회</span><p>API로 다시 조회했을 때도 같은 값이 나오는지 확인합니다.</p></li>
+    </ol>
+    <p class="hint"><b>결과 읽는 법</b>: 다섯 칸은 1번부터 차례로 채워지고 칸 아래에 붙는 「누른 뒤 N」은 버튼을 누른 순간부터 그 칸이 채워질 때까지 흐른 시간을 가상 랩의 시계로 계산한 값입니다. 1번과 2번은 API가 이벤트를 Kafka에 넣고 답하는 순간 함께 채워지는데, 3번은 처리기가 순서를 바로잡으려고 이벤트를 2초 동안 모아 두는 단계라서 2초 남짓 걸려도 정상입니다. 4번에는 보내기 전과 보낸 뒤의 Redis 값이 표로 나오고 5번에서는 API로 다시 조회해 4번과 같은 값이 나오는지 확인합니다.</p>
+    <p class="hint"><b>다르게 나올 때</b>: 3번 칸의 윗선이 점선으로 남은 채 오래 비어 있다면 처리기가 멈춰 있거나 그 앞에 처리할 메시지(lag)가 밀려 있다는 신호입니다. 15초쯤 기다려도 처리되지 않으면 위 칸에 아직 처리되지 않았다는 문장이 나오고 페이지는 더 기다리지 않습니다. 재생 시간은 두 이벤트의 시각(ts) 차이로 세는데, ts에는 API가 이벤트를 받은 순간이 초 단위 정수로 적히므로 더해진 초가 실제로 기다린 시간과 1초쯤 다를 수 있습니다.</p>
+    <details class="more"><summary>방금 보낸 이벤트의 원문</summary><div><pre class="raw" id="ez-raw">아직 보낸 이벤트가 없습니다.</pre></div></details>
+  </section>
+
+  <section class="panel" id="ez-data">
+    <h2>지금 쌓여 있는 데이터 <span class="no">Kafka 최근 메시지와 영상 순위는 2초마다, Redis 키 수는 10초마다 새로 읽음</span></h2>
+    <p class="sec-desc"><b>파이프라인이 제대로 돌고 있다면 이벤트를 보낼 때마다 Kafka의 메시지가 늘어나고 Redis의 순위와 키 수도 그에 맞춰 바뀝니다.</b> 아래 카드 3장에서는 그 세 곳의 상태를 원문으로 늘어놓지 않고 읽기 쉬운 문장과 막대로 정리해 보여 줍니다.</p>
+    <div class="ez-grid3">
+      <div class="ez-card">
+        <h3>방금 들어온 이벤트</h3>
+        <p class="sub">목록은 Kafka에 들어온 순서를 따르며 맨 위가 가장 최근 이벤트이고, 한 행은 들어온 지 얼마나 지났는지(「방금」, 몇 초 전, 몇 분 전)로 시작해 사용자, 영상, 동작과 그 이벤트가 저장된 파티션과 오프셋을 보여 줍니다.</p>
+        <ul class="ez-list" id="ez-recent"><li><span class="ez-empty">읽는 중</span></li></ul>
+      </div>
+      <div class="ez-card">
+        <h3>많이 본 영상</h3>
+        <p class="sub">영상마다 모든 사용자의 재생 시간을 더해서 매긴 순위(Redis의 rank:videos)이며 추천 API는 이 순위의 위쪽에서 후보를 고릅니다.</p>
+        <div id="ez-rank"><p class="ez-empty">읽는 중</p></div>
+      </div>
+      <div class="ez-card">
+        <h3>Redis에 저장된 키</h3>
+        <p class="sub">키 이름의 앞부분(키 패턴)이 같은 키끼리 묶어 10초마다 다시 센 수이고 숫자 아래 작은 글자는 그 키들의 Redis 자료형입니다.</p>
+        <ul class="ez-fam" id="ez-fam"><li><span class="ez-empty">세는 중</span></li></ul>
+      </div>
+    </div>
+  </section>
+
+  <section class="panel" id="ez-words">
+    <h2>용어 풀이 <span class="no">이 랩에 자주 나오는 용어 10개</span></h2>
+    <dl class="ez-words">
+      <div><dt>이벤트<small>event</small></dt><dd>누가, 어떤 영상을, 언제, 무엇을 했는지를 담은 기록 한 건이며 유진(f39)이 SNL(m09)을 멈춘 것이 이벤트 한 건에 해당합니다.</dd></div>
+      <div><dt>Kafka</dt><dd>이벤트를 들어온 순서대로 저장하는 메시지 큐로, 읽어 간 메시지도 지우지 않으므로 여러 컨슈머가 같은 메시지를 따로따로 읽어 갑니다.</dd></div>
+      <div><dt>파티션<small>partition</small></dt><dd>Kafka가 메시지를 나눠 담는 단위이며 이 랩에는 4개가 있는데, 같은 사용자의 이벤트는 그중 늘 같은 파티션으로 갑니다.</dd></div>
+      <div><dt>오프셋<small>offset</small></dt><dd>한 파티션 안에서 메시지마다 붙는 순번이며 처리기는 자기가 어디까지 처리했는지를 커밋 오프셋으로 적어 둡니다.</dd></div>
+      <div><dt>처리기<small>processor</small></dt><dd>Kafka의 메시지를 읽어 집계하는 프로그램(컨슈머)이며 사용자와 영상마다 재생 시간을 더해 나갑니다.</dd></div>
+      <div><dt>lag<small>밀린 메시지</small></dt><dd>Kafka에 들어왔지만 처리기가 아직 처리하지 않은 메시지 수이며 이 값이 0이면 처리기가 다 따라온 상태입니다.</dd></div>
+      <div><dt>Redis</dt><dd>값을 메모리에 두고 키로 바로 조회하는 저장소이며 원본 랩에서는 값 하나를 읽는 데 1ms도 걸리지 않습니다.</dd></div>
+      <div><dt>키<small>key</small></dt><dd>Redis에 값을 저장하고 조회할 때 쓰는 이름으로 <code>feat:user:me:video:e1</code>처럼 콜론으로 층을 나눠 씁니다.</dd></div>
+      <div><dt>Hash</dt><dd>키 하나에 필드 여러 개를 담는 Redis 자료형으로, 이 랩은 playtime_sec, completed, events를 한 키에 함께 둡니다.</dd></div>
+      <div><dt>API</dt><dd>화면이 HTTP로 데이터를 요청하는 서버이며 이 페이지에서는 API 하나만 부릅니다.</dd></div>
+    </dl>
+  </section>
+
+  <section class="panel" id="ez-next">
+    <h2>심화 학습 <span class="no">권장 순서</span></h2>
+    <ol class="ez-more">
+      <li><a href="lab-pipeline-trace.html"><span class="n">1</span><b>이벤트 추적</b><span>위의 다섯 단계를 걸린 시간과 JSON 원문까지 보면서 따라가는 페이지로 Kafka 파티션과 Redis 키를 그린 그림도 함께 들어 있습니다.</span></a></li>
+      <li><a href="lab-pipeline-inspect.html"><span class="n">2</span><b>저장소 조회</b><span>Kafka에 쌓인 메시지와 Redis에 저장된 키를 하나씩 열어서 안을 들여다봅니다.</span></a></li>
+      <li><a href="lab-pipeline-experiments.html"><span class="n">3</span><b>실험</b><span>같은 이벤트가 두 번 오거나 순서가 뒤바뀌는 상황을 비롯한 실험 20개를 버튼을 눌러 일으켜 봅니다.</span></a></li>
+      <li><a href="lab-pipeline-concepts.html"><span class="n">4</span><b>개념도</b><span>그림 4장으로 Kafka, Redis, 단건과 배치, 타임아웃과 폴백을 정리해 둔 페이지입니다.</span></a></li>
+      <li><a href="lab-pipeline-glossary.html"><span class="n">5</span><b>용어</b><span>이 랩에 나오는 용어를 그 뜻과 함께 한곳에 모았습니다.</span></a></li>
+      <li><a href="lab-pipeline-depth.html"><span class="n">6</span><b>기술별 요구 역량</b><span>기술마다 실무에서 혼자 할 수 있어야 하는 깊이가 어디까지인지, 몰라도 되는 범위가 어디인지를 정리합니다.</span></a></li>
+    </ol>
+  </section>
+
+<nav class="pn-nav" aria-label="이전 다음"><a href="lab-pipeline-index.html">← 개요</a><a href="lab-pipeline-trace.html">다음: 이벤트 추적 →</a></nav>
+<script>
+// 쉽게 보기 — 2초마다 /state를 읽어 숫자와 문장을 바꾸고, 「직접 해 보기」 버튼이 이벤트 한 건을 보내 다섯 칸을 차례로 채운다.
+(() => {
+  "use strict";
+  const $ = (s) => document.querySelector(s);
+  const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+  const fmt = (n) => (n === null || n === undefined || n === "" ? "-" : Number(n).toLocaleString("ko-KR"));
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  const getJSON = async (path, opt) => { const r = await fetch(path, opt); if (!r.ok) throw new Error(`${r.status} ${path}`); return r.json(); };
+  const ACT = { START: "START (재생 시작)", PLAY: "PLAY (재생)", PAUSE: "PAUSE (일시정지)", END: "END (재생 완료)" };
+  const ACT_CLS = { START: "c", PLAY: "a", PAUSE: "c", END: "b" };
+  const USER = "me";
+  const ago = (sec) => {
+    // 블로그 판: 이벤트의 시각은 가상 랩의 시계로 찍히므로 지난 시간도 가상 랩의 시계(초)로 센다
+    const s = Math.max(0, Math.round(window.LabBackend.now() - sec));
+    if (s < 5) return "방금"; if (s < 60) return `${s}초 전`; if (s < 3600) return `${Math.floor(s / 60)}분 전`;
+    if (s < 86400) return `${Math.floor(s / 3600)}시간 전`; return `${Math.floor(s / 86400)}일 전`;
+  };
+  const dur = (sec) => {
+    sec = Math.round(Number(sec) || 0);
+    const h = Math.floor(sec / 3600), m = Math.floor((sec % 3600) / 60), s = sec % 60;
+    return h ? `${h}시간 ${m}분` : m ? `${m}분 ${s}초` : `${s}초`;
+  };
+  const clock = (ts) => new Date(ts * 1000).toLocaleTimeString("ko-KR", { hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false });
+
+  // ── 다섯 단계 그림의 네모 점 — 새 이벤트가 들어오면 선을 따라 한 번 지나가며 칸을 차례로 켠다 ──
+  let running = false;
+  function runDot() {
+    if (running || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    running = true;
+    const dot = $("#ez-dot");
+    dot.classList.remove("go"); void dot.offsetWidth; dot.classList.add("go");
+    for (let i = 1; i <= 5; i++) {
+      setTimeout(() => { const el = $(`#ez-s${i}`); el.classList.add("lit"); setTimeout(() => el.classList.remove("lit"), 700); }, (i - 1) * 590);
+    }
+    setTimeout(() => { running = false; }, 2700);
+  }
+
+  // ── 2초마다 지금 값 ──
+  let lastEnd = null;
+  async function refresh() {
+    let st;
+    try { st = await getJSON("/state"); } catch (e) { $("#ez-off").hidden = false; return; }
+    $("#ez-off").hidden = true;
+    const k = st.kafka, p = st.processor, r = st.redis;
+    const paused = p.ctl && p.ctl.paused === "1";
+    $("#ez-f-total").textContent = fmt(k.end_total);
+    $("#ez-f-lag").textContent = fmt(k.lag_total);
+    $("#ez-f-keys").textContent = fmt(r.dbsize);
+    $("#ez-f-proc").textContent = !p.alive ? "응답 없음" : paused ? "일시정지" : "읽는 중";
+    const last = (k.recent_produced || [])[0];
+    $("#ez-now-1").textContent = last ? `마지막 이벤트는 ${ago(last.event.sent_at || last.event.ts)}에 온 사용자 ${last.event.user_id}의 ${ACT[last.event.action] || last.event.action}입니다.` : "아직 보낸 이벤트가 없습니다.";
+    $("#ez-now-2").textContent = `들어온 메시지 ${fmt(k.end_total)}건, 파티션 ${k.partitions.length}개`;
+    $("#ez-now-3").textContent = `처리한 이벤트 ${fmt((p.stat || {}).processed)}건, lag ${fmt(k.lag_total)}건`;
+    $("#ez-now-4").textContent = `저장된 키 ${fmt(r.dbsize)}개, 메모리 ${r.memory_used || "-"}`;
+    const top = (r.rank || [])[0];
+    $("#ez-now-5").textContent = top ? `가장 많이 본 영상은 ${top.video_id}입니다. 모든 사용자가 합쳐 ${dur(top.score)} 봤습니다.` : "아직 순위가 없습니다.";
+    if (lastEnd !== null && k.end_total > lastEnd) runDot();
+    lastEnd = k.end_total;
+    renderRecent(k.recent_produced || []);
+    renderRank(r.rank || []);
+  }
+  function renderRecent(rows) {
+    const el = $("#ez-recent");
+    if (!rows.length) { el.innerHTML = `<li><span class="ez-empty">아직 들어온 이벤트가 없습니다.</span></li>`; return; }
+    el.innerHTML = rows.slice(0, 7).map((m) => {
+      const e = m.event || {};
+      return `<li><time>${esc(ago(e.sent_at || e.ts))}</time>` +
+        `<span class="who">사용자 ${esc(e.user_id)}, 영상 ${esc(e.video_id)}<small>파티션 ${esc(m.partition)}, 오프셋 ${fmt(m.offset)}</small></span>` +
+        `<span class="ez-tag ${ACT_CLS[e.action] || "c"}">${esc(ACT[e.action] || e.action)}</span></li>`;
+    }).join("");
+  }
+  function renderRank(rows) {
+    const el = $("#ez-rank");
+    const top = rows.slice(0, 6);
+    if (!top.length) { el.innerHTML = `<p class="ez-empty">아직 순위가 없습니다.</p>`; return; }
+    const max = Math.max(...top.map((x) => x.score), 1);
+    el.innerHTML = top.map((x) => `<div class="ez-bar"><span class="v">${esc(x.video_id)}</span>` +
+      `<span class="t" aria-hidden="true"><i style="width:${Math.max(2, (x.score / max) * 100).toFixed(1)}%"></i></span>` +
+      `<span class="d">${esc(dur(x.score))}</span></div>`).join("");
+  }
+
+  // ── 10초마다 Redis 키를 묶어 센다 ──
+  const FAM = [
+    ["feat:user:*", "시청 기록마다의 상태", "Hash"],
+    ["feat:video:*", "영상별 총 재생 시간과 완주 수", "Hash"],
+    ["viewers:*", "영상을 본 사용자 목록", "Set"],
+    ["idx:user:*", "사용자가 본 영상 목록", "Set"],
+    ["rank:videos", "많이 본 영상 순위", "Sorted Set"],
+    ["dedupe:*", "중복 제거(dedupe) 표시, 5분 뒤 사라짐", "String"],
+  ];
+  async function refreshFam() {
+    let ov;
+    try { ov = await getJSON("/inspect/redis/overview"); } catch (e) { return; }
+    const byPat = Object.fromEntries((ov.families || []).map((f) => [f.pattern, f]));
+    $("#ez-fam").innerHTML = FAM.map(([pat, name, type]) => {
+      const f = byPat[pat]; const n = f ? f.count : 0;
+      return `<li><span class="nm">${esc(name)}</span><span class="pt">${esc(pat)}</span>` +
+        `<span class="ct">${fmt(n)}<small>${esc(type)}</small></span></li>`;
+    }).join("");
+  }
+
+  // ── 직접 해 보기 ──
+  const steps = [1, 2, 3, 4, 5].map((i) => $(`#ez-t${i}`));
+  const base = steps.map((li) => li.innerHTML);
+  const btns = Array.from(document.querySelectorAll(".ez-act"));
+  const msg = (html) => { $("#ez-msg").innerHTML = html; };
+  function resetTrack() { steps.forEach((li, i) => { li.className = ""; li.innerHTML = base[i]; }); }
+  function fill(i, head, body, extra, ms, cls) {
+    const li = steps[i - 1];
+    li.className = cls || "done";
+    li.innerHTML = `<span class="h"><i>${i}</i>${head}</span><p>${body}</p>${extra || ""}${ms !== null && ms !== undefined ? `<span class="ms">누른 뒤 ${ms}</span>` : ""}`;
+  }
+  // 블로그 판: 누른 뒤 걸린 시간은 가상 랩의 시계(window.LabBackend.now(), 초)로 센다
+  const since = (t0) => { const ms = window.LabBackend.now() * 1000 - t0; return ms < 1000 ? `${Math.round(ms)}ms` : `${(ms / 1000).toFixed(1)}초`; };
+  const yn = (v) => (String(v) === "1" ? "예" : "아니요");
+  function baRows(before, after) {
+    const b = before || {}, a = after || {};
+    const rows = [
+      ["재생 시간", `${fmt(b.playtime_sec || 0)}초`, `${fmt(a.playtime_sec || 0)}초`],
+      ["재생 중 여부", b.open_play_ts ? "예" : "아니요", a.open_play_ts ? "예" : "아니요"],
+      ["완주 여부", yn(b.completed), yn(a.completed)],
+      ["events (처리한 이벤트 수)", fmt(b.events || 0), fmt(a.events || 0)],
+    ];
+    return `<table class="ez-ba"><thead><tr><th>항목</th><th>전</th><th>후</th></tr></thead><tbody>` +
+      rows.map(([k, x, y]) => `<tr class="${x !== y ? "chg" : ""}"><td>${k}</td><td>${x}</td><td>${y}</td></tr>`).join("") + `</tbody></table>`;
+  }
+  function noteText(a) {
+    const n = a.note;
+    if (n === "start") return "START로 새 시청이 시작된 것으로 적었으며 앞에서 닫히지 않은 PLAY가 남아 있었다면 그 PLAY는 버립니다.";
+    if (n === "open") return "PLAY 시각을 적어 두었고 PAUSE나 END가 오면 그 사이에 흐른 초를 재생 시간에 더합니다.";
+    if (n === "already_open") return "이미 재생 중이라 처음 재생한 시각을 그대로 둡니다.";
+    if (n === "close") return `재생을 시작한 때부터 ${fmt(a.added)}초를 재생 시간에 더했습니다.`;
+    if (n === "no_open_play") return a.action === "END" ? "재생 중이 아니어서 더할 초는 없고 끝까지 본 것으로만 표시했습니다." : "재생 중이 아니어서 더할 초가 없으니 먼저 PLAY를 누릅니다.";
+    return "이벤트를 처리했습니다.";
+  }
+  function nextHint(a) {
+    if (a.action === "START") return "이제 PLAY를 누릅니다.";
+    if (a.action === "PLAY") return "지금 재생 중이며 몇 초 기다렸다가 PAUSE를 누르면 그 사이에 흐른 초가 재생 시간에 더해집니다.";
+    if (a.action === "PAUSE") return a.added > 0 ? `${fmt(a.added)}초가 재생 시간에 더해졌고 다시 PLAY를 누르거나 END로 마칠 수 있습니다.` : "더해진 초가 없으니 PLAY를 누르고 몇 초가 지난 뒤에 PAUSE를 누릅니다.";
+    return "끝까지 본 것(completed 1)으로 표시했으며 더해진 시간은 아래 「많이 본 영상」 순위에도 반영됩니다.";
+  }
+  async function showMine() {
+    const v = $("#ez-video").value;
+    try {
+      const f = await getJSON(`/features/${USER}/${v}`);
+      const x = f.features || {};
+      $("#ez-mine").innerHTML = f.exists
+        ? `지금 내 값입니다. 영상 ${esc(v)}의 재생 시간(playtime_sec)은 <b>${fmt(x.playtime_sec)}초</b>, 이벤트는 ${fmt(x.events)}건, 완주 여부(completed)는 「${yn(x.completed)}」입니다.`
+        : `영상 ${esc(v)}에는 아직 내 이벤트가 없으니 먼저 PLAY를 누릅니다.`;
+    } catch (e) { $("#ez-mine").textContent = "내 값을 읽지 못했습니다."; }
+  }
+  let busy = false;
+  async function send(action) {
+    if (busy) return;
+    busy = true; btns.forEach((b) => { b.disabled = true; });
+    const v = $("#ez-video").value;
+    const t0 = window.LabBackend.now() * 1000;
+    resetTrack();
+    msg(`${ACT[action]} 이벤트를 보내는 중입니다.`);
+    try {
+      const sent = await getJSON("/trace/send", { method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ user_id: USER, video_id: v, action }) });
+      runDot();
+      $("#ez-raw").textContent = JSON.stringify(sent.event, null, 2);
+      fill(1, "보냄", `${ACT[action]} 이벤트를 보냈습니다.`, `<span class="s">사용자 ${USER}, 영상 ${esc(v)}, 시각 ${clock(sent.event.ts)}</span>`, since(t0));
+      fill(2, "Kafka에 저장", `Kafka의 파티션 p${sent.partition}, 오프셋 ${fmt(sent.offset)}에 저장됐습니다.`, `<span class="s">같은 사용자 ${USER}의 이벤트는 키가 같아 늘 파티션 p${sent.partition}에 저장됩니다.</span>`, since(t0));
+      const q = `/trace/status?partition=${sent.partition}&offset=${sent.offset}&event_id=${encodeURIComponent(sent.event.event_id)}&user_id=${USER}&video_id=${encodeURIComponent(v)}&kafka=0`;
+      let st = null, applied = null;
+      for (let i = 0; i < 25 && !applied; i++) {
+        await sleep(600);
+        st = await getJSON(q);
+        applied = st.applied;
+        if (!applied) {
+          fill(3, "처리기가 읽음", st.processor.paused ? "처리기가 멈춰 있어 아직 읽지 않았습니다." : "처리기가 처리하기를 기다리는 중입니다.",
+            `<span class="s">${st.processor.paused ? "실험 페이지 6번에서 「재개」를 누르면 이어서 읽습니다." : `순서가 뒤바뀐 이벤트를 바로잡으려고 ${st.processor.hold_sec}초쯤 모았다가 처리합니다.`}</span>`, null, "wait");
+        }
+      }
+      if (!applied) { msg("처리기가 아직 이 이벤트를 처리하지 않았으니 잠시 뒤 다른 버튼을 누릅니다."); return; }
+      fill(3, "처리기가 읽음", noteText(applied), `<span class="s">보낸 뒤 ${(applied.at - sent.sent_at).toFixed(1)}초 만에 계산했습니다.</span>`, since(t0));
+      fill(4, "Redis 값이 바뀜", `키 <code>${esc(st.redis.key)}</code>의 값이며 바뀐 줄은 빨간색 글자로 표시됩니다.`, baRows(sent.before, st.redis.hash), since(t0));
+      const f = await getJSON(`/features/${USER}/${encodeURIComponent(v)}`);
+      const x = f.features || {};
+      fill(5, "API로 조회", `API로 조회한 playtime_sec은 ${fmt(x.playtime_sec)}초입니다.`, `<span class="s">Redis 왕복 2번(피처 읽기와 조회 수 기록)으로 읽어 왔습니다.</span>`, since(t0));
+      msg(nextHint(applied));
+      showMine();
+      refresh();
+    } catch (e) {
+      msg(`보내지 못했습니다 (${esc(e.message)}).`);
+    } finally {
+      busy = false; btns.forEach((b) => { b.disabled = false; });
+    }
+  }
+  btns.forEach((b) => b.addEventListener("click", () => send(b.dataset.act)));
+  $("#ez-video").addEventListener("change", showMine);
+
+  // 블로그 판: 가상 랩은 문서 끝의 스크립트가 깐다. 첫 호출을 DOMContentLoaded 뒤로 미뤄 요청이 가상 랩으로 가게 한다
+  // 2초, 10초마다 읽는 일은 화면 스크립트의 labEvery 로 돌려 탭이 가려지면 쉰다
+  document.addEventListener("DOMContentLoaded", () => {
+    refresh(); refreshFam(); showMine();
+    window.labEvery(refresh, 2000);
+    window.labEvery(refreshFam, 10000);
+  });
+})();
+</script>
+  </main>
+
+  <footer>
+    <div class="footer-content">
+      <p class="footer-text">&copy; 2026 Ad Tech Blog. 한국어로 읽는 애드테크 기술 블로그.</p>
+    </div>
+  </footer>
+
+  <script src="js/main.js"></script>
+  <script src="js/lab-seed-pipeline.js"></script>
+  <script src="js/lab-model-pipeline.js"></script>
+  <script src="js/lab-rec-pipeline.js"></script>
+  <script src="js/lab-sim-pipeline.js"></script>
+  <script src="js/lab-backend.js"></script>
+  <script src="js/lab-guide-data.js"></script>
+  <script src="js/lab-shell.js"></script>
+  <script src="js/lab-pipeline-ui.js"></script>
+  <script src="js/lab-pipeline-depth.js"></script>
+</body>
+
+</html>

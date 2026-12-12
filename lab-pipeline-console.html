@@ -1,0 +1,440 @@
+<!DOCTYPE html>
+<html lang="ko" data-theme="light" data-lab="pipeline" data-lab-page="console">
+
+<head><script>(function(){try{var d=document.documentElement,t=localStorage.getItem('theme')||'light';d.setAttribute('data-theme',t);}catch(e){}if(location.search.indexOf('embed=1')>-1)document.documentElement.classList.add('is-embed');})();</script>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>API 테스트 — 파이프라인 랩 — Ad Tech Blog</title>
+  <meta name="description" content="화면의 버튼이 대신 보내던 요청을 예시 목록에서 골라 보내고 요청 JSON, 응답 JSON, curl 명령을 읽습니다.">
+  <link rel="icon" type="image/svg+xml" href="favicon.svg">
+  <link rel="stylesheet" href="css/style.css">
+  <link rel="stylesheet" href="css/lab-shell.css">
+  <link rel="stylesheet" href="css/lab-pipeline.css">
+</head>
+
+<body>
+  <header>
+    <nav>
+      <a href="index.html" class="logo">AdTech Blog</a>
+      <div class="nav-content">
+        <div class="nav-actions">
+          <a href="posts-browse.html" class="btn-demo">Posts</a>
+          <a href="topics.html" class="btn-demo">주제별</a>
+          <a href="ecosystem.html" class="btn-demo">Ecosystem</a>
+          <a href="demos.html" class="btn-demo">데모</a>
+          <a href="ml-track.html" class="btn-demo btn-ml">▸ ML 트랙</a>
+          <a href="labs.html" class="btn-demo btn-ml btn-demo-active">▸ 랩</a>
+          <button id="theme-toggle" class="theme-toggle" aria-label="테마 선택"></button>
+        </div>
+      </div>
+    </nav>
+  </header>
+  <div id="lab-strip"></div>
+
+  <main class="lab-doc wrap plain">
+
+  <section class="panel hero" id="sec-console">
+    <h2>API 테스트 <span class="no">보내는 JSON과 받는 JSON</span></h2>
+    <p class="say lead"><b>버튼이 기대와 다르게 동작할 때는 같은 요청을 화면 없이 직접 보내 응답을 원문 그대로 보면 원인이 화면 쪽인지 서버 쪽인지 구분할 수 있습니다.</b> 이 랩 화면의 버튼은 모두 뒤에서 API, 즉 다른 프로그램이 HTTP로 호출해 쓰는 인터페이스를 호출하는데, 이 페이지에서는 버튼이 대신 보내던 그 요청을 예시 목록에서 골라 직접 보내 봅니다. 엔드포인트(endpoint)는 그 API의 주소 하나를 뜻하며 <code>/features/u1/v1</code>이 한 예입니다.</p>
+    <p>아래 콘솔은 요청과 응답을 주고받는 칸으로, 왼쪽에 요청을 적어 보내면 오른쪽에 서버의 응답이 나옵니다. 요청 본문과 응답은 모두 JSON으로 오가는데, JSON은 중괄호와 따옴표로 키와 값을 적는 텍스트 형식이라 사람도 프로그램도 읽을 수 있습니다.</p>
+    <p>원본 랩에서는 모든 엔드포인트의 요청과 응답 모양이 API 문서(Scalar)에 모여 있고 그 문서 안에서 요청을 바로 보내 볼 수도 있습니다. 이 랩의 API 서버는 FastAPI로 만들었는데, FastAPI는 엔드포인트마다 요청과 응답의 모양을 적어 두는 표준 형식인 OpenAPI 명세(<code>/openapi.json</code>)를 코드에서 자동으로 만들어 줍니다. Scalar는 이 명세를 그려 주는 문서 화면이며 FastAPI가 함께 만드는 /docs와 /redoc도 같은 명세를 보여 줍니다.</p>
+    <ol class="howto">
+      <li><b>엔드포인트 선택</b> 맨 위 목록에서 엔드포인트를 하나 고르면 메서드, 경로, 본문 칸이 실제 값으로 채워지고, 목록 바로 아래에는 그 엔드포인트가 하는 일을 설명하는 한 줄이 나옵니다. <span class="see">가상 랩은 목록에 있는 예시 요청만 답하는데, 예를 들어 목록에서 <code>POST /features/batch</code>를 고르고 본문의 pairs를 [["f39", "m09"]]로 바꿔 보내면 유진(f39)이 SNL(m09)을 본 시청 기록의 피처가 돌아오고 그 안에 playtime_sec 346과 completed 0이 들어 있습니다.</span></li>
+      <li><b>보내기</b> 왼쪽 칸에 적힌 요청을 API에 보냅니다. <span class="see">응답이 오면 오른쪽 위 상태 줄에 상태 코드, 응답 형식, 크기가 표시되고 그 아래 칸에 서버가 돌려준 JSON이 나옵니다.</span></li>
+      <li><b>원본 랩의 터미널에서 같은 요청</b> 왼쪽 칸에 만든 요청을 curl 명령으로 옮겨 보여 주는데, curl은 터미널에서 HTTP 요청을 보낼 때 쓰는 명령입니다. <span class="see">이 명령을 복사해 원본 랩의 터미널에 붙여 넣으면 화면에서 보낸 것과 같은 응답이 돌아옵니다. 이처럼 API는 화면이 없어도 명령 한 줄로 호출할 수 있습니다.</span></li>
+      <li><b>최근 요청 기록</b> 이 페이지에서 보낸 요청은 오른쪽 아래 기록에 최근 12건까지 쌓이지만 화면이 1초마다 받아 오는 <code>/state</code> 같은 상태 조회는 기록에 넣지 않습니다. <span class="see">기록에서 한 줄을 누르면 그때 주고받은 요청과 응답이 위 칸에 다시 펼쳐지고 그대로 한 번 더 보낼 수 있습니다.</span></li>
+    </ol>
+    <p class="goal"><b>학습 목표</b> 요청을 이루는 네 부분(메서드, 경로, 본문, 헤더)과 응답의 상태 코드, 본문을 보고 각각 무슨 뜻인지 읽어 낼 수 있습니다. 또 단건 엔드포인트와 배치 엔드포인트의 차이, 실패를 상태 코드로 알리는 방식과 폴백으로 답하는 방식의 차이를 설명할 수 있습니다.</p>
+    <details class="more why" open><summary>설명 — 요청과 응답 읽는 법</summary><div><ul>
+      <li><b>메서드</b>: HTTP 요청은 메서드, 경로, 본문, 헤더 네 부분으로 이루어지며 그중 메서드(method)는 요청의 종류를 나타냅니다. 이 콘솔에서는 GET과 POST를 쓰는데, GET은 값을 읽기 위한 메서드라 원칙적으로 서버의 데이터를 바꾸지 않습니다. GET 요청의 조건은 <code>/recommend/u1?k=5</code>처럼 주소 뒤에 붙여 보내고, 서버의 값을 바꾸거나 JSON 본문을 함께 보내야 할 때는 POST를 씁니다. 랩 API에는 GET과 POST 말고 카탈로그 DB의 영상에 지움 표시를 하는 DELETE 엔드포인트(<code>/catalog/videos/{video_id}</code>)도 1개 있습니다.</li>
+      <li><b>경로, 본문, 헤더</b>: 경로(path)는 요청이 어느 엔드포인트로 갈지 정하는 부분으로, 예를 들어 <code>/features/u1/v1</code>은 사용자 u1이 영상 v1을 본 시청 기록(사용자 한 명이 영상 하나를 본 기록)의 피처를 읽어 오는 경로입니다. 본문(body)은 POST 요청과 함께 보내는 JSON이고 헤더(header)는 요청에 덧붙이는 정보로, 본문이 JSON이라는 표시(Content-Type: application/json)도 헤더에 들어갑니다.</li>
+      <li><b>상태 코드</b>: 서버가 돌려주는 응답은 상태 코드와 본문으로 나뉘며 상태 코드(status code)는 요청이 어떻게 처리됐는지 알려 주는 세 자리 숫자입니다. 200은 성공, 400은 요청 자체가 잘못된 경우, 404는 찾는 엔드포인트나 대상이 없는 경우, 422는 보낸 값이 정해진 모양(스키마)과 맞지 않는 경우이고, 500은 서버 내부에서 오류가 난 경우, 502는 모델 서버처럼 뒤에 있는 서버에 연결하지 못한 경우입니다. 예를 들어 <code>/recommend/u1?k=abc</code>처럼 숫자 자리에 글자를 보내면 422가 돌아오고 응답의 error 칸에는 schema_invalid가 적혀 있습니다.</li>
+      <li><b>폴백</b>: 폴백(fallback)은 뒤 서버가 실패했을 때 오류를 돌려주는 대신 덜 좋은 답이라도 200으로 내주는 방식입니다. 그래서 상태 코드만 봐서는 폴백인지 알 수 없으며 추천 응답에서는 source 값이 fallback이면 폴백으로 답했다는 뜻입니다.</li>
+      <li><b>걸린 시간</b>: 원본 랩에서 상태 코드 옆에 찍히는 시간은 브라우저가 요청을 보낸 순간부터 응답을 끝까지 받을 때까지 측정한 시간입니다. 괄호 안의 「서버 안」 시간은 서버가 자기 처리 시간을 직접 측정해 응답 헤더 X-Response-Time-ms에 적어 보낸 값입니다. 그래서 브라우저가 측정한 시간에서 서버 처리 시간을 빼면 네트워크를 오가는 데 걸린 시간이 나옵니다. 가상 랩은 브라우저 안에서 답하므로 이 시간을 표시하지 않습니다.</li>
+      <li><b>스키마</b>: 스키마(schema)는 엔드포인트마다 주고받는 필드의 이름과 자료형을 정해 둔 명세이며 엔드포인트별 스키마는 원본 랩의 /docs에서 확인할 수 있습니다.</li>
+      <li><b>다시 보내기</b>: 문제가 된 요청은 curl 명령을 복사해 원본 랩의 터미널에서 그대로 실행하거나, 이 페이지에서 보낸 요청이라면 오른쪽 아래 기록에서 그 줄을 눌러 다시 보낼 수 있습니다.</li>
+    </ul></div></details>
+    <div class="console">
+      <div class="c-req">
+        <div class="c-row"><select id="c-preset" class="inp grow" aria-label="엔드포인트 고르기"></select></div>
+        <p class="c-what" id="c-what"></p>
+        <div class="c-row">
+          <select id="c-method" class="inp" aria-label="메서드"><option>GET</option><option>POST</option></select>
+          <input id="c-path" class="inp grow" aria-label="경로" value="/features/u1/v1">
+          <button id="c-send" class="btn">보내기</button>
+        </div>
+        <div class="c-lab">보내는 JSON <span class="node-s">POST일 때 본문. GET은 비워 둠</span></div>
+        <textarea id="c-body" class="inp code" rows="9" spellcheck="false" aria-label="요청 본문"></textarea>
+        <div class="c-lab">원본 랩의 터미널에서 같은 요청 <span class="node-s">뒤에 | python3 -m json.tool --no-ensure-ascii를 붙이면 줄이 맞춰지고 한글도 그대로 나옴. <a href="#sec-curl">읽는 법</a></span></div>
+        <pre class="raw" id="c-curl"></pre>
+      </div>
+      <div class="c-res">
+        <div class="c-lab">받은 JSON <span id="c-status" class="c-status"></span></div>
+        <pre class="raw tall" id="c-resp">아직 보낸 것 없음</pre>
+        <div class="c-lab">최근 요청 기록 <span class="node-s">이 페이지에서 보낸 최근 12건. 누르면 위에 펼쳐짐</span></div>
+        <div class="c-log" id="c-log"><p class="empty">아직 없음</p></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="panel" id="sec-curl">
+    <h2>curl 명령 읽는 법 <span class="no">인자와 문법</span></h2>
+    <p class="say lead"><b>curl 명령을 복사해 원본 랩의 터미널에 붙여 넣으면 화면에서 보낸 것과 같은 요청이 나가므로, 화면 없이 API를 확인하거나 문제가 된 요청을 그대로 다시 보내 볼 때 씁니다.</b> 아래 그림은 위 콘솔의 「모델」 그룹에서 <code>POST /model/predict-pair</code>를 고르면 만들어지는 명령 세 줄에, 응답 JSON을 줄 맞춰 출력하는 마지막 줄(<code>| python3 -m json.tool --no-ensure-ascii</code>)을 덧붙인 것입니다. 옵션은 하이픈(-)으로 시작하고 옵션의 값은 바로 뒤에 이어 씁니다. 줄 끝의 역슬래시(\)는 길어진 명령 하나를 여러 줄에 나눠 적었다는 표시입니다.</p>
+    <div class="curl-fig">
+    <svg id="curl-svg" viewBox="0 0 1200 760" role="img" aria-labelledby="cf-title">
+      <title id="cf-title">curl 명령 네 줄과 부분마다의 뜻입니다. curl은 HTTP 요청을 보내는 명령이고 -s는 진행 표시를 숨깁니다. -X POST는 메서드, 주소는 서버와 엔드포인트 경로, -H는 본문 형식을 알리는 헤더, -d는 보낼 JSON 본문입니다. 줄 끝 역슬래시는 다음 줄로 이어 쓰는 표시입니다. 파이프 뒤 json.tool은 응답 JSON을 줄 맞춰 출력하고 --no-ensure-ascii는 한글을 그대로 출력합니다.</title>
+      <rect class="cf-paper" x="286" y="296" width="652" height="222"/>
+      <text class="cf-code" x="300" y="330" xml:space="preserve">curl -s -X POST 'http://localhost:8000/model/predict-pair' \</text>
+      <text class="cf-code" x="300" y="385" xml:space="preserve">  -H 'Content-Type: application/json' \</text>
+      <text class="cf-code" x="300" y="440" xml:space="preserve">  -d '{"pairs":[["u1","v1"],["f00","m01"]]}' \</text>
+      <text class="cf-code" x="300" y="495" xml:space="preserve">  | python3 -m json.tool --no-ensure-ascii</text>
+      <g id="cf-marks"></g>
+      <g class="cf-hand">
+        <text id="l-curl" class="cf-b" x="40" y="244">HTTP 요청을 보내는 명령</text>
+        <text id="l-s" class="cf-c" x="196" y="152">진행 표시 숨김</text>
+        <text id="l-X" class="cf-a" x="380" y="84">메서드. 빼면 GET</text>
+        <text id="l-host" class="cf-b" x="470" y="180">서버: 원본 랩의 8000번 포트</text>
+        <text id="l-path1" class="cf-b" x="744" y="112">엔드포인트 경로</text>
+        <text id="l-path2" class="cf-b" x="744" y="138">[사용자, 영상]마다 점수 계산</text>
+        <text id="l-bs1" class="cf-c" x="958" y="304">\ : 줄 이어 쓰기</text>
+        <text id="l-bs2" class="cf-c" x="958" y="330">뒤에 빈칸 있으면 끊김</text>
+        <text id="l-H" class="cf-a" x="274" y="391" text-anchor="end">헤더: 본문 형식 알림</text>
+        <text id="l-d" class="cf-a" x="274" y="446" text-anchor="end">본문: 서버에 보낼 JSON</text>
+        <text id="l-pipe" class="cf-c" x="274" y="501" text-anchor="end">앞 출력을 뒤 명령에 넘김</text>
+        <text id="l-pair1" class="cf-a" x="956" y="474">한 건 = [사용자, 영상]</text>
+        <text id="l-pair2" class="cf-a" x="956" y="500">한 건에 점수 하나</text>
+        <text id="l-tool" class="cf-c" x="345" y="566">JSON을 줄 맞춰 출력</text>
+        <text id="l-noa" class="cf-c" x="575" y="604">한글을 \uXXXX 대신 그대로</text>
+        <text class="cf-c cf-small" x="575" y="630">파이썬 3.9부터</text>
+        <text class="cf-ink" x="956" y="566">돌아오는 것</text>
+        <text class="cf-ink2" x="956" y="596"><tspan class="cf-mono">items</tspan>에 한 건씩</text>
+        <text class="cf-ink2" x="956" y="626"><tspan class="cf-mono">score</tspan> = 끝까지 볼 확률</text>
+      </g>
+      <g class="cf-note">
+        <text x="40" y="684">짧은 이름과 긴 이름  <tspan class="cf-mono">-s --silent   -X --request   -H --header   -d --data</tspan></text>
+        <text x="40" y="716">작은따옴표 ' ' 안은 셸이 해석하지 않음. 그래서 JSON의 큰따옴표를 그대로 씀</text>
+        <text x="40" y="748"><tspan class="cf-mono">-d</tspan>가 있으면 <tspan class="cf-mono">-X POST</tspan>를 빼도 POST. 옵션 순서는 자유</text>
+        <text class="cf-b" x="912" y="684">꼭 필요</text>
+        <text class="cf-a" x="912" y="716">요청 내용</text>
+        <text class="cf-c" x="912" y="748">보기 편하게, 빼도 됨</text>
+      </g>
+    </svg>
+    </div>
+    <p class="hint"><b>본문 읽는 법</b>: 본문의 pairs에는 점수를 매길 [사용자, 영상]을 한 건씩 나열하는데, 유진이 SNL을 끝까지 볼 확률이 궁금하다면 이 목록에 <code>["f39", "m09"]</code> 한 건을 넣어 보내면 됩니다.</p>
+    <p class="hint"><b>돌아오는 것</b>: 응답의 items에는 보낸 건마다 score가 하나씩 담겨 오며 score는 그 사용자가 그 영상을 끝까지 볼 확률(완주 확률)을 뜻합니다. 이 점수는 API가 피처 200차원을 만들어 보내면 모델 서버(cp-model)가 계산하므로, 모델 서버에 연결하지 못하면 502가 돌아옵니다.</p>
+    <script>
+    // curl 명령 그림 — 글자 위치를 측정해서 손으로 그은 듯한 밑줄과 화살표를 붙인다. 글꼴이 늦게 오면 다시 그린다
+    (function curlFigure() {
+      const svg = document.getElementById("curl-svg"); if (!svg) return;
+      const NS = "http://www.w3.org/2000/svg";
+      const code = Array.from(svg.querySelectorAll(".cf-code"));
+      const marks = svg.querySelector("#cf-marks");
+      // [줄, 시작 글자, 글자 수, 색] — 색은 b 꼭 필요, a 요청 내용, c 보기 편하게
+      const TOK = {
+        curl: [0, 0, 4, "b"], s: [0, 5, 2, "c"], X: [0, 8, 7, "a"], host: [0, 17, 21, "b"], path: [0, 38, 19, "b"], bs1: [0, 59, 1, "c"],
+        H: [1, 2, 35, "a"], Hf: [1, 2, 2, "a"], bs2: [1, 38, 1, "c"],
+        d: [2, 2, 42, "a"], df: [2, 2, 2, "a"], pair: [2, 16, 11, "a"], bs3: [2, 45, 1, "c"],
+        pipe: [3, 2, 1, "c"], tool: [3, 4, 20, "c"], noa: [3, 25, 17, "c"],
+      };
+      const UNDER = ["curl", "s", "X", "host", "path", "H", "d", "pipe", "tool", "noa"];
+      const RINGS = ["pair", "bs1", "bs2", "bs3"];
+      // [글 id, 글의 어느 변, 변 위 비율, 가리킬 부분, 부분의 어느 변, 휘는 정도 dx dy]
+      const ARROWS = [
+        ["l-curl", "b", .82, "curl", "t", [-18, 6]],
+        ["l-s", "b", .78, "s", "t", [-14, 0]],
+        ["l-X", "b", .26, "X", "t", [-14, 0]],
+        ["l-host", "b", .42, "host", "t", [12, 0]],
+        ["l-path2", "b", .28, "path", "t", [-12, 0]],
+        ["l-bs1", "l", .55, "bs1", "r", [0, -8]],
+        ["l-bs2", "l", .35, "bs2", "r", [40, 32]],
+        ["l-bs2", "l", .85, "bs3", "r", [52, 40]],
+        ["l-H", "r", .55, "Hf", "l", [0, -4]],
+        ["l-d", "r", .55, "df", "l", [0, -4]],
+        ["l-pipe", "r", .55, "pipe", "l", [0, -4]],
+        ["l-pair1", "l", .55, "pair", "b", [-40, 16]],
+        ["l-tool", "t", .45, "tool", "b", [-6, 0]],
+        ["l-noa", "t", .3, "noa", "b", [6, 0]],
+      ];
+      let seed = 7;
+      const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
+      const j = (k) => (rnd() - 0.5) * 2 * k;
+      const f = (n) => n.toFixed(1);
+      function box(key) {
+        const [li, st, n, c] = TOK[key], t = code[li];
+        const x0 = t.getStartPositionOfChar(st).x, x1 = t.getEndPositionOfChar(st + n - 1).x;
+        const y = parseFloat(t.getAttribute("y"));
+        return { l: x0, r: x1, cx: (x0 + x1) / 2, t: y - 13, b: y + 5, cy: y - 5, c };
+      }
+      function add(d, cls) { const p = document.createElementNS(NS, "path"); p.setAttribute("d", d); p.setAttribute("class", cls); marks.appendChild(p); }
+      function wob(x1, y1, x2, y2, k) { return `M${f(x1 + j(1))},${f(y1 + j(1))} Q${f((x1 + x2) / 2 + j(k))},${f((y1 + y2) / 2 + j(k))} ${f(x2 + j(1))},${f(y2 + j(1))}`; }
+      function underline(key) {
+        const b = box(key), y = b.b + 3;
+        add(wob(b.l - 1, y, b.r + 1, y + j(1.5), 2.2), `cf-line cf-s${b.c}`);
+        add(wob(b.l + 3, y + 2.5, b.r - 2, y + 2, 2), `cf-line thin cf-s${b.c}`);
+      }
+      function ring(key) {
+        const b = box(key), cx = b.cx, cy = (b.t + b.b) / 2, rx = (b.r - b.l) / 2 + 7, ry = 15;
+        for (let k = 0; k < 2; k++) {
+          const pts = []; for (let i = 0; i <= 9; i++) { const a = -2.2 + i * (Math.PI * 2 + 0.5) / 9; pts.push([cx + Math.cos(a) * (rx + j(2)), cy + Math.sin(a) * (ry + j(1.5))]); }
+          let d = `M${f(pts[0][0])},${f(pts[0][1])}`;
+          for (let i = 1; i < pts.length - 1; i += 2) d += ` Q${f(pts[i][0])},${f(pts[i][1])} ${f(pts[i + 1][0])},${f(pts[i + 1][1])}`;
+          add(d, `cf-line ${k ? "thin " : ""}cf-s${b.c}`);
+        }
+      }
+      function side(bb, s, t) {
+        if (s === "b") return [bb.x + bb.width * t, bb.y + bb.height + 3];
+        if (s === "t") return [bb.x + bb.width * t, bb.y - 3];
+        if (s === "l") return [bb.x - 5, bb.y + bb.height * t];
+        return [bb.x + bb.width + 5, bb.y + bb.height * t];
+      }
+      function aim(b, s) {
+        if (s === "t") return [b.cx, b.t - 5];
+        if (s === "b") return [b.cx, b.b + 12];
+        if (s === "l") return [b.l - 6, b.cy];
+        return [b.r + (TOK.bs1 && b.r - b.l < 14 ? 12 : 6), b.cy];
+      }
+      function arrow([id, fs, ft, to, ts, bend]) {
+        const lab = svg.querySelector("#" + id); if (!lab) return;
+        const [x1, y1] = side(lab.getBBox(), fs, ft), b = box(to), [x2, y2] = aim(b, ts);
+        const cx = (x1 + x2) / 2 + bend[0] + j(3), cy = (y1 + y2) / 2 + bend[1] + j(3), cls = `cf-line cf-s${b.c}`;
+        add(`M${f(x1)},${f(y1)} Q${f(cx)},${f(cy)} ${f(x2)},${f(y2)}`, cls);
+        const a = Math.atan2(y2 - cy, x2 - cx), L = 11;
+        [-0.45, 0.45].forEach((d) => add(`M${f(x2)},${f(y2)} L${f(x2 - L * Math.cos(a + d) + j(1))},${f(y2 - L * Math.sin(a + d) + j(1))}`, cls));
+      }
+      function paper() {
+        const x0 = 286, y0 = 296, x1 = 938, y1 = 518;
+        [[x0, y0, x1, y0], [x1, y0, x1, y1], [x1, y1, x0, y1], [x0, y1, x0, y0]].forEach(([a, b, c, d]) => add(wob(a + j(3), b + j(2), c + j(3), d + j(2), 3), "cf-edge"));
+      }
+      function legend() {
+        [["b", 676], ["a", 708], ["c", 740]].forEach(([c, y]) => { add(wob(850, y, 896, y + j(2), 2), `cf-line cf-s${c}`); add(wob(852, y + 3, 894, y + 2, 2), `cf-line thin cf-s${c}`); });
+      }
+      function draw() {
+        if (!code.length || !code[0].getNumberOfChars()) return;
+        marks.textContent = ""; seed = 7;
+        paper(); UNDER.forEach(underline); RINGS.forEach(ring); ARROWS.forEach(arrow); legend();
+      }
+      draw();
+      if (document.fonts && document.fonts.ready) document.fonts.ready.then(draw);
+    })();
+    </script>
+  </section>
+
+  <section class="panel" id="sec-json">
+    <h2>JSON 문법 <span class="no">요청과 응답 본문의 모양</span></h2>
+    <p class="say lead"><b>JSON은 쉼표 하나만 빠져도 서버가 본문을 읽지 못하므로, 요청을 손으로 쓸 때는 문법부터 맞춰야 합니다.</b> 위 콘솔도 보내기 전에 본문의 JSON 문법을 검사해서 틀린 곳이 있으면 요청을 보내지 않고 상태 줄에 문법 오류를 띄웁니다. 아래 그림은 모델 API의 <code>POST /model-api/v0/score-all</code>에 보내는 요청 본문이며 번호 순서대로 읽으면 JSON 문법의 대부분을 볼 수 있습니다.</p>
+    <div class="curl-fig">
+    <svg id="json-svg" viewBox="0 0 1200 790" role="img" aria-labelledby="jf-title">
+      <title id="jf-title">JSON 요청 본문 열 줄과 번호별 문법입니다. 중괄호는 객체, 키는 큰따옴표 문자열이고 콜론 앞은 키, 뒤는 값입니다. 문자열은 큰따옴표로 감싸고 쉼표로 항목을 나눕니다. 숫자는 따옴표 없이 쓰고 true와 false는 참과 거짓, null은 값 없음입니다. 대괄호는 배열이고 마지막 항목 뒤에는 쉼표가 없습니다.</title>
+      <rect class="cf-paper" x="40" y="100" width="700" height="472"/>
+      <text class="cf-code jf-code" x="62" y="150" xml:space="preserve">{</text>
+      <text class="cf-code jf-code" x="62" y="194" xml:space="preserve">  "requests": [</text>
+      <text class="cf-code jf-code" x="62" y="238" xml:space="preserve">    {</text>
+      <text class="cf-code jf-code" x="62" y="282" xml:space="preserve">      "user_id": "u2",</text>
+      <text class="cf-code jf-code" x="62" y="326" xml:space="preserve">      "user_id_type": "COOKIE",</text>
+      <text class="cf-code jf-code" x="62" y="370" xml:space="preserve">      "context": { "hour": 21, "is_holiday": false, "age_group": null },</text>
+      <text class="cf-code jf-code" x="62" y="414" xml:space="preserve">      "video_pool": ["v0000", "v0001", "ghost"]</text>
+      <text class="cf-code jf-code" x="62" y="458" xml:space="preserve">    }</text>
+      <text class="cf-code jf-code" x="62" y="502" xml:space="preserve">  ]</text>
+      <text class="cf-code jf-code" x="62" y="546" xml:space="preserve">}</text>
+      <g id="jf-marks"></g>
+      <g class="cf-hand">
+        <text class="cf-ink" x="776" y="72">번호별 뜻</text>
+        <g class="jf-li"><circle class="jf-dot jf-db" cx="796" cy="128" r="13"/><text class="jf-num" x="796" y="135" text-anchor="middle">1</text><text class="cf-b" x="822" y="136">{ } 객체. 키와 값을 담음</text></g>
+        <g class="jf-li"><circle class="jf-dot jf-da" cx="796" cy="170" r="13"/><text class="jf-num" x="796" y="177" text-anchor="middle">2</text><text class="cf-a" x="822" y="178">키. 늘 큰따옴표 문자열</text></g>
+        <g class="jf-li"><circle class="jf-dot jf-dc" cx="796" cy="212" r="13"/><text class="jf-num" x="796" y="219" text-anchor="middle">3</text><text class="cf-c" x="822" y="220">: 앞은 키, 뒤는 값</text></g>
+        <g class="jf-li"><circle class="jf-dot jf-da" cx="796" cy="254" r="13"/><text class="jf-num" x="796" y="261" text-anchor="middle">4</text><text class="cf-a" x="822" y="262">문자열. 큰따옴표로 감쌈</text></g>
+        <g class="jf-li"><circle class="jf-dot jf-dc" cx="796" cy="296" r="13"/><text class="jf-num" x="796" y="303" text-anchor="middle">5</text><text class="cf-c" x="822" y="304">쉼표로 다음 항목과 나눔</text></g>
+        <g class="jf-li"><circle class="jf-dot jf-da" cx="796" cy="338" r="13"/><text class="jf-num" x="796" y="345" text-anchor="middle">6</text><text class="cf-a" x="822" y="346">숫자. 따옴표 없이</text></g>
+        <g class="jf-li"><circle class="jf-dot jf-da" cx="796" cy="380" r="13"/><text class="jf-num" x="796" y="387" text-anchor="middle">7</text><text class="cf-a" x="822" y="388">true, false. 참과 거짓</text></g>
+        <g class="jf-li"><circle class="jf-dot jf-da" cx="796" cy="422" r="13"/><text class="jf-num" x="796" y="429" text-anchor="middle">8</text><text class="cf-a" x="822" y="430">null. 값이 없음</text></g>
+        <g class="jf-li"><circle class="jf-dot jf-db" cx="796" cy="464" r="13"/><text class="jf-num" x="796" y="471" text-anchor="middle">9</text><text class="cf-b" x="822" y="472">[ ] 배열. 순서 있는 목록</text></g>
+        <g class="jf-li"><circle class="jf-dot jf-dc" cx="796" cy="506" r="13"/><text class="jf-num" x="796" y="513" text-anchor="middle">10</text><text class="cf-c" x="822" y="514">마지막 항목 뒤에는 쉼표 없음</text></g>
+      </g>
+      <g class="cf-note">
+        <text x="40" y="636">주석(// 메모)은 쓸 수 없음. 문자열은 작은따옴표 ' '로 감쌀 수 없음</text>
+        <text x="40" y="672"><tspan class="cf-mono">21</tspan>과 <tspan class="cf-mono">"21"</tspan>은 다른 값. 따옴표가 붙으면 숫자가 아니라 문자열</text>
+        <text x="40" y="708">빈칸과 줄바꿈은 뜻이 없음. 위 curl의 <tspan class="cf-mono">{"pairs":[["u1","v1"]]}</tspan>처럼 한 줄로 써도 같은 JSON</text>
+        <text x="40" y="744">키 이름과 값의 종류는 API마다 정해져 있음. 이 요청의 규칙은 <tspan class="cf-mono">/openapi.json</tspan>에 있음</text>
+        <text class="cf-b" x="912" y="636">구조</text>
+        <text class="cf-a" x="912" y="672">키와 값</text>
+        <text class="cf-c" x="912" y="708">문장부호 규칙</text>
+      </g>
+    </svg>
+    </div>
+    <p class="hint"><b>이 본문의 뜻</b>: requests는 사용자 한 명당 요청 하나씩을 담는 배열이며 이 예시에는 사용자 u2의 요청 하나만 들어 있습니다. user_id_type은 user_id가 어떤 종류의 ID인지 알려 주는 값으로, 여기서는 COOKIE이므로 u2는 쿠키 ID입니다. context의 age_group처럼 null로 보낸 값은 서버가 UNKNOWN 같은 기본값으로 채워 넣습니다. video_pool에는 점수를 매길 영상을 나열하는데, 그중 ghost는 영상 저장소에 없는 이름이라서 아래 디버그 절의 응답에서 점수가 null로 나옵니다.</p>
+    <script>
+    // JSON 그림 — 글자 위치를 측정해서 손으로 그은 듯한 밑줄, 동그라미, 번호를 붙인다. 글꼴이 늦게 오면 다시 그린다
+    (function jsonFigure() {
+      const svg = document.getElementById("json-svg"); if (!svg) return;
+      const NS = "http://www.w3.org/2000/svg";
+      const code = Array.from(svg.querySelectorAll(".jf-code"));
+      const marks = svg.querySelector("#jf-marks");
+      // [번호, 줄, 찾을 글자, 색, 표시] — 표시는 u 밑줄, o 동그라미
+      const TOK = [
+        [1, 0, "{", "b", "o"], [2, 3, '"user_id"', "a", "u"], [3, 3, ":", "c", "o"], [4, 3, '"u2"', "a", "u"], [5, 3, ",", "c", "o"],
+        [6, 5, "21", "a", "u"], [7, 5, "false", "a", "u"], [8, 5, "null", "a", "u"], [9, 6, '["v0000", "v0001", "ghost"]', "b", "u"], [10, 6, "]", "c", "o", true],
+      ];
+      let seed = 11;
+      const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
+      const j = (k) => (rnd() - 0.5) * 2 * k;
+      const f = (n) => n.toFixed(1);
+      function box(li, needle, last) {
+        const t = code[li], s = t.textContent;
+        const st = last ? s.lastIndexOf(needle) : s.indexOf(needle);
+        const x0 = t.getStartPositionOfChar(st).x, x1 = t.getEndPositionOfChar(st + needle.length - 1).x;
+        const y = parseFloat(t.getAttribute("y"));
+        return { l: x0, r: x1, cx: (x0 + x1) / 2, t: y - 13, b: y + 5, y };
+      }
+      function add(tag, attrs) { const e = document.createElementNS(NS, tag); Object.entries(attrs).forEach(([k, v]) => e.setAttribute(k, v)); marks.appendChild(e); return e; }
+      function wob(x1, y1, x2, y2, k) { return `M${f(x1 + j(1))},${f(y1 + j(1))} Q${f((x1 + x2) / 2 + j(k))},${f((y1 + y2) / 2 + j(k))} ${f(x2 + j(1))},${f(y2 + j(1))}`; }
+      function underline(b, c) {
+        const y = b.b + 3;
+        add("path", { d: wob(b.l - 1, y, b.r + 1, y + j(1.5), 2.2), class: `cf-line cf-s${c}` });
+        add("path", { d: wob(b.l + 3, y + 2.5, b.r - 2, y + 2, 2), class: `cf-line thin cf-s${c}` });
+      }
+      function ring(b, c) {
+        const cx = b.cx, cy = (b.t + b.b) / 2, rx = (b.r - b.l) / 2 + 8, ry = 14;
+        for (let k = 0; k < 2; k++) {
+          const pts = []; for (let i = 0; i <= 9; i++) { const a = -2.2 + i * (Math.PI * 2 + 0.5) / 9; pts.push([cx + Math.cos(a) * (rx + j(2)), cy + Math.sin(a) * (ry + j(1.5))]); }
+          let d = `M${f(pts[0][0])},${f(pts[0][1])}`;
+          for (let i = 1; i < pts.length - 1; i += 2) d += ` Q${f(pts[i][0])},${f(pts[i][1])} ${f(pts[i + 1][0])},${f(pts[i + 1][1])}`;
+          add("path", { d, class: `cf-line ${k ? "thin " : ""}cf-s${c}` });
+        }
+      }
+      function badge(n, x, y, c) {
+        add("circle", { cx: f(x + j(1)), cy: f(y + j(1)), r: "11", class: `jf-dot jf-d${c}` });
+        const t = add("text", { x: f(x), y: f(y + 6), class: "jf-num", "text-anchor": "middle" }); t.textContent = n;
+      }
+      function paper() {
+        const x0 = 40, y0 = 100, x1 = 740, y1 = 572;
+        [[x0, y0, x1, y0], [x1, y0, x1, y1], [x1, y1, x0, y1], [x0, y1, x0, y0]].forEach(([a, b, c, d]) => add("path", { d: wob(a + j(3), b + j(2), c + j(3), d + j(2), 3), class: "cf-edge" }));
+      }
+      function draw() {
+        if (!code.length || !code[0].getNumberOfChars()) return;
+        marks.textContent = ""; seed = 11;
+        paper();
+        TOK.forEach(([n, li, needle, c, kind, last]) => {
+          const b = box(li, needle, last);
+          if (kind === "u") underline(b, c); else ring(b, c);
+          // 번호는 글자 바로 위 줄 사이에. 마지막 쉼표 자리는 글자 오른쪽에
+          if (n === 10) badge(n, b.r + 34, b.y - 5, c);
+          else badge(n, kind === "u" ? b.l + 10 : b.cx, b.y - 29, c);
+        });
+      }
+      draw();
+      if (document.fonts && document.fonts.ready) document.fonts.ready.then(draw);
+    })();
+    </script>
+  </section>
+
+  <section class="panel" id="sec-debug">
+    <h2>API 디버그 모드 <span class="no">?debug=1이 하는 일과 쓰는 때</span></h2>
+    <p class="say lead"><b>추천 점수가 이상할 때 응답에 찍힌 점수만 봐서는 모델에 어떤 값이 들어갔는지 알 수 없으므로, 디버그 모드를 켜서 모델에 들어간 값까지 응답으로 받아 봅니다.</b> 디버그 모드는 서버가 안에서 계산한 값을 평소 응답에 덧붙여 돌려주게 하는 스위치입니다. 이 랩의 모델 API는 주소 끝에 <code>?debug=1</code>을 붙이면 결과마다 <code>debug</code> 칸이 추가되고, 그 안에 모델에 실제로 들어간 값(user)과 처리 메모(notes)가 담겨 옵니다. 서버는 점수를 다 계산한 다음에 debug 칸을 덧붙이기만 하므로 디버그를 켜도 점수는 바뀌지 않습니다.</p>
+    <ol class="howto">
+      <li><b>「모델 API 디버그」</b> 위 콘솔의 엔드포인트 목록에서 이 그룹에 든 <code>POST /model-api/v0/score-all?debug=1</code>을 고르고 보내기를 누릅니다. <span class="see">응답의 results를 보면 결과마다 debug 칸이 하나씩 더 붙어 있습니다.</span></li>
+      <li><b>?debug=1 빼고 다시</b> 경로 끝에서 ?debug=1만 지운 뒤 같은 요청을 한 번 더 보냅니다. <span class="see">p_play 값은 앞의 응답과 같고 debug 칸만 빠져 있습니다.</span></li>
+    </ol>
+    <div class="dbg-two">
+      <div><div class="c-lab">보통 응답 <span class="node-s">POST /model-api/v0/score-all의 결과 하나</span></div>
+<pre class="raw">{
+  "user_id": "u2",
+  "model_version": "two-tower-v3",
+  "target_video_ids": ["v0000", "v0001", "ghost"],
+  "p_play": [0.3815, 0.4119, null],
+  "unknown_items": 1
+}</pre></div>
+      <div><div class="c-lab">디버그로 더 붙는 칸 <span class="node-s">?debug=1이면 결과마다 debug</span></div>
+<pre class="raw">{
+  "debug": {
+    "user": {
+      "age_group": "UNKNOWN",
+      "device_type": "UNKNOWN",
+      "platform": "UNKNOWN",
+      "hour": 6,
+      "history": [],
+      "ext_embedding": [0.0, 0.0, 0.0, 0.0]
+    },
+    "notes": {
+      "history_source": "request",
+      "history_used": 0,
+      "ext": "missing"
+    }
+  }
+}</pre></div>
+    </div>
+    <p class="hint"><b>debug 칸 읽는 법</b>: 이 요청에는 연령대, 기기, 플랫폼, 시청 히스토리, 외부 임베딩이 담기지 않았기 때문에 모델에는 기본값이 들어갔습니다. age_group, device_type, platform에는 UNKNOWN이, history에는 빈 목록이, ext_embedding에는 0 벡터가 채워졌고 notes의 ext 값 missing은 요청에 외부 임베딩이 없었다는 표시입니다. 외부 임베딩(ext_embedding)은 다른 모델이 만든 사용자 벡터로, 실제로는 숫자 16개이지만 위 예시에서는 4개만 남기고 줄였습니다. 두 상자는 실제 응답에서 일부 키만 옮긴 것이고 p_play도 소수점 아래 6자리를 4자리로 줄여 적었습니다.</p>
+    <p class="hint"><b>hour와 ghost</b>: 콘솔의 「모델 API 디버그」 그룹에 든 요청은 context에 hour를 적지 않고 요청 시각(request_ts)만 보내므로, 서버가 그 시각을 UTC 기준으로 계산한 시(時)를 hour에 넣습니다. 위 응답의 6이 그렇게 들어간 값이라 한국 시각과는 다르게 나오고 요청을 보내는 시각에 따라 달라집니다. 반대로 JSON 절의 그림처럼 hour 21을 직접 적어 보내면 21이 그대로 들어갑니다. ghost는 영상 저장소에 없는 영상이라 p_play의 마지막 값이 null로 나오고 unknown_items도 1이 됩니다. 점수가 이상해 보이면 debug 칸부터 확인합니다.</p>
+
+    <h3>보통 켜는 방식</h3>
+    <div class="tw"><table class="read">
+      <thead><tr><th>방식</th><th>예</th><th>특징</th></tr></thead>
+      <tbody>
+        <tr><td>쿼리 파라미터</td><td><code>?debug=1</code></td><td>브라우저 주소창이나 curl에서 주소 끝만 고치면 바로 켤 수 있어 가장 널리 쓰입니다. 이 랩도 이 방식을 씁니다</td></tr>
+        <tr><td>요청 헤더</td><td><code>X-Debug: 1</code></td><td>주소는 그대로 두고 헤더만 추가하므로 캐시 키와 접근 로그에 디버그 표시가 덜 남습니다. 게이트웨이가 헤더를 보고 켤 권한이 있는지 확인하기도 쉽습니다</td></tr>
+        <tr><td>별도 엔드포인트</td><td><code>/debug/explain</code></td><td>디버그 전용 응답 모양을 따로 정할 수 있고 운영 응답과 섞이지 않습니다</td></tr>
+        <tr><td>서버 설정</td><td>로그 수준 <code>DEBUG</code>, 환경 변수</td><td>응답은 바꾸지 않고 서버 로그만 자세하게 남깁니다. 설정을 바꾸는 방식에 따라서는 서버를 다시 시작해야 합니다</td></tr>
+      </tbody>
+    </table></div>
+    <p class="hint"><b>표 읽는 법</b>: 쿼리 파라미터는 주소 끝의 ? 뒤에 붙는 이름과 값이고, 캐시 키는 캐시에 저장해 둔 응답을 다시 찾을 때 쓰는 이름으로 보통 요청 주소가 키에 들어갑니다. 게이트웨이(gateway)는 API 서버 앞에서 요청을 먼저 받아 인증과 한도를 검사한 뒤 서버로 넘겨 주는 서버입니다.</p>
+
+    <h3>쓰는 때</h3>
+    <ul>
+      <li><b>점수가 이상할 때</b>: 모델이 실제로 받은 값이 기대한 값과 같은지, 그리고 기본값(UNKNOWN, 0 벡터)으로 대신 채워진 피처가 섞여 있지 않은지 살펴봅니다.</li>
+      <li><b>학습-서빙 불일치 조사</b>: 학습-서빙 불일치(training-serving skew)는 같은 피처가 학습할 때와 서빙할 때 서로 다른 값으로 들어가는 문제입니다. 불일치가 있는지 보려면 서빙 입력(debug.user)과 학습 데이터에서 같은 사용자의 행을 찾아 나란히 놓고 값을 비교합니다.</li>
+      <li><b>새 호출자를 붙일 때</b>: 새 호출자가 보낸 필드를 서버가 제대로 읽었는지, 이름이나 형식이 틀려서 버려진 값은 없는지 확인합니다. notes의 dropped_future는 요청 시각보다 미래라서 버린 히스토리의 개수이고 dropped_old는 너무 오래되어서 버린 히스토리의 개수입니다.</li>
+      <li><b>장애 재현</b>: 문제가 된 요청에 ?debug=1만 붙여 그대로 다시 보낸 뒤 어느 단계에서 값이 바뀌었는지 확인합니다.</li>
+    </ul>
+
+    <h3>운영에서 주의할 점</h3>
+    <ul>
+      <li><b>켜는 권한</b>: 아무나 디버그 모드를 켜지 못하도록 내부 망이나 권한을 받은 호출자에게만 허용하며 이 제한은 보통 게이트웨이에서 걸어 둡니다.</li>
+      <li><b>내부 값과 개인정보</b>: 디버그 응답에는 서버 내부 값과 개인정보가 함께 담기므로 캐시에 저장하지 않고 로그에도 원문 그대로 남기지 않습니다.</li>
+      <li><b>응답 크기와 지연</b>: 디버그를 켜면 응답이 커지고 느려지므로, 평소에는 꺼 두었다가 필요할 때 한 건씩 켭니다.</li>
+      <li><b>같은 점수</b>: 디버그를 켰다는 이유만으로 결과가 달라진다면 디버그 코드에 버그가 있다는 뜻입니다. 이 랩에서도 디버그를 켰을 때와 껐을 때의 점수가 같습니다.</li>
+      <li><b>요청 ID</b>: 요청 ID는 요청 하나하나에 붙이는 고유 번호로, 디버그 응답과 서버 로그를 같은 요청 ID로 이어 볼 수 있도록 디버그 응답에도 함께 남깁니다.</li>
+    </ul>
+    <p class="hint"><a href="lab-pipeline-contract.html#sec-call">모델 API 스펙</a> 페이지의 「엔드포인트 5개 호출」 절에서도 ?debug=1 체크박스를 켜고 끄며 같은 비교를 해 볼 수 있습니다.</p>
+  </section>
+
+  <section class="panel ask">
+    <h2>설계 이유 <span class="no">예상 질문</span></h2>
+    <p class="sec-desc">답을 펼치기 전에 먼저 소리 내어 설명해 본 뒤 펼쳐서 빠진 근거와 숫자를 확인합니다.</p>
+    <details class="qa"><summary>단건 API와 배치 API를 둘 다 두는 이유는 무엇입니까?</summary><div>
+      <p><b>결론</b>: 호출자마다 한 번에 필요한 값의 양이 다르기 때문입니다. 화면은 사용자 한 명의 값 하나만 있으면 되지만, 후보 영상마다 점수를 매겨 순서를 정하는 단계인 랭킹(ranking)은 후보 300개의 값이 한꺼번에 필요합니다.</p>
+      <p><b>원리</b>: 배치 엔드포인트(<code>POST /features/batch</code>)는 명령 여러 개를 모아 Redis와 한 번만 왕복하는 방법인 Redis 파이프라인(pipeline)으로 조회 명령을 한꺼번에 보내므로 왕복 1번에 끝납니다. 반면 단건 조회(<code>GET /features/u1/v1</code>)는 HGETALL로 값을 읽는 왕복과 조회가 몰리는 키(핫키)를 세는 ZINCRBY 왕복을 따로 하므로 응답의 round_trips(Redis에 갔다 온 횟수)가 2로 나오고, 배치 엔드포인트에서는 같은 칸이 1입니다.</p>
+      <p><b>차이의 크기</b>: 단건 호출은 후보가 많을수록 왕복도 그만큼 늘어나기 때문에, 후보를 한꺼번에 다루는 랭킹에서는 배치 엔드포인트를 씁니다(8번 실험).</p>
+    </div></details>
+    <details class="qa"><summary>502, 504, 폴백은 어떻게 다릅니까?</summary><div>
+      <p><b>결론</b>: 502와 504는 실패를 호출자에게 그대로 알리는 반면, 폴백은 실패를 알리는 대신 덜 좋은 답을 200으로 돌려줍니다. 502는 뒤 서버에 연결하지 못했다는 뜻이고 504는 뒤 서버가 정해진 시간 안에 답하지 않았다는 뜻입니다.</p>
+      <p><b>이 랩의 폴백</b>: 추천 엔드포인트(<code>GET /recommend</code>)는 추천 계산이 정해진 시간(기본 200ms) 안에 끝나지 않으면 오류 대신 API 메모리에 둔 인기순 10편 가운데 앞 k편(기본 5편)을 200으로 돌려주고, 폴백으로 답했다는 표시로 응답의 source에 fallback을 적습니다.</p>
+      <p><b>실무의 선택</b>: 사용자가 보는 화면과 이어진 엔드포인트는 빈 화면을 보여 주느니 덜 좋은 답이라도 보여 주는 편이 낫기 때문에 폴백을 씁니다. 반대로 내부 호출에서는 호출자가 직접 다시 시도하거나 다른 방법으로 대처할 수 있도록 보통 상태 코드를 그대로 돌려줍니다. 폴백으로 답할 때는 그 표시(source)를 응답에 남겨 나중에 폴백 비율을 셀 수 있게 합니다.</p>
+    </div></details>
+    <details class="qa"><summary>엔드포인트의 입력과 출력 모양은 누가 정합니까?</summary><div>
+      <p><b>결론</b>: 입력과 출력의 모양은 앞단과 모델 서버 사이의 API 스펙이 정합니다. 여기서 앞단은 추천 서버처럼 모델 API를 호출하는 서버를 말하고, API 스펙은 엔드포인트마다 입력과 출력의 모양을 정리한 문서로 원본 랩에서는 OpenAPI 스키마(/docs)로 적어 둡니다.</p>
+      <p><b>바꿀 때</b>: 이미 배포된 호출자들이 기존 필드를 읽고 있기 때문에, 스펙을 바꿀 때는 필드를 새로 추가하기만 하고 기존 필드는 빼지 않습니다.</p>
+      <p><b>스펙에 들어가는 것</b>: 필드 모양 말고도 타임아웃, 폴백을 어느 쪽이 맡는지, 응답에 담는 model_version까지 스펙에 적습니다. 「다른 팀이 이해할 수 있게 설계」라는 말은 이 API 스펙을 가리킵니다.</p>
+    </div></details>
+  </section>
+<nav class="pn-nav" aria-label="이전 다음"><a href="lab-pipeline-contract.html">← 이전: 모델 API 스펙</a><a href="lab-pipeline-latency.html">다음: 응답 지연 분석 →</a></nav>
+  <p class="source">원본 랩(맥 한 대에 컨테이너로 띄워 실습하던 랩)의 기본 컨테이너 13개 — cp-kafka, cp-kafka-init(토픽을 만들고 끝남), cp-redis, cp-redis-cache, cp-processor, cp-api, cp-batch, cp-trainer, cp-model, cp-model-gunicorn, cp-catalog-db, cp-qdrant, cp-indexer. Flink를 켜면 3개(cp-flink-jm, cp-flink-tm, cp-flink-tm-2)가, 모니터링을 켜면 2개(cp-prometheus, cp-grafana)가, 브라우저 도구를 켜면 5개가 더 생깁니다. 모델을 이미지로 배포하면 cp-model-v2가 하나 더 생깁니다.</p>
+  </main>
+
+  <footer>
+    <div class="footer-content">
+      <p class="footer-text">&copy; 2026 Ad Tech Blog. 한국어로 읽는 애드테크 기술 블로그.</p>
+    </div>
+  </footer>
+
+  <script src="js/main.js"></script>
+  <script src="js/lab-seed-pipeline.js"></script>
+  <script src="js/lab-model-pipeline.js"></script>
+  <script src="js/lab-rec-pipeline.js"></script>
+  <script src="js/lab-sim-pipeline.js"></script>
+  <script src="js/lab-backend.js"></script>
+  <script src="js/lab-guide-data.js"></script>
+  <script src="js/lab-shell.js"></script>
+  <script src="js/lab-pipeline-ui.js"></script>
+  <script src="js/lab-pipeline-depth.js"></script>
+</body>
+
+</html>

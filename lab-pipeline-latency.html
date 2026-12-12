@@ -1,0 +1,562 @@
+<!DOCTYPE html>
+<html lang="ko" data-theme="light" data-lab="pipeline" data-lab-page="latency">
+
+<head><script>(function(){try{var d=document.documentElement,t=localStorage.getItem('theme')||'light';d.setAttribute('data-theme',t);}catch(e){}if(location.search.indexOf('embed=1')>-1)document.documentElement.classList.add('is-embed');})();</script>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>응답 지연 분석 — 파이프라인 랩 — Ad Tech Blog</title>
+  <meta name="description" content="응답 시간을 CPU 시간과 대기 시간으로 나누고 메모리, 디스크, 네트워크의 지연이 어느 자릿수인지를 원본 랩에서 기록한 측정값으로 읽습니다.">
+  <link rel="icon" type="image/svg+xml" href="favicon.svg">
+  <link rel="stylesheet" href="css/style.css">
+  <link rel="stylesheet" href="css/lab-shell.css">
+  <link rel="stylesheet" href="css/lab-pipeline.css">
+<style>
+/* 블로그 판: 사다리 표가 결과 칸보다 넓으면 결과 칸 안에서 가로로 스크롤한다 */
+.lab-doc .res .lad{overflow-x:auto;container-type:inline-size}
+/* 블로그 판: 사다리 표의 줄 설명은 보이는 폭에서 꺾고 가로로 밀어도 왼쪽에 머문다 */
+.lab-doc .res .lad .note{position:sticky;left:0;max-width:100cqw}
+@media(max-width:700px){
+/* 블로그 판: 좁은 폭에서도 사다리 표는 넓은 폭과 같은 여섯 칸이다 */
+.lab-doc .res .lad{grid-template-columns:minmax(220px,2.2fr) 70px 90px 90px 80px minmax(120px,2fr)}
+.lab-doc .res .lad .x{display:block}
+/* 블로그 판: 디스크 표는 640px 아래로 줄이지 않는다 */
+.lab-doc #lat-disk-table table{min-width:640px}
+/* 블로그 판: 디스크 표의 값 칸은 꺾지 않는다 */
+.lab-doc #lat-disk-table td:not(:first-child):not(:last-child){white-space:nowrap}
+/* 블로그 판: 순차와 병렬 표의 칸은 꺾지 않는다 */
+.lab-doc #exp-lat_serial .res td{white-space:nowrap}
+/* 블로그 판: 나눠 보기 표는 640px 아래로 줄이지 않는다 */
+.lab-doc #exp-lat_budget .res table{min-width:640px}
+/* 블로그 판: 큐 표의 칸은 꺾지 않는다 */
+.lab-doc #lat-queue-out td{white-space:nowrap}
+/* 블로그 판: 워커 막대는 막대 칸을 120px 아래로 줄이지 않고 결과 칸 안에서 스크롤한다 */
+.lab-doc #exp-lat_workers .res .cmp.wide{grid-template-columns:minmax(160px,300px) minmax(120px,1fr) auto;overflow-x:auto}
+}
+</style>
+</head>
+
+<body>
+  <header>
+    <nav>
+      <a href="index.html" class="logo">AdTech Blog</a>
+      <div class="nav-content">
+        <div class="nav-actions">
+          <a href="posts-browse.html" class="btn-demo">Posts</a>
+          <a href="topics.html" class="btn-demo">주제별</a>
+          <a href="ecosystem.html" class="btn-demo">Ecosystem</a>
+          <a href="demos.html" class="btn-demo">데모</a>
+          <a href="ml-track.html" class="btn-demo btn-ml">▸ ML 트랙</a>
+          <a href="labs.html" class="btn-demo btn-ml btn-demo-active">▸ 랩</a>
+          <button id="theme-toggle" class="theme-toggle" aria-label="테마 선택"></button>
+        </div>
+      </div>
+    </nav>
+  </header>
+  <div id="lab-strip"></div>
+
+  <main class="lab-doc wrap plain">
+
+  <section class="panel hero" id="sec-latency">
+    <h2>응답 지연 분석 <span class="no">응답 시간 = CPU 시간 + 대기 시간</span></h2>
+    <p class="say lead"><b>추천 API가 느리다는 문의를 받으면 먼저 응답 시간이 어디에 쓰였는지 나눠 봐야 무엇을 고칠지 정할 수 있습니다.</b> 모델을 만들 때는 모델이 점수를 계산하는 시간에만 눈이 가기 쉽지만 사용자가 기다리는 API 응답 시간에는 다른 서버의 답을 기다린 시간도 함께 들어 있습니다.</p>
+    <p>API 응답 시간은 이 서버가 CPU로 계산한 시간(CPU 시간)에 다른 곳의 답을 기다린 시간(대기 시간)을 더한 값이고 대기 시간은 다시 3가지로 나뉩니다. Redis, 모델 서버, Kafka처럼 네트워크 너머에 있는 서버의 답을 기다리는 네트워크 I/O(입출력)와 파일을 읽고 쓰는 일이 끝나기를 기다리는 디스크 I/O가 있고, 서버가 바쁠 때 앞 요청이 끝나기를 큐(queue)에서 기다리는 시간도 대기 시간에 듭니다.</p>
+    <p>CPU 시간과 대기 시간 3가지는 이 API 프로세스 안에서 직접 측정해 볼 수 있으며 이 페이지에 그런 측정이 4가지(L1~L4) 있습니다. 숫자는 모두 원본 랩에서 기록한 값으로, 「디스크」 절 표의 맥 SSD 줄 2개는 <code>scripts/ssd-bench.sh</code>로 맥에서 미리 측정해 둔 값이고 나머지는 원본 랩에서 버튼을 누를 때 그 맥의 컨테이너에서 측정한 값입니다. 어느 쪽이든 실제 서버의 값과는 다르기 때문에 값 자체보다 자릿수와 비율을 봅니다.</p>
+    <div class="formula"><b>응답 시간</b> = 큐에서 기다린 시간 + CPU 시간 + 순차 호출로 기다린 I/O 시간의 합<span>I/O를 병렬 호출로 동시에 기다렸다면 그중 가장 긴 것 하나만 더합니다.</span></div>
+    <p class="goal"><b>학습 목표</b> 메모리, 페이지 캐시, SSD, 같은 기계 안 왕복, 다른 서비스 호출이 ns, µs, ms 가운데 각각 어느 자릿수인지 말할 수 있고 응답 시간을 CPU 시간과 기다린 시간으로 나눠 더하는 법을 익힙니다. 스레드, asyncio, 프로세스가 각각 무엇을 빠르게 하는지 GIL과 함께 설명할 수 있으며 리틀의 법칙(안에 있는 요청 수 = 초당 요청 × 응답 시간)으로 동시 요청 수와 서버 대수를 계산합니다.</p>
+    <ol class="toc-l">
+      <li><a href="#lat-map">그림으로 보는 지연</a> — 추천 한 번이 지나가는 상자와 구간별 시간</li>
+      <li><a href="#lat-where">요청 한 건이 시간을 쓰는 구간</a> — CPU 시간과 기다린 시간, 네트워크 I/O와 디스크 I/O</li>
+      <li><a href="#lat-ladder">지연 시간 비교표</a> — L1 측정. 메모리에서 Kafka까지 20가지</li>
+      <li><a href="#lat-disk">디스크</a> — 페이지 캐시, SSD, fsync</li>
+      <li><a href="#lat-serial">순차 호출과 병렬 호출</a> — L2 측정. 합과 최댓값, 팬아웃의 꼬리 지연</li>
+      <li><a href="#lat-workers">프로세스, 스레드, asyncio</a> — L3 측정. GIL과 이벤트 루프</li>
+      <li><a href="#lat-anatomy">요청 단계별 지연</a> — L4 측정. 추천 한 번의 10단계</li>
+      <li><a href="#lat-queue">큐와 리틀의 법칙</a> — L4 측정. 사용률과 대기 시간</li>
+      <li><a href="#lat-calc">계산기</a> — 서버 대수, 동시 요청 수, Pod 수, 저장소 연결 수</li>
+      <li><a href="#lat-load">API 부하 테스트와 nGrinder</a> — 가상 사용자를 늘릴 때 TPS가 평평해지는 지점</li>
+    </ol>
+  </section>
+
+  <section class="panel" id="lat-map">
+    <h2>그림으로 보는 지연 <span class="no">추천 한 번의 구간별 시간</span></h2>
+    <p class="say lead"><b>응답이 느릴 때 어느 구간부터 들여다볼지 정하려면 요청이 지나가는 구간마다 시간이 얼마나 걸리는지 알아야 합니다.</b> 아래 그림에는 추천 요청 한 번이 거쳐 가는 브라우저, API 서버, 캐시 Redis, 피처 Redis, 모델 서버가 상자로 그려져 있습니다. 선 위의 숫자는 그 구간을 오가는 데 걸린 시간이며 선이 굵을수록 그 구간에서 오래 걸렸다는 뜻입니다.</p>
+    <p>그림의 숫자는 원본 랩에서 「다시 측정」을 눌러 그 맥에서 10번 측정한 중앙값을 기록한 값이며, 중앙값은 측정한 값을 작은 것부터 늘어놓았을 때 한가운데에 오는 값으로 p50이라고도 부릅니다. 원본 랩은 측정할 때마다 랩 데이터에서 사용자 한 명을 무작위로 뽑으며 기록한 측정의 사용자는 버튼 옆 상태 줄에 표시됩니다. 사용자마다 본 영상 수가 다르므로 원본 랩에서는 측정에 따라 Redis 시간도 조금씩 달라집니다.</p>
+    <div class="ctl"><button class="btn" id="lm-run">다시 측정</button><span class="node-s" id="lm-state">측정 중</span></div>
+    <div class="lm-fig"><svg viewBox="0 80 1200 350" role="img" aria-label="추천 한 번이 지나가는 브라우저, API 서버, 캐시 Redis, 피처 Redis, 모델 서버와 구간별 시간"><defs><marker id="lm-mk-a" viewBox="0 0 10 10" refX="8" refY="5" markerUnits="userSpaceOnUse" markerWidth="13" markerHeight="13" orient="auto-start-reverse"><path class="lm-mk a" d="M0,0 L10,5 L0,10 z"/></marker><marker id="lm-mk-b" viewBox="0 0 10 10" refX="8" refY="5" markerUnits="userSpaceOnUse" markerWidth="13" markerHeight="13" orient="auto-start-reverse"><path class="lm-mk b" d="M0,0 L10,5 L0,10 z"/></marker><marker id="lm-mk-c" viewBox="0 0 10 10" refX="8" refY="5" markerUnits="userSpaceOnUse" markerWidth="13" markerHeight="13" orient="auto-start-reverse"><path class="lm-mk c" d="M0,0 L10,5 L0,10 z"/></marker></defs><path class="lm-ln c" id="lm-p-br" d="M222 254 L374 254" stroke-width="3" marker-start="url(#lm-mk-c)" marker-end="url(#lm-mk-c)"/><path class="lm-ln b" id="lm-p-cache" d="M738 150 L922 150" stroke-width="3" marker-start="url(#lm-mk-b)" marker-end="url(#lm-mk-b)"/><path class="lm-ln b" id="lm-p-redis" d="M738 254 L922 254" stroke-width="3" marker-start="url(#lm-mk-b)" marker-end="url(#lm-mk-b)"/><path class="lm-ln a" id="lm-p-model" d="M738 358 L922 358" stroke-width="3" marker-start="url(#lm-mk-a)" marker-end="url(#lm-mk-a)"/><polygon class="lm-cb lm-t rc" points="24,200 36,188 216,188 204,200"/><polygon class="lm-cb lm-s rc" points="204,200 216,188 216,296 204,308"/><rect class="lm-cb lm-f rc" x="24" y="200" width="180" height="108"/><text class="lm-tt" x="40" y="230" font-size="19">브라우저</text><text class="lm-ts" x="40" y="252" font-size="13.5">이 화면</text><text class="lm-tm" x="40" y="273" font-size="13.5">localhost:8000</text><polygon class="lm-cb lm-t ra" points="380,104 392,92 732,92 720,104"/><polygon class="lm-cb lm-s ra" points="720,104 732,92 732,392 720,404"/><rect class="lm-cb lm-f ra" x="380" y="104" width="340" height="300"/><text class="lm-tt" x="396" y="134" font-size="19">API 서버</text><text class="lm-ts" x="396" y="156" font-size="13.5">cp-api. Python, FastAPI</text><text class="lm-ts" x="396" y="196" font-size="14">피처 행렬 만들기 (numpy)</text><text class="lm-vr" id="lm-cpu-featurize" x="704" y="196" font-size="14" text-anchor="end">-</text><text class="lm-ts" x="396" y="224" font-size="14">모델 서버에 보낼 JSON 만들기</text><text class="lm-vr" id="lm-cpu-encode" x="704" y="224" font-size="14" text-anchor="end">-</text><text class="lm-ts" x="396" y="252" font-size="14">모델 서버 응답 JSON 풀기</text><text class="lm-vr" id="lm-cpu-decode" x="704" y="252" font-size="14" text-anchor="end">-</text><text class="lm-ts" x="396" y="280" font-size="14">정렬하고 응답 JSON 만들기</text><text class="lm-vr" id="lm-cpu-respond" x="704" y="280" font-size="14" text-anchor="end">-</text><line class="lm-sep" x1="396" y1="298" x2="704" y2="298"/><text class="lm-tt" x="396" y="320" font-size="15">API 안에서 계산한 시간 합</text><text class="lm-v" id="lm-cpu-sum" x="704" y="320" font-size="15" text-anchor="end">-</text><text class="lm-ts" x="396" y="350" font-size="14">HTTP 한 겹 (요청 읽기, 응답 쓰기)</text><text class="lm-vr" id="lm-http" x="704" y="350" font-size="14" text-anchor="end">-</text><polygon class="lm-cb lm-t rb" points="930,108 942,96 1182,96 1170,108"/><polygon class="lm-cb lm-s rb" points="1170,108 1182,96 1182,180 1170,192"/><rect class="lm-cb lm-f rb" x="930" y="108" width="240" height="84"/><text class="lm-tt" x="946" y="138" font-size="19">캐시 Redis</text><text class="lm-ts" x="946" y="160" font-size="13.5">cp-redis-cache</text><text class="lm-tm" x="946" y="181" font-size="13.5">결과 캐시 확인 (GET)</text><polygon class="lm-cb lm-t rb" points="930,212 942,200 1182,200 1170,212"/><polygon class="lm-cb lm-s rb" points="1170,212 1182,200 1182,284 1170,296"/><rect class="lm-cb lm-f rb" x="930" y="212" width="240" height="84"/><text class="lm-tt" x="946" y="242" font-size="19">피처 Redis</text><text class="lm-ts" x="946" y="264" font-size="13.5">cp-redis</text><text class="lm-tm" x="946" y="285" font-size="13.5">후보와 통계 4번 조회</text><polygon class="lm-cb lm-t ra" points="930,316 942,304 1182,304 1170,316"/><polygon class="lm-cb lm-s ra" points="1170,316 1182,304 1182,388 1170,400"/><rect class="lm-cb lm-f ra" x="930" y="316" width="240" height="84"/><text class="lm-tt" x="946" y="346" font-size="19">모델 서버</text><text class="lm-ts" x="946" y="368" font-size="13.5">cp-model. BentoML</text><text class="lm-tm" x="946" y="389" font-size="13.5">배칭 대기 + 모델 계산</text><text class="lm-ts" x="298" y="218" font-size="13.5" text-anchor="middle">HTTP 왕복</text><text class="lm-v" id="lm-v-br" x="298" y="241" font-size="20" text-anchor="middle">-</text><text class="lm-tm" id="lm-s-br" x="298" y="278" font-size="13" text-anchor="middle"></text><text class="lm-ts" x="830" y="114" font-size="13.5" text-anchor="middle">왕복 1번</text><text class="lm-v" id="lm-v-cache" x="830" y="137" font-size="20" text-anchor="middle">-</text><text class="lm-ts" x="830" y="218" font-size="13.5" text-anchor="middle">조회 4번</text><text class="lm-v" id="lm-v-redis" x="830" y="241" font-size="20" text-anchor="middle">-</text><text class="lm-tm" id="lm-s-redis" x="830" y="276" font-size="13" text-anchor="middle"></text><text class="lm-tm" id="lm-s-redis2" x="830" y="294" font-size="13" text-anchor="middle"></text><text class="lm-ts" x="830" y="322" font-size="13.5" text-anchor="middle">왕복 1번</text><text class="lm-v" id="lm-v-model" x="830" y="345" font-size="20" text-anchor="middle">-</text></svg></div>
+    <div class="lm-total"><b>추천 한 번</b> <span id="lm-total">-</span> <span class="node-s">구간마다 측정한 시간을 더해 구한 값이라 브라우저에서 요청을 보낸 순간부터 답을 받을 때까지 걸린 시간의 근삿값입니다. 구간별 몫은 아래 막대에 나뉘어 나옵니다.</span></div>
+    <div class="lm-bar" id="lm-bar"></div>
+    <div class="lm-leg" id="lm-leg"></div>
+    <ul class="lm-read">
+      <li>가장 굵은 선은 모델 서버 왕복이며 이 선 하나에 API와 모델 서버 사이의 네트워크, 배칭 대기, 모델 계산이 모두 들어 있습니다. 배칭 대기란 적응형 배칭(adaptive batching), 즉 모델 서버가 동시에 들어온 요청을 최대 30 ms 동안 모았다가 한 번에 계산하는 방식 때문에 생기는 기다림을 말합니다.</li>
+      <li id="lm-read-redis">피처 Redis는 조회 4번을 다 더해도 1ms 안팎입니다.</li>
+      <li>이 랩의 컨테이너는 같은 맥 안에서 서로 값을 주고받으므로 네트워크 구간이 짧습니다. 데이터센터에서는 왕복할 때마다 0.2~0.5ms가 더 붙기 때문에 피처 Redis 조회 4번만 해도 1~2ms가 늘어납니다.</li>
+      <li>API 상자의 「HTTP 한 겹」은 FastAPI로 만든 이 API를 실행하는 파이썬 웹 서버인 uvicorn이 HTTP 요청을 읽고 응답을 쓰는 데 드는 몫입니다.</li>
+      <li>CPU 시간과 기다린 시간을 단계마다 나눠 적은 표는 아래 <a href="#lat-anatomy">요청 단계별 지연</a> 절에서 볼 수 있습니다.</li>
+    </ul>
+  </section>
+
+  <section class="panel" id="lat-where">
+    <h2>요청 한 건이 시간을 쓰는 구간 <span class="no">CPU와 기다림</span></h2>
+    <p class="say lead"><b>응답 시간을 줄이려면 먼저 그 시간이 이 API가 CPU로 계산한 시간인지 다른 곳의 답을 기다린 시간인지를 나눠야 합니다.</b> CPU 시간을 줄이려면 코드를 고치거나 코어를 늘려야 하고 기다린 시간을 줄이려면 호출 수를 줄이거나 호출을 동시에 보내야 하므로 두 시간은 줄이는 방법이 다릅니다.</p>
+    <p>아래 그림은 추천 요청 한 건이 쓴 시간을 왼쪽부터 일어난 순서대로 펼쳐 놓았습니다. 검은 칸(어두운 테마에서는 흰 칸)은 이 API가 CPU로 계산한 시간을, 파란 칸은 Redis나 모델 서버의 답을 기다린 시간을 나타냅니다. 칸의 길이는 아래 L4 측정에서 얻은 값의 비율을 따르며 그림의 통계 칸 하나에는 L4의 사용자 통계와 영상 통계 두 단계가 합쳐져 있습니다.</p>
+    <p>기다리는 동안에는 이 요청이 CPU를 쓰지 않으므로, 한 프로세스 안에서 따로 실행되는 흐름인 스레드(thread)를 여러 개 두거나 asyncio를 쓰면 그 사이에 CPU가 다른 요청을 처리합니다. asyncio는 스레드 하나가 기다림이 생길 때마다 여러 요청을 번갈아 처리하는 파이썬의 방식입니다(아래 「프로세스, 스레드, asyncio」 절).</p>
+    <p>버튼이 없는 이 절에서는 그림을 읽은 뒤 아래 설명에 나오는 용어 4개와 계산 규칙 4개를 봅니다.</p>
+    <div class="fig-w"><svg class="tl" viewBox="0 0 1100 250" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="추천 요청 한 건의 시간을 순서대로 펼친 그림입니다. 위는 순차 호출, 아래는 Redis를 병렬로 부른 경우입니다.">
+      <text class="tl-h" x="10" y="22">순차 호출</text>
+      <rect class="tl-n" x="10" y="34" width="70" height="34"/><text class="tl-t" x="45" y="56" text-anchor="middle">네트워크</text>
+      <rect class="tl-c" x="80" y="34" width="40" height="34"/><text class="tl-t w" x="100" y="56" text-anchor="middle">읽기</text>
+      <rect class="tl-w" x="120" y="34" width="40" height="34"/><text class="tl-t" x="140" y="56" text-anchor="middle">캐시</text>
+      <rect class="tl-w" x="160" y="34" width="40" height="34"/><text class="tl-t" x="180" y="56" text-anchor="middle">순위</text>
+      <rect class="tl-w" x="200" y="34" width="60" height="34"/><text class="tl-t" x="230" y="56" text-anchor="middle">피처</text>
+      <rect class="tl-w" x="260" y="34" width="60" height="34"/><text class="tl-t" x="290" y="56" text-anchor="middle">통계</text>
+      <rect class="tl-c" x="320" y="34" width="70" height="34"/><text class="tl-t w" x="355" y="56" text-anchor="middle">행렬, JSON</text>
+      <rect class="tl-w" x="390" y="34" width="520" height="34"/><text class="tl-t" x="650" y="56" text-anchor="middle">모델 서버 왕복 (네트워크 + 모델 서버의 계산)</text>
+      <rect class="tl-c" x="910" y="34" width="40" height="34"/><text class="tl-t w" x="930" y="56" text-anchor="middle">응답</text>
+      <rect class="tl-n" x="950" y="34" width="70" height="34"/><text class="tl-t" x="985" y="56" text-anchor="middle">네트워크</text>
+      <text class="tl-s" x="10" y="90">Redis 4칸과 모델 서버 왕복 1번을 하나씩 차례로 — 기다린 시간이 모두 더해짐</text>
+      <text class="tl-h" x="10" y="132">병렬 호출 (Redis 4칸을 동시에)</text>
+      <rect class="tl-n" x="10" y="144" width="70" height="34"/><text class="tl-t" x="45" y="166" text-anchor="middle">네트워크</text>
+      <rect class="tl-c" x="80" y="144" width="40" height="34"/><text class="tl-t w" x="100" y="166" text-anchor="middle">읽기</text>
+      <rect class="tl-w" x="120" y="144" width="60" height="34"/><text class="tl-t" x="150" y="166" text-anchor="middle">Redis 4개</text>
+      <rect class="tl-c" x="180" y="144" width="70" height="34"/><text class="tl-t w" x="215" y="166" text-anchor="middle">행렬, JSON</text>
+      <rect class="tl-w" x="250" y="144" width="520" height="34"/><text class="tl-t" x="510" y="166" text-anchor="middle">모델 서버 왕복</text>
+      <rect class="tl-c" x="770" y="144" width="40" height="34"/><text class="tl-t w" x="790" y="166" text-anchor="middle">응답</text>
+      <rect class="tl-n" x="810" y="144" width="70" height="34"/><text class="tl-t" x="845" y="166" text-anchor="middle">네트워크</text>
+      <text class="tl-s" x="10" y="200">Redis 4칸이 서로의 결과를 기다리지 않아도 된다면 한꺼번에 — 가장 긴 것 하나만 남음. 모델 서버는 피처가 있어야 부를 수 있어 차례로 남음</text>
+      <rect class="tl-c" x="10" y="220" width="18" height="14"/><text class="tl-s" x="34" y="232">CPU 시간 (이 API)</text>
+      <rect class="tl-w" x="200" y="220" width="18" height="14"/><text class="tl-s" x="224" y="232">기다린 시간 (다른 프로세스, 다른 기계)</text>
+      <rect class="tl-n" x="460" y="220" width="18" height="14"/><text class="tl-s" x="484" y="232">브라우저와 API 사이의 네트워크</text>
+    </svg></div>
+    <details class="more why" open><summary>설명 — 용어 4개, 계산 규칙 4개, 꼬리 지연</summary><div><ul>
+      <li><b>CPU 시간</b>: 이 프로세스가 CPU에서 명령을 실행한 시간으로 JSON 만들기, 피처 행렬 만들기, 정렬이 여기에 들어갑니다. 기다림 없이 계산만 하는 시간이라서 코드를 고쳐 계산을 줄이거나 서버와 코어를 늘려야 줄어듭니다.</li>
+      <li><b>기다린 시간</b>: 다른 프로세스에 요청을 보낸 뒤 답이 올 때까지 이 요청이 아무 계산도 하지 않은 시간을 말하며 대기 시간이라고도 부릅니다. 이 시간에는 네트워크를 오가는 시간과 상대 서버(Redis, 모델 서버) 안에서 계산하는 시간이 함께 들어 있고 그동안 이 API의 CPU는 이 요청에 쓰이지 않습니다.</li>
+      <li><b>네트워크 I/O와 RTT</b>: 네트워크 I/O는 다른 프로세스에 요청을 보내고 답을 받는 일이며 요청을 보낸 순간부터 답을 받을 때까지를 왕복 시간(RTT, round-trip time)이라고 부릅니다. 신호는 빛보다 빨리 갈 수 없기 때문에 거리가 멀수록 RTT의 최솟값이 커지고, 그래서 같은 가상 머신 안은 수십 µs, 같은 데이터센터 안은 0.1 ~ 0.5 ms, 서울과 미국 서부 사이는 130 ms쯤 걸립니다.</li>
+      <li><b>디스크 I/O</b>: 파일을 읽고 쓰는 일이며 운영체제가 한 번 읽은 파일 조각을 메모리에 남겨 두기 때문에(페이지 캐시) 같은 조각은 두 번째 읽을 때부터 메모리 속도로 읽힙니다(아래 「디스크」 절).</li>
+      <li><b>규칙 1. 순차 호출</b>: 호출을 하나씩 차례로 불렀다면 그 시간을 모두 더합니다.</li>
+      <li><b>규칙 2. 병렬 호출</b>: 호출을 동시에 불렀다면 그중 가장 긴 것 하나만 더하지만 앞 호출의 결과가 있어야 만들 수 있는 호출은 동시에 부를 수 없습니다. 예를 들어 모델 서버는 피처가 있어야 부를 수 있고 피처는 순위 조회가 돌려준 후보 목록이 있어야 읽을 수 있습니다.</li>
+      <li><b>규칙 3. 큐</b>: 서버가 바쁠 때는 앞 요청이 끝나기를 큐에서 기다린 시간이 응답 시간의 맨 앞에 더해집니다(아래 「큐와 리틀의 법칙」 절).</li>
+      <li><b>규칙 4. 같은 호출 N번</b>: 같은 저장소에 한 건씩 N번 물으면 왕복 시간도 N배가 되지만, 명령 여러 개를 모아 Redis와 한 번만 왕복하는 방법인 Redis 파이프라인(pipeline)으로 묶어 보내면 왕복이 1번으로 줄어듭니다.</li>
+      <li><b>꼬리 지연</b>: 대부분의 요청보다 훨씬 느린 드문 요청의 응답 시간을 꼬리 지연(tail latency)이라 하며 보통 p99로 측정합니다. 여기서 p99는 측정한 값을 작은 것부터 늘어놓았을 때 99% 지점에 오는 값이므로 100번 중 1번은 이 값보다 느립니다.</li>
+      <li><b>꼬리는 따로 계산</b>: 꼬리 지연은 위 규칙처럼 단계를 더해서 구하지 않습니다. 단계마다 p99를 더하면 모든 단계가 한꺼번에 느린 드문 경우를 센 값이 되어 너무 크게 나오고, 평균끼리 더하면 가끔 오는 느린 요청이 드러나지 않습니다. 여러 곳을 동시에 부를 때는 그중 가장 느린 곳을 기다리게 되므로 꼬리 지연이 더 길어집니다(아래 「순차 호출과 병렬 호출」 절).</li>
+    </ul></div></details>
+  </section>
+
+  <section class="panel" id="lat-ladder">
+    <h2>지연 시간 비교표 <span class="no">먼저 외울 자릿수와 원본 랩을 돌린 맥에서 측정한 값</span></h2>
+    <p class="say lead"><b>설계를 검토할 때는 호출 하나가 ns, µs, ms 가운데 어느 자릿수에 드는지부터 따져 봅니다.</b> 메모리에서 값 하나를 읽는 일과 같은 데이터센터의 다른 서버에 한 번 묻는 일은 1,000 ~ 5,000배 차이가 나기 때문에 자릿수만 알아도 어느 호출부터 줄여야 할지가 보입니다.</p>
+    <p>아래 표의 값은 실제 서버에서 흔한 근삿값이며 정확한 값은 기계와 클라우드마다 다르므로 자릿수만 기억해 둡니다. 단위는 1 µs가 1,000 ns, 1 ms가 1,000 µs입니다. 표 아래의 L1 측정이 같은 일들을 이 API 프로세스 안에서 직접 측정해 보여 주기 때문에 표의 근삿값과 이 랩에서 측정한 값을 비교할 수 있습니다.</p>
+    <div class="qf-fig wide"><svg viewBox="0 0 1200 420" role="img" aria-label="로그 눈금 위에 지연의 자릿수를 막대로 그린 그림입니다. CPU 캐시 1 ns, 메모리 100 ns, SSD 수십 µs, 데이터센터 왕복 0.1 ~ 0.5 ms, 서울과 미국 서부 왕복 130 ~ 150 ms입니다. 이 랩의 Redis 왕복 0.12 ms와 유진의 추천 한 건 3.9 ms는 세로선으로 표시했습니다."><defs></defs><line class="qf-gl" x1="440.0" y1="48.0" x2="440.0" y2="366.0"/><text class="qf-tm" x="440.0" y="392" font-size="12" text-anchor="middle">1 ns</text><line class="qf-gl" x1="680.0" y1="48.0" x2="680.0" y2="366.0"/><text class="qf-tm" x="680.0" y="392" font-size="12" text-anchor="middle">1 µs</text><line class="qf-gl" x1="920.0" y1="48.0" x2="920.0" y2="366.0"/><text class="qf-tm" x="920.0" y="392" font-size="12" text-anchor="middle">1 ms</text><line class="qf-gl" x1="1160.0" y1="48.0" x2="1160.0" y2="366.0"/><text class="qf-tm" x="1160.0" y="392" font-size="12" text-anchor="middle">1 s</text><line class="qf-axis" x1="520.0" y1="360.0" x2="520.0" y2="366.0"/><line class="qf-axis" x1="600.0" y1="360.0" x2="600.0" y2="366.0"/><line class="qf-axis" x1="760.0" y1="360.0" x2="760.0" y2="366.0"/><line class="qf-axis" x1="840.0" y1="360.0" x2="840.0" y2="366.0"/><line class="qf-axis" x1="1000.0" y1="360.0" x2="1000.0" y2="366.0"/><line class="qf-axis" x1="1080.0" y1="360.0" x2="1080.0" y2="366.0"/><line class="qf-axis" x1="360.0" y1="366.0" x2="1160.0" y2="366.0"/><text class="qf-ts" x="16" y="60" font-size="12.5" text-anchor="start">CPU 캐시에서 값 하나</text><text class="qf-tm" x="16" y="75" font-size="11.5" text-anchor="start">1 ns</text><rect class="qf-bar" x="436.0" y="55.0" width="8.0" height="14.0"/><text class="qf-ts" x="16" y="94" font-size="12.5" text-anchor="start">메모리에서 값 하나</text><text class="qf-tm" x="16" y="109" font-size="11.5" text-anchor="start">100 ns</text><rect class="qf-bar" x="596.0" y="89.0" width="8.0" height="14.0"/><text class="qf-ts" x="16" y="128" font-size="12.5" text-anchor="start">메모리에서 1 MB 순차로 읽기</text><text class="qf-tm" x="16" y="143" font-size="11.5" text-anchor="start">수십 µs</text><rect class="qf-bar" x="760.0" y="123.0" width="79.7" height="14.0"/><text class="qf-ts" x="16" y="162" font-size="12.5" text-anchor="start">NVMe SSD에서 4 KB 무작위로 읽기</text><text class="qf-tm" x="16" y="177" font-size="11.5" text-anchor="start">수십 ~ 100 µs</text><rect class="qf-bar" x="760.0" y="157.0" width="80.0" height="14.0"/><text class="qf-ts" x="16" y="196" font-size="12.5" text-anchor="start">SSD에서 1 MB 순차로 읽기</text><text class="qf-tm" x="16" y="211" font-size="11.5" text-anchor="start">수백 µs ~ 1 ms</text><rect class="qf-bar" x="840.0" y="191.0" width="80.0" height="14.0"/><text class="qf-ts" x="16" y="230" font-size="12.5" text-anchor="start">디스크에 4 KB 쓰고 fsync</text><text class="qf-tm" x="16" y="245" font-size="11.5" text-anchor="start">수백 µs ~ 수 ms</text><rect class="qf-bar" x="840.0" y="225.0" width="156.3" height="14.0"/><text class="qf-ts" x="16" y="264" font-size="12.5" text-anchor="start">같은 데이터센터 안 왕복</text><text class="qf-tm" x="16" y="279" font-size="11.5" text-anchor="start">0.1 ~ 0.5 ms</text><rect class="qf-bar" x="840.0" y="259.0" width="55.9" height="14.0"/><text class="qf-ts" x="16" y="298" font-size="12.5" text-anchor="start">다른 가용 영역 왕복</text><text class="qf-tm" x="16" y="313" font-size="11.5" text-anchor="start">1 ~ 2 ms</text><rect class="qf-bar" x="920.0" y="293.0" width="24.1" height="14.0"/><text class="qf-ts" x="16" y="332" font-size="12.5" text-anchor="start">서울과 미국 서부 왕복</text><text class="qf-tm" x="16" y="347" font-size="11.5" text-anchor="start">130 ~ 150 ms</text><rect class="qf-bar" x="1087.6" y="327.0" width="8.0" height="14.0"/><line class="qf-tline b" x1="846.0" y1="38" x2="846.0" y2="366"/><text class="qf-tb" x="840.0437569114025" y="30" font-size="12.5" text-anchor="end" font-weight="750">이 랩의 Redis 왕복 0.12 ms</text><line class="qf-tline b" x1="967.3" y1="38" x2="967.3" y2="366"/><text class="qf-tb" x="973.2851685621199" y="30" font-size="12.5" text-anchor="start" font-weight="750">유진의 추천 한 건 3.9 ms</text></svg></div>
+    <p class="qf-cap">가로 눈금은 한 칸 갈 때마다 10배씩 커지는 로그 눈금(log scale)이어서 1 ns부터 1 s까지를 그림 한 장에 담을 수 있으며, 막대는 아래 표에 적힌 흔한 근삿값의 범위를 나타냅니다. 빨간 세로 점선 2개는 이 랩에서 측정한 Redis 왕복(0.12 ms)과 유진(f39)의 추천 한 건(3.9 ms)을 가리킵니다.</p>
+    <div class="tw"><table>
+      <thead><tr><th>일</th><th>흔한 근삿값<span class="qf-sub">실제 서버 기준</span></th><th>메모리에서 값 하나의 몇 배쯤<span class="qf-sub">메모리 100 ns를 1로 둔 배수</span></th></tr></thead>
+      <tbody>
+        <tr><td>CPU 캐시에서 값 하나</td><td>1 ns</td><td>1/100</td></tr>
+        <tr><td>메모리에서 값 하나</td><td>100 ns</td><td>1</td></tr>
+        <tr><td>메모리에서 1 MB 순차로 읽기</td><td>수십 µs</td><td>수백</td></tr>
+        <tr><td>NVMe SSD에서 4 KB 무작위로 읽기</td><td>수십 ~ 100 µs</td><td>수백 ~ 1,000</td></tr>
+        <tr><td>SSD에서 1 MB 순차로 읽기</td><td>수백 µs ~ 1 ms</td><td>수천 ~ 1만</td></tr>
+        <tr><td>디스크에 4 KB 쓰고 fsync</td><td>수백 µs ~ 수 ms</td><td>수천 ~ 수만</td></tr>
+        <tr><td>같은 데이터센터 안 왕복</td><td>0.1 ~ 0.5 ms</td><td>1,000 ~ 5,000</td></tr>
+        <tr><td>같은 리전의 다른 가용 영역(AZ) 왕복</td><td>1 ~ 2 ms</td><td>1만 ~ 2만</td></tr>
+        <tr><td>서울과 미국 서부 사이 왕복</td><td>130 ~ 150 ms</td><td>100만 넘게</td></tr>
+        <tr><td>새 연결 맺기 (TCP, TLS)</td><td>왕복 1 번, TLS는 1 ~ 2 번 더</td><td>왕복 수로 계산</td></tr>
+      </tbody>
+    </table></div>
+    <div class="exps one">
+      <div class="exp" id="exp-lat_ladder" data-exp="lat_ladder">
+        <div class="exp-n">L1</div>
+        <div class="exp-b">
+          <div class="exp-t">지연 시간 비교표 — 이 API 안에서 20가지</div>
+          <p>위 표의 근삿값이 이 랩에서도 들어맞는지 확인하려고 메모리, CPU, 디스크, 네트워크에서 하는 일 20가지를 이 API 프로세스 안에서 직접 측정한 뒤 결과를 한 표에 모읍니다.</p>
+          <ol class="howto">
+            <li><b>20가지 측정</b> 메모리 2가지, CPU 2가지, 디스크 5가지, 네트워크 11가지를 각각 수십에서 수백 번씩 측정하며 원본 랩에서는 5초쯤 걸립니다. <span class="see">측정한 일마다 p50, p99, 배수, 로그 눈금 막대가 한 줄씩 나오고 맨 아래의 브라우저와 API 사이 왕복 한 줄은 서버가 아니라 원본 랩에서 기록할 때 브라우저 대신 맥에서 요청을 보내 측정한 값입니다. 아래 「디스크」 절의 표도 이때 함께 채워집니다.</span></li>
+          </ol>
+          <p class="hint"><b>결과 읽는 법</b>: 여기서 배수는 맨 윗줄 「딕셔너리에서 값 하나 꺼내기」의 p50을 1로 놓은 값이므로 메모리 100 ns를 기준으로 삼은 위 표의 배수와는 기준이 다릅니다. 막대 색은 메모리와 CPU가 회색, 디스크가 빨간색, 네트워크가 파란색입니다. 「Redis 피처 100건, 한 건씩」 줄과 「파이프라인 한 번」 줄을 비교하면 왕복 수가 얼마나 다른지 보이고, 「연결 재사용」 줄과 「매번 새 클라이언트」 줄을 비교하면 연결을 맺는 데 드는 비용이 보입니다.</p>
+          <p class="learn"><b>학습 내용</b> 이 측정으로 익히는 지연의 자릿수는 이 랩에서 메모리의 값 하나가 수십 ns, 페이지 캐시 읽기가 1 µs, SSD가 100 µs 안팎, 같은 기계 안 왕복이 0.1 ms 안팎, 다른 서비스 호출이 1 ~ 10 ms입니다. 같은 일이라도 파이프라인으로 묶어 보내면 왕복이 한 번으로 줄어듭니다.</p>
+          <p class="hint"><b>연결 재사용</b>: 클라이언트를 매번 새로 만들면 모델 서버의 이름(model)을 IP 주소로 바꾸는 DNS 조회와 데이터를 보내기 전에 왕복 한 번으로 연결을 여는 TCP 연결 맺기가 요청마다 따라붙습니다. 그래서 실무에서는 연결을 서버가 뜰 때 미리 열어 두었다가 돌려 쓰는 연결 풀(connection pool)을 둡니다.</p>
+          <p class="hint"><b>묶어 보내는 설정의 비용</b>: 묶어 보내려고 일부러 기다리게 만든 설정도 지연으로 이어집니다. 이 API의 Kafka 프로듀서(메시지를 보내는 클라이언트)는 linger_ms가 5라서 메시지를 보내기 전에 5 ms를 기다리고, 모델 서버의 적응형 배칭은 요청을 최대 30 ms 동안 모읍니다. 이렇게 한 번에 여러 건을 보내면 처리량(throughput)은 늘지만 한 건의 지연은 기다린 만큼 늘어납니다. L1의 Kafka 두 줄(linger_ms 5와 0)을 비교하면 이 기다림의 차이가 보입니다.</p>
+          <p class="hint"><b>모델 서버 줄이 크게 오를 때</b>: 「모델 서버 점수 30행, 연결 재사용」 줄은 원본 랩에서 때에 따라 1 ~ 2 ms와 10 ms 가까운 값 사이를 오르내립니다. 적응형 배칭이 동시 요청을 한 번 겪고 나면 몇 초 뒤부터는 다음 요청들을 묶으려고 더 오래(최대 30 ms) 기다리기 때문에, 한 건씩 오는 요청도 그 기다림을 그대로 받게 됩니다.</p>
+          <p class="hint">결과 표에서 바로 위에 있는 「모델 서버 /livez」 줄은 배칭과 계산 없이 HTTP 왕복만 측정한 값이므로 두 줄의 차이가 모델 서버 안에서 쓴 시간(배칭 대기와 계산)이 됩니다. 적응형 배칭의 기다림을 처음 상태로 되돌리려면 원본 랩의 터미널에서 <code>podman restart cp-model</code>을 실행합니다.</p>
+          <button class="btn go">20가지 측정</button>
+          <div class="res"></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="panel" id="lat-disk">
+    <h2>디스크 <span class="no">페이지 캐시, SSD, fsync</span></h2>
+    <p class="say lead"><b>운영체제가 한 번 읽은 파일 조각을 메모리에 남겨 두기 때문에 SSD가 메모리보다 수백 배 느려도 평소의 파일 읽기는 빠릅니다.</b> 책장에서 꺼내 본 책을 책상 위에 올려 두는 것과 같은 원리라서 같은 조각을 다시 읽을 때는 SSD까지 가지 않습니다. 이렇게 운영체제가 파일 조각을 남겨 두는 메모리를 페이지 캐시(page cache)라고 부르며 페이지 캐시 읽기는 1 µs쯤, SSD의 4 KB 무작위 읽기는 수십 ~ 100 µs가 걸립니다.</p>
+    <p>쓰기 역시 기본적으로는 페이지 캐시에 적는 순간 끝나기 때문에 빠릅니다. 다만 디스크에 아직 쓰지 않은 내용은 전원이 나가면 사라질 수 있어서 DB처럼 데이터를 잃으면 안 되는 프로그램은 fsync를 불러 디스크에 닿았다는 확인이 올 때까지 기다립니다. fsync는 그 파일의 내용을 디스크에 기록해 달라고 운영체제에 요청한 뒤 끝날 때까지 기다리는 시스템 호출이라서 fsync를 부르는 쓰기는 한 번에 수백 µs에서 수 ms가 걸립니다.</p>
+    <p>이 절에는 따로 버튼이 없고 위 L1의 「20가지 측정」을 누르면 아래 표가 채워집니다.</p>
+    <div class="qf-fig wide"><svg viewBox="0 0 1200 300" role="img" aria-label="읽기는 페이지 캐시에 있으면 메모리에서 바로 하고 없으면 SSD에서 가져옵니다. 쓰기는 페이지 캐시에서 끝나고 fsync를 부르면 SSD에 닿을 때까지 기다립니다."><defs><marker id="qf-mk-dk-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="qf-mk a" d="M0,0 L10,5 L0,10 z"/></marker><marker id="qf-mk-dk-b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="qf-mk b" d="M0,0 L10,5 L0,10 z"/></marker><marker id="qf-mk-dk-c" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="qf-mk c" d="M0,0 L10,5 L0,10 z"/></marker><marker id="qf-mk-dk-i" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="qf-mk i" d="M0,0 L10,5 L0,10 z"/></marker></defs><text class="qf-tt" x="16" y="80" font-size="16" text-anchor="start" font-weight="800">읽기</text><text class="qf-tt" x="16" y="220" font-size="16" text-anchor="start" font-weight="800">쓰기</text><polygon class="qf-cb qf-t rb" points="110,40 122,28 292,28 280,40"/><polygon class="qf-cb qf-s rb" points="280,40 292,28 292,98 280,110"/><rect class="qf-cb qf-f rb" x="110" y="40" width="170" height="70"/><text class="qf-tt" x="122" y="62" font-size="14">앱</text><text class="qf-ts" x="122" y="79.5" font-size="11.5">파이썬 프로세스</text><polygon class="qf-cb qf-t ra" points="470,40 482,28 712,28 700,40"/><polygon class="qf-cb qf-s ra" points="700,40 712,28 712,98 700,110"/><rect class="qf-cb qf-f ra" x="470" y="40" width="230" height="70"/><text class="qf-tt" x="482" y="62" font-size="14">페이지 캐시</text><text class="qf-ts" x="482" y="79.5" font-size="11.5">운영체제가 쓰는 메모리</text><polygon class="qf-cb qf-t ra" points="900,40 912,28 1112,28 1100,40"/><polygon class="qf-cb qf-s ra" points="1100,40 1112,28 1112,98 1100,110"/><rect class="qf-cb qf-f ra" x="900" y="40" width="200" height="70"/><text class="qf-tt" x="912" y="62" font-size="14">SSD</text><text class="qf-ts" x="912" y="79.5" font-size="11.5">디스크</text><polygon class="qf-cb qf-t rb" points="110,180 122,168 292,168 280,180"/><polygon class="qf-cb qf-s rb" points="280,180 292,168 292,238 280,250"/><rect class="qf-cb qf-f rb" x="110" y="180" width="170" height="70"/><text class="qf-tt" x="122" y="202" font-size="14">앱</text><text class="qf-ts" x="122" y="219.5" font-size="11.5">파이썬 프로세스</text><polygon class="qf-cb qf-t ra" points="470,180 482,168 712,168 700,180"/><polygon class="qf-cb qf-s ra" points="700,180 712,168 712,238 700,250"/><rect class="qf-cb qf-f ra" x="470" y="180" width="230" height="70"/><text class="qf-tt" x="482" y="202" font-size="14">페이지 캐시</text><text class="qf-ts" x="482" y="219.5" font-size="11.5">운영체제가 쓰는 메모리</text><polygon class="qf-cb qf-t ra" points="900,180 912,168 1112,168 1100,180"/><polygon class="qf-cb qf-s ra" points="1100,180 1112,168 1112,238 1100,250"/><rect class="qf-cb qf-f ra" x="900" y="180" width="200" height="70"/><text class="qf-tt" x="912" y="202" font-size="14">SSD</text><text class="qf-ts" x="912" y="219.5" font-size="11.5">디스크</text><path id="dk-r1" class="qf-ln i" d="M296,62 L466,62" marker-end="url(#qf-mk-dk-i)"/><text class="qf-tk" x="381" y="54" font-size="12" text-anchor="middle">read()</text><path id="dk-r2" class="qf-ln a" d="M466,96 L296,96" marker-end="url(#qf-mk-dk-a)"/><text class="qf-ta" x="381" y="126" font-size="12" text-anchor="middle" font-weight="700">있으면 바로. 두 번째 읽기부터</text><path id="dk-r3" class="qf-ln i" d="M716,75 L896,75" marker-end="url(#qf-mk-dk-i)"/><text class="qf-ts" x="806" y="64" font-size="12" text-anchor="middle">없으면 SSD에서</text><text class="qf-tk" x="806" y="100" font-size="11.5" text-anchor="middle">4 KB 수십 ~ 100 µs</text><path id="dk-w1" class="qf-ln i" d="M296,204 L466,204" marker-end="url(#qf-mk-dk-i)"/><text class="qf-ts" x="381" y="196" font-size="12" text-anchor="middle">write(). 여기서 끝나 빠름</text><path id="dk-w2" class="qf-ln c dash" d="M716,212 L896,212" marker-end="url(#qf-mk-dk-c)"/><text class="qf-tm" x="806" y="202" font-size="12" text-anchor="middle">나중에 운영체제가 씀</text><path id="dk-fs" class="qf-ln b" d="M195,254 L195,270 L1000,270 L1000,254" marker-end="url(#qf-mk-dk-b)"/><text class="qf-tb" x="600" y="292" font-size="12.5" text-anchor="middle" font-weight="750">fsync — SSD에 닿을 때까지 기다림. 수백 µs ~ 수 ms</text></svg></div>
+    <p class="qf-cap">이 랩의 피처 Redis는 설정 <code>--save 60 1</code>에 따라 60초 동안 바뀐 키가 1개 이상일 때 전체 데이터를 스냅샷 파일(RDB)로 쓰고 마지막에 fsync를 부르며, 유진과 SNL(m09)의 시청 상태(<code>feat:user:f39:video:m09</code>)도 이 파일에 함께 들어갑니다.</p>
+    <div id="lat-disk-table"><p class="k">L1의 「20가지 측정」을 누르면 이 표가 채워집니다.</p></div>
+    <p class="hint"><b>표 읽는 법</b>: 맨 위 두 줄은 같은 4 KB 읽기를 페이지 캐시에 있을 때와 가상 머신의 캐시를 비운 뒤라는 두 조건에서 각각 측정한 값입니다. 「맥 SSD, 캐시 없이」 줄은 scripts/ssd-bench.sh가 10월 31일에 측정해 둔 값을 읽어 오기 때문에 L1을 누르지 않아도 처음부터 채워져 있고, 이 줄의 4 KB 무작위 읽기 p50 110 µs는 위 비교표에 있는 NVMe SSD의 「수십 ~ 100 µs」와 같은 자릿수입니다.</p>
+    <details class="more why" open><summary>설명 — 이 랩의 디스크 사정 3가지</summary><div><ul>
+      <li><b>캐시가 두 겹</b>: 이 랩의 컨테이너는 맥 위의 리눅스 가상 머신(Podman 가상 머신) 안에서 돌아갑니다. L1이 가상 머신의 페이지 캐시를 비우고(posix_fadvise) 읽더라도 맥 쪽에 파일 캐시가 한 겹 더 있어 「캐시를 비운 뒤」 줄은 실제 SSD보다 빠르게 나올 수 있습니다. 이 점 때문에 같은 표에는 맥에서 캐시 없이 측정한 SSD 값도 함께 두었습니다.</li>
+      <li><b>맥 SSD 줄</b>: 원본 랩의 터미널에서 <code>scripts/ssd-bench.sh</code>를 실행하면 이 줄의 값을 다시 측정합니다. 스크립트는 macOS의 F_NOCACHE 설정으로 파일 캐시를 끈 다음 256 MB 파일에서 4 KB를 무작위로 400번 읽고 이어서 파일 전체를 순차로 읽습니다. 결과는 ui/host-ssd.json에 남고 원본 랩의 표가 그 host-ssd.json을 읽어 맥 SSD 줄을 채웁니다.</li>
+      <li><b>API와 디스크</b>: 추천 API가 요청을 처리하는 도중에 디스크를 직접 읽는 일은 드물고 디스크 시간은 대개 API가 부르는 DB 같은 다른 서비스의 응답 시간 안에 들어 있습니다. 이 랩의 레이크 역시 수백 KB 크기라 통째로 메모리에 올라가 있기 때문에 디스크를 측정할 때는 64 MB 파일을 따로 만들어 씁니다.</li>
+    </ul></div></details>
+  </section>
+
+  <section class="panel" id="lat-serial">
+    <h2>순차 호출과 병렬 호출 <span class="no">합과 최댓값, 그리고 팬아웃의 꼬리</span></h2>
+    <p class="say lead"><b>추천 한 번은 Redis를 여러 번 부르기 때문에 이 호출들을 하나씩 부르느냐 한꺼번에 부르느냐에 따라 응답 시간이 달라집니다.</b> 서로의 결과를 기다리지 않아도 되는 호출 5개를 하나씩 차례로 부르면(순차 호출) 5개의 시간을 더한 만큼 걸리고, 한꺼번에 부르면(병렬 호출) 그중 가장 긴 것 하나만큼 걸립니다. 다만 병렬 호출로 그만큼 줄어들려면 요청을 받는 서버도 그 호출들을 동시에 처리할 수 있어야 합니다.</p>
+    <p>요청 하나를 여러 서버에 나눠 보내 놓고 모든 답이 올 때까지 기다리는 방식을 팬아웃(fan-out)이라고 합니다. 팬아웃은 모든 답이 와야 끝나므로 나눠 보낸 곳이 많을수록 그중 한 곳이라도 느릴 확률이 커져서 꼬리 지연이 길어집니다. 큰 데이터를 여러 서버(샤드, shard)에 나눠 담은 검색 시스템은 이 문제를 늘 겪습니다.</p>
+    <div class="qf-fig wide"><svg viewBox="0 0 1200 500" role="img" aria-label="순차로 부르면 시간을 더하고 병렬로 부르면 가장 긴 것만큼 걸립니다. Redis 피처 5개는 0.568 ms와 0.276 ms, 모델 서버 5번은 10.5 ms와 9.4 ms입니다. N 곳에 동시에 물으면 하나라도 느릴 확률이 1%, 5%, 18%, 63%입니다."><defs></defs><text class="qf-tt" x="16" y="30" font-size="14" text-anchor="start" font-weight="800">Redis 피처 5개</text><text class="qf-tm" x="16" y="50" font-size="12" text-anchor="start">Redis는 동시에 들어온 명령도 빨리 처리함</text><text class="qf-ts" x="16" y="84" font-size="13" text-anchor="start">순차</text><rect class="qf-bar" x="220.0" y="68.0" width="110.6" height="22.0"/><rect class="qf-bar" x="333.6" y="68.0" width="110.6" height="22.0"/><rect class="qf-bar" x="447.2" y="68.0" width="110.6" height="22.0"/><rect class="qf-bar" x="560.8" y="68.0" width="110.6" height="22.0"/><rect class="qf-bar" x="674.4" y="68.0" width="110.6" height="22.0"/><text class="qf-tt" x="802" y="84" font-size="13" text-anchor="start" font-weight="750">0.568 ms. 5개를 더한 시간</text><text class="qf-ts" x="16" y="124" font-size="13" text-anchor="start">병렬</text><rect class="qf-bar" x="220.0" y="102.0" width="276.0" height="6.0"/><rect class="qf-bar" x="220.0" y="110.0" width="276.0" height="6.0"/><rect class="qf-bar" x="220.0" y="118.0" width="276.0" height="6.0"/><rect class="qf-bar" x="220.0" y="126.0" width="276.0" height="6.0"/><rect class="qf-bar" x="220.0" y="134.0" width="276.0" height="6.0"/><text class="qf-tt" x="510" y="124" font-size="13" text-anchor="start" font-weight="750">0.276 ms. 가장 늦게 끝난 것만큼</text><text class="qf-tt" x="16" y="176" font-size="14" text-anchor="start" font-weight="800">모델 서버 5번 (30행씩 점수)</text><text class="qf-tm" x="16" y="196" font-size="12" text-anchor="start">모델 서버가 하나씩 계산해 병렬로 보내도 앞 요청을 기다림</text><text class="qf-ts" x="16" y="228" font-size="13" text-anchor="start">순차</text><rect class="qf-bar b" x="220.0" y="212.0" width="102.5" height="22.0"/><rect class="qf-bar b" x="325.5" y="212.0" width="102.5" height="22.0"/><rect class="qf-bar b" x="430.9" y="212.0" width="102.5" height="22.0"/><rect class="qf-bar b" x="536.4" y="212.0" width="102.5" height="22.0"/><rect class="qf-bar b" x="641.9" y="212.0" width="102.5" height="22.0"/><text class="qf-tt" x="761" y="228" font-size="13" text-anchor="start" font-weight="750">10.5 ms</text><text class="qf-ts" x="16" y="272" font-size="13" text-anchor="start">병렬</text><rect class="qf-bar b" x="220.0" y="246.0" width="92.3" height="7.0"/><rect class="qf-bar wait" x="220.0" y="256.0" width="92.3" height="7.0"/><rect class="qf-bar b" x="314.3" y="256.0" width="92.3" height="7.0"/><rect class="qf-bar wait" x="220.0" y="266.0" width="186.6" height="7.0"/><rect class="qf-bar b" x="408.6" y="266.0" width="92.3" height="7.0"/><rect class="qf-bar wait" x="220.0" y="276.0" width="280.9" height="7.0"/><rect class="qf-bar b" x="502.9" y="276.0" width="92.3" height="7.0"/><rect class="qf-bar wait" x="220.0" y="286.0" width="375.2" height="7.0"/><rect class="qf-bar b" x="597.2" y="286.0" width="92.3" height="7.0"/><text class="qf-tt" x="705" y="266" font-size="13" text-anchor="start" font-weight="750">9.4 ms. 거의 줄지 않음</text><text class="qf-tm" x="705" y="284" font-size="12" text-anchor="start">점선은 서버 앞에서 기다린 시간</text><text class="qf-tt" x="16" y="330" font-size="14" text-anchor="start" font-weight="800">N 곳에 동시에 물을 때 하나라도 느린 경우</text><text class="qf-tm" x="16" y="350" font-size="12" text-anchor="start">100번에 1번 50 ms 걸리는 가짜 호출. 가장 느린 곳을 기다리므로 N이 클수록 자주 느려짐</text><line class="qf-gl" x1="220.0" y1="366.0" x2="220.0" y2="482.0"/><text class="qf-tm" x="220" y="496" font-size="11.5" text-anchor="middle">0%</text><line class="qf-gl" x1="520.0" y1="366.0" x2="520.0" y2="482.0"/><text class="qf-tm" x="520.0" y="496" font-size="11.5" text-anchor="middle">50%</text><line class="qf-gl" x1="820.0" y1="366.0" x2="820.0" y2="482.0"/><text class="qf-tm" x="820.0" y="496" font-size="11.5" text-anchor="middle">100%</text><text class="qf-ts" x="16" y="386" font-size="13" text-anchor="start">1곳</text><rect class="qf-bar" x="220.0" y="372.0" width="4.8" height="18.0"/><rect class="qf-bar b" x="224.5" y="369.0" width="3.0" height="24.0"/><text class="qf-ts" x="240.0" y="386" font-size="12.5" text-anchor="start">측정한 값 0.8%, 계산 1.0%, p99 2.9 ms</text><text class="qf-ts" x="16" y="414" font-size="13" text-anchor="start">5곳</text><rect class="qf-bar" x="220.0" y="400.0" width="40.2" height="18.0"/><rect class="qf-bar b" x="247.9" y="397.0" width="3.0" height="24.0"/><text class="qf-ts" x="274.2" y="414" font-size="12.5" text-anchor="start">측정한 값 6.7%, 계산 4.9%, p99 55.2 ms</text><text class="qf-ts" x="16" y="442" font-size="13" text-anchor="start">20곳</text><rect class="qf-bar" x="220.0" y="428.0" width="120.0" height="18.0"/><rect class="qf-bar b" x="327.7" y="425.0" width="3.0" height="24.0"/><text class="qf-ts" x="354.0" y="442" font-size="12.5" text-anchor="start">측정한 값 20%, 계산 18.2%, p99 56.0 ms</text><text class="qf-ts" x="16" y="470" font-size="13" text-anchor="start">100곳</text><rect class="qf-bar" x="220.0" y="456.0" width="390.0" height="18.0"/><rect class="qf-bar b" x="598.9" y="453.0" width="3.0" height="24.0"/><text class="qf-ts" x="624.0" y="470" font-size="12.5" text-anchor="start">측정한 값 65%, 계산 63.4%, p99 58.5 ms</text></svg></div>
+    <p class="qf-cap">위 두 그룹의 막대는 L2의 「측정」으로 원본 랩을 돌린 맥에서 각각 30번 측정한 중앙값이고 막대 하나가 호출 하나입니다. 아래 그룹의 파란 막대는 N마다 120번씩 시도해서 얻은 비율을, 가는 빨간 눈금은 1 − 0.99ᴺ으로 계산한 값을 보여 줍니다. 유진의 추천 한 건 역시 Redis 조회 5번과 모델 서버 왕복 1번을 차례로 거칩니다.</p>
+    <div class="exps one">
+      <div class="exp" id="exp-lat_serial" data-exp="lat_serial">
+        <div class="exp-n">L2</div>
+        <div class="exp-b">
+          <div class="exp-t">순차 호출 5개와 병렬 호출 5개, 그리고 N 곳 팬아웃</div>
+          <p>같은 호출 5개를 순차로 부를 때와 병렬로 부를 때 걸리는 시간을 먼저 비교하고 이어서 여러 곳에 동시에 물을 때 가장 느린 곳 때문에 얼마나 기다리게 되는지 측정합니다.</p>
+          <ol class="howto">
+            <li><b>측정</b> Redis 피처 조회 5개와 모델 서버 호출 5개를 각각 순차로 부르고 asyncio를 써서 병렬로도 부릅니다. 이어서 100번에 1번은 50 ms, 나머지는 2 ms가 걸리는 가짜 I/O를 1곳, 5곳, 20곳, 100곳에 동시에 보내며 원본 랩에서는 측정에 15초쯤 걸립니다. <span class="see">결과로 표 2개가 나옵니다. 첫 표에서는 병렬로 부를 때 Redis의 시간이 크게 줄어드는 반면 모델 서버는 덜 줄어듭니다. 둘째 표에서는 동시에 묻는 곳이 늘어날수록 p99가 50 ms에 가까워집니다.</span></li>
+          </ol>
+          <p class="hint"><b>결과 읽는 법</b>: 첫 표의 「1번 × 5」는 1번 부른 시간에 5를 곱한 값이므로 「순차 5번」과 거의 같게 나오고 「줄어든 배수」는 순차 5번을 병렬 5번으로 나눈 값입니다. 둘째 표의 「느린 곳이 하나라도 낀 비율」은 N마다 120번 시도한 가운데 40 ms 이상 걸린 시도의 비율이며 옆 칸의 계산 값 1 − 0.99<sup>N</sup>과 나란히 놓고 비교합니다.</p>
+          <p class="learn"><b>학습 내용</b> 순차 호출의 시간은 각 호출 시간의 합이고 병렬 호출의 시간은 그중 가장 긴 것 하나입니다. 다만 모델 서버처럼 요청을 받는 서버가 계산하느라 하나씩 처리한다면 API에서 기다리던 줄이 모델 서버 앞의 큐로 옮겨 갈 뿐이어서 병렬로 보내도 시간이 덜 줄어듭니다.</p>
+          <p class="hint"><b>팬아웃의 계산</b>: 한 곳이 느릴 확률이 1%(0.01)라면 그곳이 빠를 확률은 0.99입니다. N 곳이 모두 빠를 확률은 0.99를 N 번 곱한 0.99<sup>N</sup>이 되므로 한 곳이라도 느릴 확률은 1 − 0.99<sup>N</sup>입니다. 이 식에 넣어 보면 N이 20일 때 1 − 0.99<sup>20</sup> = 18.2%, 100일 때 63.4%이므로 100곳에 물으면 3번에 2번은 가장 느린 곳(50 ms)을 기다리게 됩니다.</p>
+          <button class="btn go">측정</button>
+          <div class="res"></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="panel" id="lat-workers">
+    <h2>프로세스, 스레드, asyncio <span class="no">GIL과 이벤트 루프</span></h2>
+    <p class="say lead"><b>파이썬으로 모델 서빙 API를 만들면서 스레드를 늘릴지, async로 바꿀지, 프로세스를 늘릴지 고르려면 세 방식이 각각 무엇을 빠르게 하는지부터 알아야 합니다.</b> 이 선택을 잘못하면 서버를 늘려도 빨라지지 않거나 동기 호출 하나 때문에 서버 전체가 멈춥니다.</p>
+    <p>프로세스(process)는 운영체제가 메모리를 따로 내주는 실행 단위이고 스레드는 한 프로세스 안에서 그 메모리를 함께 쓰며 따로 실행되는 흐름입니다. asyncio는 코루틴 여럿을 스레드 하나 안에서 await를 만날 때마다 번갈아 실행하는 파이썬의 방식입니다.</p>
+    <p>코루틴(coroutine)은 async def로 만든 함수이며 await를 만나면 기다리는 동안 차례를 다른 코루틴에 넘깁니다. 다음에 실행할 코루틴을 골라 실행하는 반복문은 이벤트 루프(event loop)라고 하며 asyncio를 쓰는 스레드에서 돌아갑니다.</p>
+    <p>파이썬에는 GIL(global interpreter lock)이 있어서 한 프로세스 안에서는 한 번에 한 스레드만 파이썬 코드를 실행합니다. 다만 네트워크나 파일을 기다리는 동안과 일부 C 코드(hashlib, numpy의 많은 계산)를 실행하는 동안에는 GIL을 놓기 때문에 그사이 다른 스레드가 실행됩니다. 아래 그림은 세 가지가 이 API 안에서 각각 어디에 있는지 나타내고 L3에서는 세 방식의 차이를 숫자로 볼 수 있습니다.</p>
+    <div class="fig-w"><svg class="pr" viewBox="0 0 1100 300" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="uvicorn 프로세스 하나(이 API) 안에서 이벤트 루프 스레드와 스레드 풀이 GIL 하나를 나눠 쓰는 그림입니다. 오른쪽은 프로세스 4개가 GIL을 하나씩 가진 모습입니다.">
+      <rect class="pr-box" x="10" y="10" width="640" height="270"/><text class="pr-h" x="26" y="36">uvicorn 프로세스 하나 (이 API) — GIL 하나</text>
+      <rect class="pr-loop" x="30" y="52" width="290" height="150"/><text class="pr-t" x="44" y="76">이벤트 루프 스레드</text>
+      <text class="pr-s" x="44" y="98">async def 엔드포인트가 도는 곳</text>
+      <rect class="pr-co" x="44" y="112" width="80" height="26"/><text class="pr-c" x="84" y="130" text-anchor="middle">요청 A</text>
+      <rect class="pr-co" x="134" y="112" width="80" height="26"/><text class="pr-c" x="174" y="130" text-anchor="middle">요청 B</text>
+      <rect class="pr-co" x="224" y="112" width="80" height="26"/><text class="pr-c" x="264" y="130" text-anchor="middle">요청 C</text>
+      <text class="pr-s" x="44" y="160">await에서 다음 요청으로 전환</text>
+      <text class="pr-s" x="44" y="180">await 없는 계산이나 time.sleep에서는 모두 멈춤</text>
+      <rect class="pr-pool" x="340" y="52" width="290" height="150"/><text class="pr-t" x="354" y="76">스레드 풀 (40개)</text>
+      <text class="pr-s" x="354" y="98">def 엔드포인트와 asyncio.to_thread가 도는 곳</text>
+      <rect class="pr-th" x="354" y="112" width="60" height="26"/><rect class="pr-th" x="420" y="112" width="60" height="26"/><rect class="pr-th" x="486" y="112" width="60" height="26"/><rect class="pr-th" x="552" y="112" width="60" height="26"/>
+      <text class="pr-s" x="354" y="160">기다리는 동안은 GIL을 놓아 나란히 대기</text>
+      <text class="pr-s" x="354" y="180">파이썬 계산은 GIL을 5 ms씩 돌려 써서 하나씩</text>
+      <rect class="pr-gil" x="30" y="218" width="600" height="44"/><text class="pr-t" x="330" y="246" text-anchor="middle">GIL — 파이썬 코드를 실행할 수 있는 권리. 한 번에 하나</text>
+      <rect class="pr-box" x="690" y="10" width="400" height="270"/><text class="pr-h" x="706" y="36">프로세스 여러 개 (uvicorn --workers 4)</text>
+      <rect class="pr-loop" x="706" y="56" width="176" height="64"/><text class="pr-c" x="794" y="86" text-anchor="middle">프로세스 1</text><text class="pr-s" x="794" y="106" text-anchor="middle">GIL 하나</text>
+      <rect class="pr-loop" x="898" y="56" width="176" height="64"/><text class="pr-c" x="986" y="86" text-anchor="middle">프로세스 2</text><text class="pr-s" x="986" y="106" text-anchor="middle">GIL 하나</text>
+      <rect class="pr-loop" x="706" y="132" width="176" height="64"/><text class="pr-c" x="794" y="162" text-anchor="middle">프로세스 3</text><text class="pr-s" x="794" y="182" text-anchor="middle">GIL 하나</text>
+      <rect class="pr-loop" x="898" y="132" width="176" height="64"/><text class="pr-c" x="986" y="162" text-anchor="middle">프로세스 4</text><text class="pr-s" x="986" y="182" text-anchor="middle">GIL 하나</text>
+      <text class="pr-s" x="706" y="222">계산은 코어 4개로 분산</text>
+      <text class="pr-s" x="706" y="242">대신 메모리가 따로라 모델과 캐시가 네 벌,</text>
+      <text class="pr-s" x="706" y="262">주고받는 값은 직렬화(pickle)해서 전달</text>
+    </svg></div>
+    <div class="exps one">
+      <div class="exp" id="exp-lat_workers" data-exp="lat_workers">
+        <div class="exp-n">L3</div>
+        <div class="exp-b">
+          <div class="exp-t">기다리는 일과 계산하는 일, 그리고 이벤트 루프 블로킹</div>
+          <p>같은 일을 한 스레드로 차례로, 스레드 8개로, asyncio로, 프로세스 4개로 돌려 보면서 무엇이 빨라지고 무엇이 그대로인지 확인합니다. 기다리는 시간이 대부분인 일을 I/O 바운드(I/O-bound), 계산이 대부분인 일을 CPU 바운드(CPU-bound)라고 부르며 두 종류는 빨라지는 방법이 서로 다릅니다. 마지막 버튼으로는 이벤트 루프를 막았을 때 다른 요청이 어떻게 멈추는지 볼 수 있습니다.</p>
+          <ol class="howto">
+            <li><b>기다리는 일 40번</b> 상대가 20 ms를 기다렸다가 답하는 호출(이 API의 /latency/remote)과 모델 서버 호출을 네 가지 방법으로 각각 40번씩 실행합니다. <span class="see">기다리는 사이에 다른 호출을 내보낼 수 있으므로 상대가 기다렸다 답하는 호출은 스레드와 asyncio로 크게 줄어들지만, 모델 서버 호출은 모델 서버가 받은 요청을 하나씩 계산하기 때문에 덜 줄어듭니다.</span></li>
+            <li><b>계산하는 일 8개</b> 순수 파이썬 반복문 계산 8개(200만 번씩)는 네 가지 방법으로 실행하고 C 코드로 된 sha256 계산 8개(32 MB씩)는 한 스레드와 스레드 8개로만 실행합니다. <span class="see">순수 파이썬 계산은 GIL 때문에 스레드 8개로 돌려도 한 스레드와 거의 같고 프로세스 4개로 나눌 때만 줄어듭니다. 「asyncio로 8개 동시에」 줄은 await가 없어서 차례로 돌린 것과 같으며 그동안 이 API는 다른 요청을 받지 못합니다. 반면 sha256은 C 코드가 계산하는 동안 GIL을 놓으므로 스레드로도 줄어듭니다.</span></li>
+            <li><b>이벤트 루프 막기 다섯 가지</b> 원본 랩에서 기록할 때 가장 가벼운 요청(/latency/ping)을 계속 보내는 사이에 1초짜리 일 5가지를 차례로 호출했습니다. 이때 ping은 답을 받으면 25 ms 쉬었다가 다시 나갔습니다. <span class="see">async 함수 안의 time.sleep과 1초 계산은 ping을 1초 가까이 막지만 await asyncio.sleep, def 함수 안의 time.sleep, asyncio.to_thread로 넘긴 계산은 ping을 막지 않습니다.</span></li>
+          </ol>
+          <p class="hint"><b>결과 읽는 법</b>: 위 두 버튼의 결과는 같은 일을 방법마다 돌린 시간을 막대로 보여 주며 막대가 짧을수록 빠릅니다. 프로세스 4개를 띄우는 시간은 한 번만 드는 비용이라서 따로 나옵니다. 이벤트 루프 막기 표에는 1초짜리 일을 하는 동안 보낸 ping 수와 ping의 p50, 최대가 나오며 ping 최대가 300 ms를 넘은 줄에는 「블로킹」이 붙습니다.</p>
+          <p class="hint"><b>기다리는 일 40번의 최소 시간</b>: 한 스레드로 차례로 부르면 최소 40 × 20 ms = 800 ms가 걸리고 스레드 8개는 8개씩 5번 부르므로 최소 100 ms가 걸립니다. 프로세스 4개는 프로세스마다 10번씩 차례로 부르니 최소 200 ms이고 asyncio로 40개를 한꺼번에 보내면 최소 20 ms입니다. 결과 막대가 이 최솟값에 가까울수록 기다리는 시간을 잘 겹친 셈입니다.</p>
+          <p class="hint"><b>블로킹</b>: 이벤트 루프가 한 작업에 묶여 다른 코루틴을 실행하지 못하는 상태를 블로킹(blocking)이라고 하며, 막힌 줄에서는 그 1초 동안 ping이 한두 번밖에 가지 못하고 그 한 번이 1초 가까이 걸립니다. 계산을 asyncio.to_thread로 넘긴 줄에서는 이벤트 루프가 돌아가지만 계산하는 스레드와 GIL을 나눠 쓰기 때문에 ping이 조금 느려집니다.</p>
+          <p class="learn"><b>학습 내용</b> 기다리는 일은 스레드나 asyncio로 여러 기다림을 겹쳐 놓으면 시간이 줄어듭니다. 계산하는 일 가운데 순수 파이썬 계산은 GIL 때문에 프로세스로 나눠야 여러 코어를 쓸 수 있고 C 코드가 계산하는 동안 GIL을 놓는 계산은 스레드로도 빨라집니다.</p>
+          <p class="hint"><b>실무에서 흔한 장애</b>: async 함수 안에서 time.sleep을 부르거나 동기 Redis 클라이언트를 호출하거나 무거운 계산을 하면 그동안 이벤트 루프가 멈추기 때문에 이 서버 프로세스로 들어온 다른 요청이 모두 기다립니다. 이 랩의 19번 실험에서도 피처 Redis를 멈추자 추천의 첫 단계가 동기 클라이언트로 제어 플래그를 읽다가 이벤트 루프를 막았고, 그 바람에 API 전체가 5초 가까이 멈췄습니다.</p>
+          <p class="hint">async 함수 안에서 동기 호출이 필요할 때는 asyncio.to_thread로 그 호출을 스레드에 넘기거나 엔드포인트를 def로 만듭니다. FastAPI가 def 엔드포인트를 스레드 풀에서 실행하기 때문에 그 안에서 부른 time.sleep은 이벤트 루프를 막지 않습니다.</p>
+          <button class="btn go" data-mode="io">기다리는 일 40번</button>
+          <button class="btn go" data-mode="cpu">계산하는 일 8개</button>
+          <button class="btn go" data-mode="block">이벤트 루프 막기 다섯 가지</button>
+          <div class="res"></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="panel" id="lat-anatomy">
+    <h2>요청 단계별 지연 <span class="no">Redis 조회 5번, 모델 서버 왕복 1번, 계산 4번</span></h2>
+    <p class="say lead"><b>응답 시간을 줄일 때는 단계마다 몇 ms를 쓰는지 나눠 적은 표부터 보고 그중 가장 큰 단계를 먼저 줄입니다.</b> 이렇게 응답 시간 목표를 단계별 몫으로 나눠 정해 둔 것을 지연 예산(latency budget)이라고 합니다.</p>
+    <p>L4는 추천 엔드포인트(GET /recommend/{사용자})가 하는 일을 같은 순서로 다시 실행하며 단계마다 걸린 시간을 측정하고 그 스레드가 단계마다 CPU를 쓴 시간(스레드 CPU 시간)도 따로 측정합니다. 그래서 걸린 시간에서 CPU 시간을 빼면 기다린 시간이 남습니다.</p>
+    <p>결과 표의 아래쪽 두 줄은 서버 밖에서 쓰인 몫입니다. 그중 「HTTP 한 겹」은 API가 자기 자신에게 요청 하나를 보내 측정한 왕복 시간에서 서버 안에서 측정한 처리 시간을 뺀 값이므로, uvicorn이 HTTP 요청을 읽고 응답을 쓰는 몫과 루프백(같은 기계 안에서 자기에게 보내는 경로) 왕복이 함께 들어 있습니다. 나머지 「브라우저 ↔ API」 줄은 기록할 때 브라우저 대신 맥에서 요청을 보내 측정한 왕복입니다.</p>
+    <div class="exps one">
+      <div class="exp" id="exp-lat_budget" data-exp="lat_budget">
+        <div class="exp-n">L4</div>
+        <div class="exp-b">
+          <div class="exp-t">요청 단계별 지연, 그리고 큐잉</div>
+          <p>추천 한 번을 단계로 나눠 시간을 더해 본 다음 서버가 바빠질수록 큐에서 기다리는 시간이 어떻게 늘어나는지 확인합니다. 여기서 큐잉(queueing)은 서버가 처리해 주기를 기다리는 요청이 큐에 쌓이는 현상을 말합니다.</p>
+          <ol class="howto">
+            <li><b>추천 한 번 쪼개기</b> 랩 데이터에서 무작위로 고른 사용자로 추천 한 번의 10단계를 20번 측정해 단계마다 p50을 구합니다. <span class="see">단계마다 걸린 시간과 그중 CPU 시간, 기다린 시간, p99가 나오며 보통은 모델 서버 왕복이 가장 큽니다. 이 값으로 아래 「계산기」의 요청당 CPU 칸과 기다림 칸이 채워집니다.</span></li>
+            <li><b>큐잉 — 무작위로 올 때</b> API 밖의 다른 프로세스가 한 건에 CPU 20 ms를 쓰는 엔드포인트(/latency/work)로 요청을 보냅니다. 여기서 사용률은 서버가 처리할 수 있는 한계 대비 요청을 보내는 속도의 비율로, 1이면 한계와 같은 속도로 보낸다는 뜻입니다. 사용률은 0.3, 0.6, 0.85, 0.95, 1.15의 5단계이고 단계마다 4초씩 보냅니다. 요청 사이 간격은 실제 요청처럼 무작위(포아송 도착)이며 원본 랩에서는 측정이 25초쯤 걸립니다. <span class="see">다음 절 「큐와 리틀의 법칙」에 나오는 표와 그래프를 보면 사용률이 1에 다가갈수록 기다린 시간이 급하게 늘어납니다.</span></li>
+            <li><b>큐잉 — 고르게 올 때</b> 사용률 5단계는 그대로 두고 요청을 일정한 간격으로 보냅니다. <span class="see">사용률이 1보다 낮은 단계에서는 요청이 몰려오는 순간에만 큐가 생기므로 평균 속도가 같더라도 무작위로 올 때보다 기다린 시간이 훨씬 작습니다. 다만 1.15 단계에서는 요청이 처리 능력보다 많이 들어오므로 고르게 보내도 처리하지 못한 요청이 큐에 쌓입니다. 두 버튼을 모두 누르면 사용률 0.95에서 두 방식의 p50이 표 아래에 나란히 나옵니다.</span></li>
+          </ol>
+          <p class="hint"><b>결과 읽는 법</b>: 「추천 한 번 쪼개기」 표에는 「서버 안 단계 합」 아래로 「HTTP 한 겹」과 「브라우저 ↔ API」 줄이 이어지고, 맨 아래 「더한 값」이 큐가 없을 때 브라우저에서 본 추천 한 번의 근삿값입니다. 표 아래 막대는 단계 순서대로 CPU 시간(진한 칸)과 기다린 시간(옅은 파란 칸)을 나눠 보여 줍니다. 계산기의 기다림 칸은 기다린 시간에 HTTP 한 겹을 더한 값으로 채워집니다.</p>
+          <p class="learn"><b>학습 내용</b> 응답 시간을 단계별 시간의 합으로 세어 보는 법을 이 측정으로 익힙니다. 이 랩에서는 모델 서버 왕복이 가장 큰 단계입니다. Redis 단계는 같은 기계 안이라 네트워크가 짧기 때문에 Redis의 답을 기다린 시간보다 파이썬 Redis 클라이언트가 응답을 푸는 데 쓴 계산이 더 큽니다. 데이터센터라면 왕복마다 0.2 ~ 0.5 ms가 더 붙어 기다린 시간이 계산보다 커집니다.</p>
+          <p class="hint"><b>큐잉에서 볼 것</b>: 기다린 시간은 사용률이 1에 다가갈수록 급하게 늘어나다가, 1을 넘으면 처리하지 못한 요청이 큐에 계속 쌓이므로 끝없이 늘어납니다.</p>
+          <button class="btn go" data-mode="anatomy">추천 한 번 쪼개기</button>
+          <button class="btn go" data-mode="queue">큐잉 — 무작위로 올 때</button>
+          <button class="btn go" data-mode="queue_even">큐잉 — 고르게 올 때</button>
+          <div class="res"></div>
+        </div>
+      </div>
+    </div>
+    <h3>예시 — 유진의 추천 요청 한 건</h3>
+    <p>아래 값은 위 「추천 한 번 쪼개기」를 유진(f39)으로 실행한 결과입니다(<code>/latency/anatomy?user=f39</code>). 같은 요청을 20번 측정해 단계마다 중앙값을 적었으며 10단계를 모두 더하면 3.946 ms가 나옵니다. 그중 64%인 2.514 ms가 모델 서버 왕복이므로 이 요청을 빠르게 하려면 모델 서버 왕복부터 줄여야 합니다.</p>
+    <div class="qf-fig wide"><svg viewBox="0 0 1200 236" role="img" aria-label="유진의 추천 요청 한 건 3.946 ms를 단계 순서와 종류별로 쌓은 막대입니다. Redis 조회 5번 1.106 ms(28%), CPU 단계 0.326 ms(8%), 모델 서버 왕복 2.514 ms(64%)입니다."><defs></defs><text class="qf-tm" x="16" y="30" font-size="12" text-anchor="start" font-weight="750">단계 순서대로</text><rect class="qf-bar" x="16.0" y="40.0" width="45.7" height="34.0"/><rect class="qf-bar" x="62.7" y="40.0" width="39.9" height="34.0"/><rect class="qf-bar" x="103.6" y="40.0" width="63.7" height="34.0"/><rect class="qf-bar" x="168.3" y="40.0" width="89.5" height="34.0"/><rect class="qf-bar" x="258.8" y="40.0" width="81.3" height="34.0"/><rect class="qf-bar b" x="341.1" y="40.0" width="11.9" height="34.0"/><rect class="qf-bar b" x="354.1" y="40.0" width="68.7" height="34.0"/><rect class="qf-bar" x="423.7" y="40.0" width="738.0" height="34.0"/><rect class="qf-bar b" x="1162.8" y="40.0" width="5.8" height="34.0"/><rect class="qf-bar b" x="1169.5" y="40.0" width="5.5" height="34.0"/><text class="qf-num-t" x="793.2529143436392" y="62" font-size="13" text-anchor="middle">모델 서버 왕복 2.514 ms</text><line class="qf-axis" x1="16.0" y1="84.0" x2="339.1" y2="84.0"/><text class="qf-ta" x="178.56462240243286" y="102" font-size="12" text-anchor="middle" font-weight="750">Redis 조회 5번 1.106 ms</text><line class="qf-axis" x1="343.1" y1="84.0" x2="423.7" y2="84.0"/><text class="qf-tb" x="382.431829700963" y="102" font-size="11.5" text-anchor="middle" font-weight="700">CPU 0.281</text><text class="qf-tb" x="1176.0" y="102" font-size="11.5" text-anchor="end" font-weight="700">CPU 0.045</text><text class="qf-tm" x="16" y="140" font-size="12" text-anchor="start" font-weight="750">종류별로 합치면</text><rect class="qf-bar" x="16.0" y="150.0" width="324.1" height="30.0"/><text class="qf-num-t" x="178.56462240243286" y="170" font-size="12.5" text-anchor="middle">Redis 조회 28%</text><rect class="qf-bar b" x="341.1" y="150.0" width="94.8" height="30.0"/><text class="qf-num-t" x="389.04612265585405" y="170" font-size="12.5" text-anchor="middle">CPU 8%</text><rect class="qf-bar" x="437.0" y="150.0" width="738.0" height="30.0"/><text class="qf-num-t" x="806.4815002534212" y="170" font-size="12.5" text-anchor="middle">모델 서버 왕복 64%</text><text class="qf-tm" x="16" y="214" font-size="12" text-anchor="start">파랑은 Redis와 모델 서버를 부른 단계, 빨강은 CPU로 계산한 단계. 아래 표의 값을 그대로 쌓은 막대</text></svg></div>
+    <p class="qf-cap">같은 요청을 20번 측정해 얻은 단계별 중앙값을 왼쪽부터 단계 순서대로 쌓은 그림이라서 막대 하나의 길이가 그 단계에 걸린 시간입니다.</p>
+    <div class="tw"><table class="read"><thead><tr><th>단계</th><th>종류</th><th>걸린 시간 (ms)<span class="qf-sub">20번 측정한 중앙값</span></th></tr></thead><tbody><tr><td>캐시 Redis 확인 (GET)</td><td>왕복</td><td>0.159</td></tr><tr><td>후보 순위 (ZREVRANGE)</td><td>왕복</td><td>0.139</td></tr><tr><td>후보마다 유진의 피처 (파이프라인)</td><td>왕복</td><td>0.220</td></tr><tr><td>유진의 통계 (SMEMBERS + 파이프라인)</td><td>왕복</td><td>0.308</td></tr><tr><td>영상 통계 (파이프라인)</td><td>왕복</td><td>0.280</td></tr><tr><td>피처 행렬 만들기</td><td>CPU</td><td>0.044</td></tr><tr><td>모델 서버에 보낼 JSON 만들기</td><td>CPU</td><td>0.237</td></tr><tr><td>모델 서버 왕복<span class="qf-sub">네트워크, 배칭 대기, 모델 서버의 계산</span></td><td>왕복</td><td><b>2.514</b></td></tr><tr><td>응답 JSON 풀기</td><td>CPU</td><td>0.023</td></tr><tr><td>정렬하고 응답 만들기</td><td>CPU</td><td>0.022</td></tr><tr><td><b>합</b></td><td></td><td><b>3.946</b><span class="qf-sub">CPU 1.033, 기다림 2.912</span></td></tr></tbody></table></div>
+    <p class="hint"><b>표 읽는 법</b>: 합 칸의 CPU 1.033 ms는 「CPU」 단계 4개만 더한 값이 아니라 모든 단계에서 이 스레드가 CPU를 쓴 시간을 더한 값입니다. Redis 단계에서도 파이썬 Redis 클라이언트가 명령을 만들고 응답을 푸는 동안 CPU를 쓰기 때문에 그 몫까지 들어 있습니다. 기다림 2.912 ms는 그 대부분이 모델 서버 왕복(2.514 ms)입니다.</p>
+    <p class="hint"><b>유진의 통계</b>: 조회 하나는 보통 왕복 1번으로 끝나지만 「유진의 통계」는 유진이 본 영상 목록을 SMEMBERS로 받은 다음 그 목록으로 파이프라인을 한 번 더 보내므로 왕복이 2번이 되고, 그래서 Redis 단계 가운데 가장 오래 걸립니다(0.308 ms).</p>
+    <p class="hint"><b>후보마다 유진의 피처</b>: 이 단계에서는 인기 순위 상위 15개 영상마다 유진이 그 영상을 본 시청 기록(사용자 한 명이 영상 하나를 본 기록 한 건)을 파이프라인 한 번으로 읽습니다. 예를 들어 SNL(m09)이 후보에 들어 있다면 유진의 SNL 재생 시간(playtime_sec 346초)도 이 단계에서 읽어 옵니다.</p>
+  </section>
+
+  <section class="panel" id="lat-queue">
+    <h2>큐와 리틀의 법칙 <span class="no">사용률과 대기 시간</span></h2>
+    <p class="say lead"><b>사용률이 1에 다가갈수록 기다린 시간이 급하게 늘어나기 때문에 서버 대수는 사용률이 60 ~ 70%가 되도록 정합니다.</b> 요청은 고르게 들어오지 않고 무작위로 몰려오므로 평균 사용률이 1보다 낮을 때에도 큐가 생깁니다.</p>
+    <p>서버는 손님이 무작위로 찾아오는 계산대 한 곳과 같아서 평균으로 보면 한가한 때에도 요청 몇 개가 한꺼번에 들어오는 순간에는 큐가 생깁니다. L4의 두 큐잉 버튼으로 같은 사용률의 요청을 무작위로 보낼 때와 일정한 간격으로 보낼 때를 비교해 보면 사용률이 1보다 낮은 단계에서는 고르게 보낸 쪽에 큐가 거의 생기지 않습니다.</p>
+    <p>처리 시간(S, service time)은 서버가 요청 하나를 처리하는 데 드는 시간이며 서버 한 대는 1초에 1/S건까지 처리합니다. 사용률(ρ, utilization)은 지금 들어오는 속도(λ, 초당 건수)가 그 한계에 비해 얼마인지를 나타내는 비율이므로 식으로 쓰면 ρ = λ × S입니다. 예를 들어 S가 20 ms일 때 한계는 1 ÷ 0.02초 = 초당 50건입니다. L4의 큐잉은 처리 시간부터 10번 측정해 한계를 구한 다음 그 한계에 사용률을 곱한 속도로 요청을 보냅니다.</p>
+    <p>서버 한 대가 무작위로 들어오는 요청을 처리하면 응답 시간은 처리 시간에 1 ÷ (1 − ρ)를 곱한 꼴로 늘어납니다. 이 식에 넣어 보면 사용률 50%에서는 처리 시간의 1 ÷ 0.5 = 2배, 80%에서는 1 ÷ 0.2 = 5배, 90%에서는 10배, 95%에서는 20배가 됩니다.</p>
+    <p>이 절에는 버튼이 따로 없으며 위 L4에 있는 큐잉 버튼 2개를 누르면 아래에 표와 그래프가 나옵니다.</p>
+    <div class="qf-fig wide"><svg viewBox="0 0 1200 330" role="img" aria-label="요청이 큐에서 기다렸다가 서버로 가는 그림입니다. 안에 있는 요청 수 L은 초당 도착 수 λ 곱하기 머문 시간 W입니다. 사용률이 1에 가까워지면 응답 시간이 1 ÷ (1 − 사용률) 배로 늘어납니다."><defs><marker id="qf-mk-qq-i" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="qf-mk i" d="M0,0 L10,5 L0,10 z"/></marker></defs><path id="qq-in" class="qf-ln i" d="M24,120 L192,120" marker-end="url(#qf-mk-qq-i)"/><circle class="qf-dot" r="4.5"><animateMotion dur="2.4s" begin="-0.00s" repeatCount="indefinite"><mpath href="#qq-in"/></animateMotion></circle><circle class="qf-dot" r="4.5"><animateMotion dur="2.4s" begin="-0.80s" repeatCount="indefinite"><mpath href="#qq-in"/></animateMotion></circle><circle class="qf-dot" r="4.5"><animateMotion dur="2.4s" begin="-1.60s" repeatCount="indefinite"><mpath href="#qq-in"/></animateMotion></circle><text class="qf-ts" x="24" y="102" font-size="12.5" text-anchor="start">도착 λ (초당 건수)</text><rect class="qf-grp" x="200" y="92" width="196" height="56"/><rect class="qf-cb qf-t rc" x="214.0" y="104.0" width="32.0" height="32.0"/><rect class="qf-cb qf-t rc" x="258.0" y="104.0" width="32.0" height="32.0"/><rect class="qf-cb qf-t rc" x="302.0" y="104.0" width="32.0" height="32.0"/><rect class="qf-cb qf-t rc" x="346.0" y="104.0" width="32.0" height="32.0"/><text class="qf-tt" x="298" y="84" font-size="13" text-anchor="middle">큐</text><path id="qq-q2" class="qf-ln i" d="M400,120 L424,120" marker-end="url(#qf-mk-qq-i)"/><polygon class="qf-cb qf-t rb" points="430,80 442,68 582,68 570,80"/><polygon class="qf-cb qf-s rb" points="570,80 582,68 582,148 570,160"/><rect class="qf-cb qf-f rb" x="430" y="80" width="140" height="80"/><text class="qf-tt" x="442" y="102" font-size="14">서버</text><text class="qf-ts" x="442" y="120" font-size="12">한 건에 S</text><path id="qq-out" class="qf-ln i" d="M586,120 L620,120" marker-end="url(#qf-mk-qq-i)"/><text class="qf-tt" x="430" y="186" font-size="13.5" text-anchor="start" font-weight="750">사용률 ρ = λ × S</text><text class="qf-tt" x="16" y="228" font-size="15" text-anchor="start" font-weight="800">리틀의 법칙  L = λ × W</text><text class="qf-tm" x="16" y="252" font-size="12" text-anchor="start">L 안에 있는 요청 수, λ 초당 들어오는 수, W 한 건이 머문 시간</text><text class="qf-ta" x="16" y="280" font-size="13.5" text-anchor="start" font-weight="750">예: 초당 2,000건 × 50 ms = 평균 100건이 안에 있음</text><text class="qf-ts" x="16" y="304" font-size="12.5" text-anchor="start">동기 서버면 스레드 100개, asyncio면 스레드 하나가 기다림 100개를 처리</text><text class="qf-tt" x="700" y="16" font-size="13" text-anchor="start">처리 시간 S 대비 응답 시간 (무작위 도착, 서버 1대)</text><rect class="qf-band" x="970.0" y="40.0" width="45.0" height="250.0"/><text class="qf-ta" x="992.5" y="76" font-size="11.5" text-anchor="middle" font-weight="700">서버 대수를 맞추는 구간</text><line class="qf-gl" x1="700.0" y1="277.5" x2="1150.0" y2="277.5"/><text class="qf-tm" x="692" y="281.5" font-size="11.5" text-anchor="end">1배</text><line class="qf-gl" x1="700.0" y1="227.5" x2="1150.0" y2="227.5"/><text class="qf-tm" x="692" y="231.5" font-size="11.5" text-anchor="end">5배</text><line class="qf-gl" x1="700.0" y1="165.0" x2="1150.0" y2="165.0"/><text class="qf-tm" x="692" y="169.0" font-size="11.5" text-anchor="end">10배</text><line class="qf-gl" x1="700.0" y1="40.0" x2="1150.0" y2="40.0"/><text class="qf-tm" x="692" y="44.0" font-size="11.5" text-anchor="end">20배</text><line class="qf-axis" x1="700.0" y1="290.0" x2="1150.0" y2="290.0"/><line class="qf-axis" x1="700.0" y1="40.0" x2="700.0" y2="290.0"/><polyline class="qf-curve" points="700.0,277.5 704.5,277.4 709.0,277.2 713.5,277.1 718.0,277.0 722.5,276.8 727.0,276.7 731.5,276.6 736.0,276.4 740.5,276.3 745.0,276.1 749.5,276.0 754.0,275.8 758.5,275.6 763.0,275.5 767.5,275.3 772.0,275.1 776.5,274.9 781.0,274.8 785.5,274.6 790.0,274.4 794.5,274.2 799.0,274.0 803.5,273.8 808.0,273.6 812.5,273.3 817.0,273.1 821.5,272.9 826.0,272.6 830.5,272.4 835.0,272.1 839.5,271.9 844.0,271.6 848.5,271.3 853.0,271.1 857.5,270.8 862.0,270.5 866.5,270.2 871.0,269.8 875.5,269.5 880.0,269.2 884.5,268.8 889.0,268.4 893.5,268.1 898.0,267.7 902.5,267.3 907.0,266.9 911.5,266.4 916.0,266.0 920.5,265.5 925.0,265.0 929.5,264.5 934.0,264.0 938.5,263.4 943.0,262.8 947.5,262.2 952.0,261.6 956.5,260.9 961.0,260.2 965.5,259.5 970.0,258.8 974.5,257.9 979.0,257.1 983.5,256.2 988.0,255.3 992.5,254.3 997.0,253.2 1001.5,252.1 1006.0,250.9 1010.5,249.7 1015.0,248.3 1019.5,246.9 1024.0,245.4 1028.5,243.7 1033.0,241.9 1037.5,240.0 1042.0,237.9 1046.5,235.7 1051.0,233.2 1055.5,230.5 1060.0,227.5 1064.5,224.2 1069.0,220.6 1073.5,216.5 1078.0,211.9 1082.5,206.7 1087.0,200.7 1091.5,193.8 1096.0,185.8 1100.5,176.4 1105.0,165.0 1109.5,151.1 1114.0,133.7 1118.5,111.4 1123.0,81.7 1127.5,40.0"/><circle class="qf-pt" cx="925.0" cy="265.0" r="4.5"/><text class="qf-tb" x="917.0" y="257.0" font-size="12" text-anchor="end" font-weight="700">50% → 2배</text><circle class="qf-pt" cx="1060.0" cy="227.5" r="4.5"/><text class="qf-tb" x="1052.0" y="219.5" font-size="12" text-anchor="end" font-weight="700">80% → 5배</text><circle class="qf-pt" cx="1105.0" cy="165.0" r="4.5"/><text class="qf-tb" x="1097.0" y="156.99999999999997" font-size="12" text-anchor="end" font-weight="700">90% → 10배</text><circle class="qf-pt" cx="1127.5" cy="40.0" r="4.5"/><text class="qf-tb" x="1119.5" y="44.00000000000023" font-size="12" text-anchor="end" font-weight="700">95% → 20배</text><text class="qf-tm" x="700" y="308" font-size="11.5" text-anchor="middle">0%</text><text class="qf-tm" x="925.0" y="308" font-size="11.5" text-anchor="middle">50%</text><text class="qf-tm" x="1060.0" y="308" font-size="11.5" text-anchor="middle">80%</text><text class="qf-tm" x="1150.0" y="308" font-size="11.5" text-anchor="middle">100%</text><text class="qf-tm" x="1150" y="324" font-size="11.5" text-anchor="end">사용률 ρ</text></svg></div>
+    <p class="qf-cap">그림 왼쪽은 요청이 큐에서 기다린 뒤 서버로 넘어가는 모양이고, 오른쪽 곡선은 사용률이 1에 다가갈수록 응답 시간이 처리 시간의 1 ÷ (1 − ρ)배로 급하게 늘어나는 모습을 보여 줍니다.</p>
+    <div id="lat-queue-out"><p class="k">표와 그래프는 L4의 「큐잉 — 무작위로 올 때」나 「큐잉 — 고르게 올 때」를 누르면 이 자리에 나타납니다.</p></div>
+    <details class="more why" open><summary>설명 — 리틀의 법칙</summary><div><ul>
+      <li><b>식</b>: 리틀의 법칙(Little's law)은 안에 있는 요청 수(L)가 초당 처리하는 요청 수(λ) × 요청 하나가 안에 머문 평균 시간(W)과 같다는 식이며, 여기서 말하는 「안」에는 큐에서 기다리는 요청과 처리 중인 요청이 모두 들어갑니다. 큐잉 표를 보면 「안에 있던 요청 (측정값)」 열과 「처리량 × 평균 (리틀)」 열이 거의 같은 값으로 나오므로 이 식이 성립하는지 직접 확인할 수 있습니다.</li>
+      <li><b>설계에서 쓰는 법</b>: 요청이 초당 2,000건 들어오고 응답 시간이 50 ms(0.05초)라면 L = 2,000 × 0.05 = 100이므로 서버 안에는 평균 100건이 머물러 있습니다. 한 스레드가 요청 하나를 끝까지 맡는 동기 방식이라면 이 100건을 처리하는 데 스레드나 프로세스가 100개 필요하고, asyncio라면 스레드 하나가 기다림 100개를 번갈아 처리합니다. 연결 풀 크기와 DB 연결 수를 정할 때도 이 100이 기준입니다.</li>
+      <li><b>병목</b>: CPU 말고도 모델 서버의 처리 한계, Redis의 명령 처리 한계, DB 연결 수에 저마다 사용률이 있습니다. 이 가운데 가장 먼저 1에 다가가는 곳을 병목(bottleneck)이라고 하며 시스템 전체의 큐는 이 병목 앞에 생깁니다.</li>
+    </ul></div></details>
+  </section>
+
+  <section class="panel" id="lat-calc">
+    <h2>계산기 <span class="no">초당 요청과 응답 시간에서 코어, 서버, 동시 요청 수, Pod 수, 저장소 연결 수</span></h2>
+    <p class="say lead"><b>새 서비스를 띄우거나 트래픽이 늘 때 서버를 몇 대 둘지 정하는 일을 용량 산정(capacity planning)이라고 하며, 이 계산기는 숫자 8개를 받아 위 절의 식으로 그 판단에 필요한 값을 계산합니다.</b> 아래 줄에는 필요한 코어 수, 서버 대수, 동시에 안에 있는 요청 수, 쿠버네티스에 띄울 Pod 수, 그 Pod들이 저장소에 여는 연결 수가 계산되어 나옵니다. L4의 「추천 한 번 쪼개기」를 누르면 요청당 CPU와 기다림이 측정한 값으로 채워지며 숫자를 바꾸면 바로 다시 계산합니다.</p>
+    <div class="calc">
+      <label>피크 초당 요청 (QPS)<input class="inp" id="lc-qps" type="number" min="0" value="2000"></label>
+      <label>요청당 CPU (ms)<input class="inp" id="lc-cpu" type="number" min="0" step="0.1" value="1"></label>
+      <label>요청당 기다림 (ms)<input class="inp" id="lc-wait" type="number" min="0" step="0.1" value="3"></label>
+      <label>서버 한 대의 코어 수<input class="inp" id="lc-cores" type="number" min="1" value="8"></label>
+      <label>목표 CPU 사용률 (%)<input class="inp" id="lc-util" type="number" min="10" max="100" value="60"></label>
+      <label>Pod 하나의 워커 수<input class="inp" id="lc-workers" type="number" min="1" value="4"></label>
+      <label>워커 하나의 저장소 연결 수<input class="inp" id="lc-pool" type="number" min="1" value="10"></label>
+      <label>저장소 최대 연결 수<input class="inp" id="lc-maxconn" type="number" min="1" value="10000"></label>
+    </div>
+    <ul id="lc-out"></ul>
+    <p class="hint"><b>식 3개</b>: 필요한 코어는 초당 요청 × 요청당 CPU(ms) ÷ 1000 ÷ 목표 사용률로 구하며 식 안의 ÷ 1000은 ms를 초로 바꾸는 계산입니다. 안에 있는 요청 수는 리틀의 법칙을 그대로 따라 초당 요청 × 응답 시간(ms) ÷ 1000으로 계산합니다. 동기 방식이라면 이 수만큼 스레드나 프로세스가 있어야 하고 비동기 방식이라면 코어 수만큼의 프로세스가 그 기다림을 나눠 처리합니다.</p>
+    <p class="hint"><b>처음 값으로 계산</b>: 초당 2,000건에 요청당 CPU 1 ms, 기다림 3 ms를 넣으면 응답 시간은 1 + 3 = 4 ms가 되고 안에 있는 요청은 2,000 × 4 ÷ 1000 = 8건입니다. CPU는 2,000 × 1 ÷ 1000 = 2코어어치가 필요하고 이를 목표 사용률 60%로 나누면 2 ÷ 0.6 = 약 3.3코어가 되므로 8코어 서버 1대면 충분합니다. 계산기에 나오는 2대는 이 1대에 여유 1대를 더한 값입니다.</p>
+    <h3 id="lat-calc-pods">Pod 수와 저장소 연결 수</h3>
+    <p>쿠버네티스에 서버를 올릴 때는 몇 대를 둘지 대신 Pod를 몇 개 띄울지를 정합니다. Pod에는 컨테이너가 여러 개 들어갈 수 있지만 여기서는 Pod 하나에 서버 컨테이너 하나만 있다고 봅니다. 그 컨테이너 안에서는 Gunicorn 같은 프로세스 관리자가 워커(worker) 프로세스를 여러 개 돌립니다. 이 랩의 <a href="lab-pipeline-deploy.html#sec-gunicorn">Gunicorn 모델 서버</a>가 워커 4개에 워커마다 계산 스레드 1개를 쓰므로 계산기의 기본값도 워커 4개로 두었습니다. 워커는 저마다 저장소(피처를 읽는 Redis 같은 곳)와 연결을 열어 둔 뒤 그 연결을 다시 쓰므로 Pod를 늘리면 저장소가 받는 연결도 Pod 수에 비례해 늘어납니다. 그러다 저장소의 최대 연결 수를 넘는 순간 새 연결이 거절되어 그 요청은 실패합니다.</p>
+<div class="qf-fig wide"><svg viewBox="0 0 1000 360" role="img" aria-label="저장소 연결 수를 세는 그림입니다. Pod마다 워커 4개가 있고 워커마다 저장소 연결을 10개씩 엽니다. 처음 값에서는 Pod가 5개라 연결은 5 × 4 × 10 = 200개입니다. 저장소 Redis의 최대 연결 수는 10,000개이고, 초당 요청을 15만 건으로 올리면 Pod 251개, 연결 10,040개가 되어 최대 연결 수를 넘습니다."><defs><marker id="qf-mk-cn-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="qf-mk a" d="M0,0 L10,5 L0,10 z"/></marker></defs><text class="qf-tt" x="16" y="28" font-size="14">저장소 연결 수 = Pod 수 × Pod 하나의 워커 수 × 워커 하나의 연결 수</text><polygon class="qf-cb qf-t rb" points="16,64 28,52 358,52 346,64"/><polygon class="qf-cb qf-s rb" points="346,64 358,52 358,136 346,148"/><rect class="qf-cb qf-f rb" x="16" y="64" width="330" height="84"/><text class="qf-tt" x="28" y="86" font-size="14">Pod 1</text><rect class="qf-cb qf-f rc" x="28" y="96" width="68" height="42"/><text class="qf-ts" x="62" y="114" font-size="12" text-anchor="middle">워커</text><text class="qf-tk" x="62" y="130" font-size="11" text-anchor="middle">연결 10</text><rect class="qf-cb qf-f rc" x="106" y="96" width="68" height="42"/><text class="qf-ts" x="140" y="114" font-size="12" text-anchor="middle">워커</text><text class="qf-tk" x="140" y="130" font-size="11" text-anchor="middle">연결 10</text><rect class="qf-cb qf-f rc" x="184" y="96" width="68" height="42"/><text class="qf-ts" x="218" y="114" font-size="12" text-anchor="middle">워커</text><text class="qf-tk" x="218" y="130" font-size="11" text-anchor="middle">연결 10</text><rect class="qf-cb qf-f rc" x="262" y="96" width="68" height="42"/><text class="qf-ts" x="296" y="114" font-size="12" text-anchor="middle">워커</text><text class="qf-tk" x="296" y="130" font-size="11" text-anchor="middle">연결 10</text><path class="qf-ln a" d="M362 102.0 C 520 102.0, 560 190, 712 190" marker-end="url(#qf-mk-cn-a)"/><polygon class="qf-cb qf-t rb" points="16,166 28,154 358,154 346,166"/><polygon class="qf-cb qf-s rb" points="346,166 358,154 358,238 346,250"/><rect class="qf-cb qf-f rb" x="16" y="166" width="330" height="84"/><text class="qf-tt" x="28" y="188" font-size="14">Pod 2</text><rect class="qf-cb qf-f rc" x="28" y="198" width="68" height="42"/><text class="qf-ts" x="62" y="216" font-size="12" text-anchor="middle">워커</text><text class="qf-tk" x="62" y="232" font-size="11" text-anchor="middle">연결 10</text><rect class="qf-cb qf-f rc" x="106" y="198" width="68" height="42"/><text class="qf-ts" x="140" y="216" font-size="12" text-anchor="middle">워커</text><text class="qf-tk" x="140" y="232" font-size="11" text-anchor="middle">연결 10</text><rect class="qf-cb qf-f rc" x="184" y="198" width="68" height="42"/><text class="qf-ts" x="218" y="216" font-size="12" text-anchor="middle">워커</text><text class="qf-tk" x="218" y="232" font-size="11" text-anchor="middle">연결 10</text><rect class="qf-cb qf-f rc" x="262" y="198" width="68" height="42"/><text class="qf-ts" x="296" y="216" font-size="12" text-anchor="middle">워커</text><text class="qf-tk" x="296" y="232" font-size="11" text-anchor="middle">연결 10</text><path class="qf-ln a" d="M362 204.0 C 520 204.0, 560 190, 712 190" marker-end="url(#qf-mk-cn-a)"/><polygon class="qf-cb qf-t rb" points="16,268 28,256 358,256 346,268"/><polygon class="qf-cb qf-s rb" points="346,268 358,256 358,340 346,352"/><rect class="qf-cb qf-f rb" x="16" y="268" width="330" height="84"/><text class="qf-tt" x="28" y="290" font-size="14">Pod 3</text><rect class="qf-cb qf-f rc" x="28" y="300" width="68" height="42"/><text class="qf-ts" x="62" y="318" font-size="12" text-anchor="middle">워커</text><text class="qf-tk" x="62" y="334" font-size="11" text-anchor="middle">연결 10</text><rect class="qf-cb qf-f rc" x="106" y="300" width="68" height="42"/><text class="qf-ts" x="140" y="318" font-size="12" text-anchor="middle">워커</text><text class="qf-tk" x="140" y="334" font-size="11" text-anchor="middle">연결 10</text><rect class="qf-cb qf-f rc" x="184" y="300" width="68" height="42"/><text class="qf-ts" x="218" y="318" font-size="12" text-anchor="middle">워커</text><text class="qf-tk" x="218" y="334" font-size="11" text-anchor="middle">연결 10</text><rect class="qf-cb qf-f rc" x="262" y="300" width="68" height="42"/><text class="qf-ts" x="296" y="318" font-size="12" text-anchor="middle">워커</text><text class="qf-tk" x="296" y="334" font-size="11" text-anchor="middle">연결 10</text><path class="qf-ln a" d="M362 306.0 C 520 306.0, 560 190, 712 190" marker-end="url(#qf-mk-cn-a)"/><text class="qf-ts" x="380" y="350" font-size="12.5">처음 값에서는 Pod가 5개입니다. 그림에는 3개만 그렸습니다</text><polygon class="qf-cb qf-t rc" points="716,130 728,118 990,118 978,130"/><polygon class="qf-cb qf-s rc" points="978,130 990,118 990,238 978,250"/><rect class="qf-cb qf-f rc" x="716" y="130" width="262" height="120"/><text class="qf-tt" x="730" y="156" font-size="15">Redis (저장소)</text><text class="qf-tk" x="730" y="182" font-size="12">maxclients 10,000</text><text class="qf-ts" x="730" y="208" font-size="12.5">처음 값: 5 × 4 × 10 = 200개</text><text class="qf-ts" x="730" y="230" font-size="12.5">초당 15만 건: 10,040개로 넘음</text></svg></div>
+    <p class="qf-cap">그림에서 빨간색은 Pod를, 회색은 워커와 저장소를 나타냅니다. 연결 수는 Pod 수에 워커 수와 워커당 연결 수를 곱해 얻으며 그림에 적은 숫자는 계산기의 처음 값과 초당 요청을 15만 건으로 바꾼 값입니다.</p>
+    <p class="hint"><b>식 2개 더</b>: 동기 워커나 이 랩의 Gunicorn 서버처럼 async def 안에서 바로 계산하는 워커는 한 번에 한 요청만 처리하므로 기다리는 시간에도 그 요청이 워커를 차지합니다. 이런 워커라면 필요한 Pod 수는 안에 있는 요청 ÷ (Pod 하나의 워커 수 × 목표 사용률)입니다. 반면 기다리는 동안 다른 요청을 받는 비동기 워커라면 CPU만 따져서 필요한 코어 ÷ Pod 하나의 워커 수로 Pod 수를 구합니다. 저장소 연결 수는 Pod 수 × Pod 하나의 워커 수 × 워커 하나의 연결 수로 계산합니다.</p>
+    <p class="hint"><b>처음 값으로 계산</b>: 안에 있는 요청 8건을 Pod마다 워커 4개 × 사용률 0.6 = 2.4건씩 맡기면 8 ÷ 2.4 = 약 3.3이 나와 Pod 4개가 필요하고, 여기에 여유 1개를 더하면 5개가 됩니다. 비동기 워커라면 3.3코어 ÷ 4 = 약 0.8이므로 Pod 1개로 충분합니다. 저장소 연결은 5 × 4 × 10 = 200개로 최대 10,000개의 2%에 해당합니다. 초당 요청을 150000으로 바꾸면 안에 있는 요청이 600건으로 늘어 Pod는 여유를 포함해 251개가 되고, 연결은 251 × 4 × 10 = 10,040개로 최대 연결 수를 넘어섭니다.</p>
+    <p class="hint"><b>넘을 때 하는 일</b>: 최대 연결 수를 넘으면 워커 하나의 연결 수(풀 크기)를 줄이거나, 기다리는 동안 다른 요청을 받는 비동기 워커로 바꿔 필요한 워커 수를 줄이거나, 여러 Pod의 연결을 한데 모아 주는 프록시를 저장소 앞에 둡니다. Pod 하나의 워커 수만 줄이면 그만큼 Pod가 늘어 전체 워커 수가 그대로이기 때문에 연결 수도 거의 줄지 않습니다(초당 15만 건에서 워커 4개면 10,040개, 2개면 10,020개, 1개면 10,010개). 롤링 업데이트 중에는 새 Pod가 먼저 뜨고 나서 옛 Pod가 내려가므로 그사이 연결이 잠시 더 늘어납니다. 저장소 최대 연결 수의 기본값 10000은 이 랩에서 쓰는 Redis의 maxclients 값입니다. 이 랩의 API는 redis-py의 풀 크기를 정하지 않았기 때문에 동시에 쓰는 만큼 연결이 생기지만, 운영에서는 풀 크기(max_connections)를 정해 두고 이 계산으로 상한을 확인합니다.</p>
+  </section>
+
+  <section class="panel" id="lat-load">
+    <h2>API 부하 테스트와 nGrinder <span class="no">가상 사용자 수를 늘릴 때의 TPS와 응답 시간</span></h2>
+    <p class="say lead"><b>위 계산기의 숫자는 식으로 계산한 값이라서 서버의 실제 한계는 요청을 보내 봐야 압니다.</b> 서버 대수와 트래픽 한도는 서비스를 내놓기 전에 서버 한 대가 초당 몇 건까지 처리하는지를 알고 있어야 정할 수 있습니다.</p>
+    <p>부하 테스트(load test)에서는 가상 사용자(VUser) 수를 정해 두고 API에 요청을 계속 보내면서 초당 처리 건수(TPS, transactions per second)와 응답 시간, 오류를 측정합니다. 계산기에서 초당 요청(QPS)이라고 부른 양을 부하 테스트 도구에서는 TPS라고 부릅니다. 가상 사용자 한 명은 요청을 보낸 뒤 답을 받으면 곧바로 다음 요청을 보냅니다.</p>
+    <p>가상 사용자를 늘려 가다가 TPS가 더 오르지 않는 지점에 이르면 그 지점이 서버가 감당하는 한계입니다. 그 뒤로 늘린 사용자는 큐에서 기다리게 되므로 응답 시간만 길어집니다. 부하를 여러 컴퓨터에서 나눠 보내고 그 결과를 한곳에 모으는 오픈소스 부하 테스트 도구가 nGrinder입니다.</p>
+    <h3>nGrinder 구성</h3>
+    <div class="qf-fig wide"><svg viewBox="0 0 1000 440" role="img" aria-label="nGrinder 구성도입니다. Controller가 Agent 2대에 스크립트와 설정을 보내고 Agent의 프로세스와 스레드가 가상 사용자가 되어 대상 서버에 요청을 계속 보냅니다. 대상 서버의 Monitor와 Agent가 결과를 Controller로 돌려줍니다."><defs><marker id="qf-mk-ng-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="qf-mk a" d="M0,0 L10,5 L0,10 z"/></marker><marker id="qf-mk-ng-b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="qf-mk b" d="M0,0 L10,5 L0,10 z"/></marker><marker id="qf-mk-ng-c" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="qf-mk c" d="M0,0 L10,5 L0,10 z"/></marker></defs><polygon class="qf-cb qf-t rc" points="20,120 32,108 232,108 220,120"/><polygon class="qf-cb qf-s rc" points="220,120 232,108 232,224 220,236"/><rect class="qf-cb qf-f rc" x="20" y="120" width="200" height="116"/><text class="qf-tt" x="32" y="144" font-size="16">Controller</text><text class="qf-ts" x="32" y="162" font-size="12">웹 화면</text><text class="qf-ts" x="32" y="185.5" font-size="12.5">테스트 설정, 스크립트 저장</text><text class="qf-ts" x="32" y="203.0" font-size="12.5">결과 모음 (TPS, MTT)</text><polygon class="qf-cb qf-t rb" points="320,30 332,18 632,18 620,30"/><polygon class="qf-cb qf-s rb" points="620,30 632,18 632,154 620,166"/><rect class="qf-cb qf-f rb" x="320" y="30" width="300" height="136"/><text class="qf-tt" x="332" y="53" font-size="15">Agent 1</text><text class="qf-ts" x="332" y="70.5" font-size="11.5">프로세스 2개 × 스레드 4개 = 가상 사용자 8명</text><text class="qf-tm" x="410" y="94" font-size="11" text-anchor="start">스레드 = 가상 사용자</text><text class="qf-ts" x="334" y="116" font-size="11.5" text-anchor="start">프로세스 1</text><rect class="qf-row on" x="410" y="102" width="38" height="18"/><rect class="qf-row on" x="456" y="102" width="38" height="18"/><rect class="qf-row on" x="502" y="102" width="38" height="18"/><rect class="qf-row on" x="548" y="102" width="38" height="18"/><text class="qf-ts" x="334" y="142" font-size="11.5" text-anchor="start">프로세스 2</text><rect class="qf-row on" x="410" y="128" width="38" height="18"/><rect class="qf-row on" x="456" y="128" width="38" height="18"/><rect class="qf-row on" x="502" y="128" width="38" height="18"/><rect class="qf-row on" x="548" y="128" width="38" height="18"/><polygon class="qf-cb qf-t rb" points="320,210 332,198 632,198 620,210"/><polygon class="qf-cb qf-s rb" points="620,210 632,198 632,334 620,346"/><rect class="qf-cb qf-f rb" x="320" y="210" width="300" height="136"/><text class="qf-tt" x="332" y="233" font-size="15">Agent 2</text><text class="qf-ts" x="332" y="250.5" font-size="11.5">프로세스 2개 × 스레드 4개 = 가상 사용자 8명</text><text class="qf-tm" x="410" y="274" font-size="11" text-anchor="start">스레드 = 가상 사용자</text><text class="qf-ts" x="334" y="296" font-size="11.5" text-anchor="start">프로세스 1</text><rect class="qf-row on" x="410" y="282" width="38" height="18"/><rect class="qf-row on" x="456" y="282" width="38" height="18"/><rect class="qf-row on" x="502" y="282" width="38" height="18"/><rect class="qf-row on" x="548" y="282" width="38" height="18"/><text class="qf-ts" x="334" y="322" font-size="11.5" text-anchor="start">프로세스 2</text><rect class="qf-row on" x="410" y="308" width="38" height="18"/><rect class="qf-row on" x="456" y="308" width="38" height="18"/><rect class="qf-row on" x="502" y="308" width="38" height="18"/><rect class="qf-row on" x="548" y="308" width="38" height="18"/><polygon class="qf-cb qf-t ra" points="740,104 752,92 972,92 960,104"/><polygon class="qf-cb qf-s ra" points="960,104 972,92 972,242 960,254"/><rect class="qf-cb qf-f ra" x="740" y="104" width="220" height="150"/><text class="qf-tt" x="752" y="128" font-size="16">대상 서버</text><text class="qf-ts" x="752" y="146" font-size="12">추천 API</text><text class="qf-tk" x="752" y="169" font-size="12">GET /recommend/{사용자}</text><rect class="qf-row" x="752" y="200" width="196" height="40"/><text class="qf-tt" x="762" y="218" font-size="12.5" text-anchor="start">Monitor</text><text class="qf-ts" x="762" y="233" font-size="11" text-anchor="start">이 서버의 CPU, 메모리를 측정함</text><path id="ng-c1" class="qf-ln c" d="M238,160 C280,160 280,98 316,98" marker-end="url(#qf-mk-ng-c)"/><path id="ng-c2" class="qf-ln c" d="M238,196 C280,196 280,278 316,278" marker-end="url(#qf-mk-ng-c)"/><text class="qf-tm" x="246" y="140" font-size="11.5" text-anchor="start">스크립트, 설정</text><path id="ng-r0" class="qf-ln b" d="M636,98 C690,98 690,150 736,150" marker-end="url(#qf-mk-ng-b)"/><circle class="qf-dot" r="4.5"><animateMotion dur="1.6s" begin="-0.00s" repeatCount="indefinite"><mpath href="#ng-r0"/></animateMotion></circle><circle class="qf-dot" r="4.5"><animateMotion dur="1.6s" begin="-0.53s" repeatCount="indefinite"><mpath href="#ng-r0"/></animateMotion></circle><circle class="qf-dot" r="4.5"><animateMotion dur="1.6s" begin="-1.07s" repeatCount="indefinite"><mpath href="#ng-r0"/></animateMotion></circle><path id="ng-r1" class="qf-ln b" d="M636,278 C690,278 690,206 736,206" marker-end="url(#qf-mk-ng-b)"/><circle class="qf-dot" r="4.5"><animateMotion dur="1.6s" begin="-0.00s" repeatCount="indefinite"><mpath href="#ng-r1"/></animateMotion></circle><circle class="qf-dot" r="4.5"><animateMotion dur="1.6s" begin="-0.53s" repeatCount="indefinite"><mpath href="#ng-r1"/></animateMotion></circle><circle class="qf-dot" r="4.5"><animateMotion dur="1.6s" begin="-1.07s" repeatCount="indefinite"><mpath href="#ng-r1"/></animateMotion></circle><text class="qf-tb" x="650" y="180" font-size="12" text-anchor="start" font-weight="750">요청을 계속 보냄</text><path id="ng-back" class="qf-ln a dash" d="M850,262 L850,372 L120,372 L120,244" marker-end="url(#qf-mk-ng-a)"/><text class="qf-ts" x="485" y="396" font-size="12" text-anchor="middle">결과가 Controller로 돌아옴. Agent는 TPS와 응답 시간을, Monitor는 대상 서버의 CPU와 메모리를</text><text class="qf-tt" x="485" y="426" font-size="13.5" text-anchor="middle">가상 사용자 = 에이전트 수 × 프로세스 수 × 스레드 수 = 2 × 2 × 4 = 16명</text></svg></div>
+    <p class="qf-cap">Agent 안에서 도는 스레드 하나가 가상 사용자 한 명에 해당하며, 부하를 만드는 Agent는 대상 서버와 다른 컴퓨터에 두어야 부하를 만드는 프로그램이 대상 서버의 CPU를 함께 쓰지 않게 됩니다.</p>
+
+    <h3>직접 돌리는 부하 테스트</h3>
+    <ol class="howto">
+      <li><b>부하 테스트 돌리기</b> 가상 사용자 수를 3초마다 1, 2, 4, 8, 16, 32명으로 늘려 가며 추천 API를 부르고 사용자 이름은 가상 사용자마다 다르게(lt-u0, lt-u1처럼) 씁니다. 결과 캐시에 든 사용자는 추천을 계산하지 않고 캐시 값을 돌려주기 때문에 캐시 없이(nocache=1) 부릅니다. 원본 랩에서 한 번 돌리는 데는 20초쯤 걸립니다. <span class="see">끝나면 아래 그래프 3개와 표가 새로 그려지고, 원본 랩에서 모니터링을 켜 두었다면 같은 시각 Grafana의 트래픽 그래프에도 요청이 늘었다가 줄어든 모양이 나타납니다.</span></li>
+      <li><b>숫자 읽기</b> 가상 사용자를 몇 명까지 늘렸을 때 TPS가 더 오르지 않고 평평해지는지, 그리고 응답 시간이 어디서 급하게 느는지를 찾습니다. <span class="see">처음 화면에 나온 결과(원본 랩을 돌린 맥에서 한 번 돌린 값)를 보면 가상 사용자 4명(679.3 TPS)과 8명(680.5 TPS)에서 TPS가 평평해집니다. 평평해진 뒤로는 사용자를 2배로 늘릴 때마다 평균 응답 시간도 거의 2배씩 늘어 8명 11.7 ms, 16명 24.7 ms, 32명 51.0 ms가 됩니다.</span></li>
+    </ol>
+    <div class="ctl"><button class="btn" id="lt-run">부하 테스트 돌리기</button><span class="node-s" id="lt-state">아래는 원본 랩을 돌린 맥에서 한 번 돌린 결과입니다. 버튼을 누르면 원본 랩에서 한 번 더 돌려 기록한 결과가 나옵니다.</span></div>
+    <div class="lt-chart" id="lt-tps"></div>
+    <div class="qf-cards">
+      <div class="qf-card"><div class="qf-h">가상 사용자 수별 TPS</div><div class="lt-chart" id="lt-vu-tps"></div></div>
+      <div class="qf-card"><div class="qf-h">가상 사용자 수별 응답 시간</div><div class="lt-chart" id="lt-vu-ms"></div></div>
+    </div>
+    <div id="lt-table"></div>
+    <ul class="qf-list" id="lt-read"></ul>
+    <p class="hint"><b>응답 시간이 2배가 되는 이유</b>: 가상 사용자는 답을 받은 뒤에야 다음 요청을 보내기 때문에 리틀의 법칙을 적용하면 평균 응답 시간은 가상 사용자 수 ÷ TPS가 됩니다. 예를 들어 처음 화면의 8명일 때는 8 ÷ 680.5 = 0.0118초(11.8 ms)로 표에 나온 평균 11.7 ms와 거의 같습니다. 따라서 TPS가 그대로인 상태에서 사용자만 2배로 늘면 응답 시간도 2배로 늘어납니다.</p>
+    <p class="hint"><b>이 랩의 한계</b>: 이 랩에서는 API와 같은 컨테이너 안의 다른 프로세스가 부하를 보내기 때문에 부하를 만드는 프로그램도 API와 같은 CPU를 나눠 씁니다. 숫자 역시 원본 랩을 돌린 맥에서 나온 값이라 실제 서버와 다르므로 여기서는 그래프의 모양을 봅니다. 표의 마지막 칸은 <a href="#lat-queue">큐와 리틀의 법칙</a>에서 다룬 「안에 있는 요청 수 = TPS × 응답 시간」을 계산한 값입니다.</p>
+
+    <h3>부하 테스트 4종류</h3>
+    <div class="tw"><table class="read wrap1"><thead><tr><th>종류</th><th>방법</th><th>목적</th></tr></thead><tbody><tr><td>부하 테스트</td><td>가상 사용자를 목표 수까지 늘리고 그 상태를 유지합니다.</td><td>목표 TPS를 낼 때 응답 시간과 오류가 기준 안에 드는지 확인합니다.</td></tr><tr><td>스트레스 테스트 (stress test)</td><td>한계를 넘어설 때까지 부하를 계속 키웁니다.</td><td>낼 수 있는 최대 TPS와 가장 먼저 막히는 곳을 찾습니다.<span class="qf-sub">한계를 넘긴 뒤 서버가 어떤 식으로 느려지는지도 함께 봅니다.</span></td></tr><tr><td>스파이크 테스트 (spike test)</td><td>짧은 순간에 부하를 크게 늘렸다가 다시 줄입니다.</td><td>요청이 갑자기 몰릴 때 오류 없이 처리하는지, 그리고 서버 수를 자동으로 늘리는 오토스케일(autoscaling)이 제때 따라오는지 확인합니다.</td></tr><tr><td>내구 테스트 (soak test)</td><td>보통 수준의 부하를 몇 시간 넘게 이어 갑니다.</td><td>메모리 릭(memory leak)이나 연결 고갈(연결 풀의 연결이 바닥난 상태)처럼 오래 돌려 봐야 드러나는 문제를 찾습니다.</td></tr></tbody></table></div>
+
+    <h3>nGrinder 화면의 칸과 결과</h3>
+    <div class="tw"><table class="read wrap1"><thead><tr><th>칸</th><th>뜻</th></tr></thead><tbody><tr><td>에이전트 수</td><td>부하를 보내는 데 쓸 컴퓨터의 수입니다.</td></tr><tr><td>에이전트별 가상 사용자</td><td>프로세스 수 × 스레드 수이며 스레드 하나가 가상 사용자 한 명이 됩니다.</td></tr><tr><td>테스트 기간, 실행 횟수</td><td>부하를 줄 시간, 또는 가상 사용자 한 명이 반복할 횟수를 정합니다.</td></tr><tr><td>Ramp-Up</td><td>가상 사용자를 한 번에 다 띄우는 대신 정해 둔 간격마다 늘리며 위 버튼도 이 방식을 씁니다.</td></tr><tr><td>TPS, Peak TPS</td><td>초당 처리한 요청 수, 그리고 테스트하는 동안 그 수가 가장 높았을 때의 값입니다.</td></tr><tr><td>Mean Test Time (MTT)</td><td>요청 한 건이 응답을 받기까지 걸린 시간의 평균입니다.</td></tr><tr><td>오류</td><td>실패한 요청의 수이며 스크립트의 검사(assert)에 걸린 요청도 여기에 포함됩니다.</td></tr></tbody></table></div>
+
+    <h3>nGrinder 스크립트</h3>
+    <p>nGrinder 스크립트는 Groovy나 Jython으로 작성하며 아래는 위 버튼과 같은 일을 하는 Groovy 스크립트입니다. 이 스크립트는 스레드 번호(<code>grinder.threadNumber</code>)로 만든 사용자 이름으로 추천 API를 부르고 응답 코드가 200이 아니면 오류로 셉니다. 스레드 번호는 프로세스 하나 안에서만 서로 다르기 때문에 위 구성도처럼 Agent 2대 × 프로세스 2개 × 스레드 4개로 돌리면 가상 사용자 16명이 이름 4개를 나눠 씁니다. 가상 사용자마다 이름을 다르게 하려면 에이전트 번호(<code>grinder.agentNumber</code>)와 프로세스 번호(<code>grinder.processNumber</code>)도 이름에 넣습니다. import 줄은 nGrinder 버전마다 다르기 때문에 Controller가 만들어 주는 기본 스크립트에 있는 import 줄을 그대로 가져다 씁니다.</p>
+<pre class="raw" data-lang="groovy">import static net.grinder.script.Grinder.grinder
+import static org.junit.Assert.*
+import static org.hamcrest.Matchers.*
+import net.grinder.script.GTest
+import net.grinder.scriptengine.groovy.junit.GrinderRunner
+import net.grinder.scriptengine.groovy.junit.annotation.BeforeProcess
+import net.grinder.scriptengine.groovy.junit.annotation.BeforeThread
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.ngrinder.http.HTTPRequest     // nGrinder 3.5 기준. 옛 버전은 net.grinder.plugin.http.HTTPRequest
+import org.ngrinder.http.HTTPResponse
+
+@RunWith(GrinderRunner)
+class TestRunner {
+    public static GTest test
+    public static HTTPRequest request
+
+    @BeforeProcess            // 프로세스마다 한 번
+    public static void beforeProcess() {
+        test = new GTest(1, "recommend")
+        request = new HTTPRequest()
+    }
+
+    @BeforeThread             // 스레드(가상 사용자)마다 한 번
+    public void beforeThread() {
+        test.record(this, "test")
+        grinder.statistics.delayReports = true
+    }
+
+    @Test                     // 테스트 기간 동안 계속 반복
+    public void test() {
+        def user = "lt-u" + grinder.threadNumber
+        HTTPResponse res = request.GET("http://localhost:8000/recommend/" + user + "?k=5&amp;nocache=1")
+        assertThat(res.statusCode, is(200))
+    }
+}</pre>
+    <script>
+    // 부하 테스트 그래프 — 처음에는 이 맥에서 한 번 돌린 결과를, 버튼을 누르면 POST /latency/loadtest 결과를 그린다
+    (function loadTest() {
+      const SAMPLE = {"target": "GET /recommend/{사용자}?k=5&nocache=1", "seconds": 3.0, "rows": [{"vusers": 1, "requests": 1524, "errors": 0, "seconds": 3.0, "tps": 507.8, "mean": 2.0, "p50": 1.8, "p95": 2.4, "p99": 6.0, "little": 1.0, "start": 0.0, "end": 3.0}, {"vusers": 2, "requests": 1762, "errors": 0, "seconds": 3.0, "tps": 587.1, "mean": 3.4, "p50": 3.0, "p95": 5.6, "p99": 10.9, "little": 2.0, "start": 3.0, "end": 6.0}, {"vusers": 4, "requests": 2040, "errors": 0, "seconds": 3.0, "tps": 679.3, "mean": 5.9, "p50": 5.6, "p95": 8.3, "p99": 13.1, "little": 4.0, "start": 6.0, "end": 9.01}, {"vusers": 8, "requests": 2045, "errors": 0, "seconds": 3.01, "tps": 680.5, "mean": 11.7, "p50": 11.1, "p95": 17.9, "p99": 24.5, "little": 7.99, "start": 9.01, "end": 12.01}, {"vusers": 16, "requests": 1950, "errors": 0, "seconds": 3.01, "tps": 647.6, "mean": 24.7, "p50": 22.4, "p95": 36.7, "p99": 93.8, "little": 15.97, "start": 12.01, "end": 15.02}, {"vusers": 32, "requests": 1891, "errors": 0, "seconds": 3.03, "tps": 624.8, "mean": 51.0, "p50": 41.1, "p95": 140.5, "p99": 242.2, "little": 31.89, "start": 15.02, "end": 18.05}], "series": [{"t": 0.0, "tps": 426}, {"t": 0.5, "tps": 494}, {"t": 1.0, "tps": 526}, {"t": 1.5, "tps": 536}, {"t": 2.0, "tps": 548}, {"t": 2.5, "tps": 516}, {"t": 3.0, "tps": 610}, {"t": 3.5, "tps": 548}, {"t": 4.0, "tps": 536}, {"t": 4.5, "tps": 536}, {"t": 5.0, "tps": 658}, {"t": 5.5, "tps": 634}, {"t": 6.0, "tps": 684}, {"t": 6.5, "tps": 656}, {"t": 7.0, "tps": 692}, {"t": 7.5, "tps": 648}, {"t": 8.0, "tps": 712}, {"t": 8.5, "tps": 680}, {"t": 9.0, "tps": 668}, {"t": 9.5, "tps": 670}, {"t": 10.0, "tps": 708}, {"t": 10.5, "tps": 702}, {"t": 11.0, "tps": 656}, {"t": 11.5, "tps": 674}, {"t": 12.0, "tps": 694}, {"t": 12.5, "tps": 720}, {"t": 13.0, "tps": 672}, {"t": 13.5, "tps": 446}, {"t": 14.0, "tps": 708}, {"t": 14.5, "tps": 634}, {"t": 15.0, "tps": 608}, {"t": 15.5, "tps": 594}, {"t": 16.0, "tps": 640}, {"t": 16.5, "tps": 586}, {"t": 17.0, "tps": 608}, {"t": 17.5, "tps": 684}]};
+      const $ = (id) => document.getElementById(id);
+      const f1 = (n) => Number(n).toLocaleString("ko-KR", { maximumFractionDigits: 1 });
+      function axes(w, h, m, ymax, yfmt, ticks) {
+        let g = "";
+        for (let i = 0; i <= ticks; i++) {
+          const v = (ymax * i) / ticks, y = h - m.b - ((h - m.t - m.b) * i) / ticks;
+          g += `<line class="ltc-grid" x1="${m.l}" y1="${y}" x2="${w - m.r}" y2="${y}"/><text class="ltc-tick" x="${m.l - 8}" y="${y + 4}" text-anchor="end">${yfmt(v)}</text>`;
+        }
+        return g;
+      }
+      function niceMax(v) { const p = Math.pow(10, Math.floor(Math.log10(v || 1))); return Math.ceil((v * 1.15) / p) * p; }
+      function tpsOverTime(d) {
+        const w = 1000, h = 270, m = { l: 56, r: 16, t: 30, b: 34 };
+        const tmax = d.series.length ? d.series[d.series.length - 1].t + 0.5 : 1;
+        const ymax = niceMax(Math.max(...d.series.map((p) => p.tps)));
+        const X = (t) => m.l + ((w - m.l - m.r) * t) / tmax, Y = (v) => h - m.b - ((h - m.t - m.b) * v) / ymax;
+        let g = axes(w, h, m, ymax, (v) => f1(v), 4);
+        d.rows.forEach((r) => {
+          const x = X(r.start);
+          g += `<line class="ltc-step" x1="${x}" y1="${m.t}" x2="${x}" y2="${h - m.b}"/><text class="ltc-lab" x="${x + 6}" y="${m.t + 14}">${r.vusers}명</text>`;
+        });
+        const pts = d.series.map((p) => `${X(p.t + 0.25)},${Y(p.tps)}`).join(" ");
+        g += `<polygon class="ltc-area" points="${X(0.25)},${Y(0)} ${pts} ${X(d.series[d.series.length - 1].t + 0.25)},${Y(0)}"/><polyline class="ltc-line" points="${pts}"/>`;
+        g += `<text class="ltc-tick" x="${w - m.r}" y="${h - 8}" text-anchor="end">시간 (초)</text><text class="ltc-tick" x="${m.l}" y="${14}">TPS. 세로 점선은 가상 사용자 수를 늘린 시점</text>`;
+        return `<svg viewBox="0 0 ${w} ${h}" role="img" aria-label="시간에 따른 TPS">${g}</svg>`;
+      }
+      function byVuser(d, keys) {
+        const w = 480, h = 260, m = { l: 52, r: 16, t: 24, b: 40 };
+        const n = d.rows.length, ymax = niceMax(Math.max(...d.rows.flatMap((r) => keys.map((k) => r[k.key]))));
+        const X = (i) => m.l + ((w - m.l - m.r) * (i + 0.5)) / n, Y = (v) => h - m.b - ((h - m.t - m.b) * v) / ymax;
+        let g = axes(w, h, m, ymax, (v) => f1(v), 4);
+        d.rows.forEach((r, i) => { g += `<text class="ltc-tick" x="${X(i)}" y="${h - m.b + 18}" text-anchor="middle">${r.vusers}명</text>`; });
+        keys.forEach((k, j) => {
+          const pts = d.rows.map((r, i) => `${X(i)},${Y(r[k.key])}`).join(" ");
+          g += `<polyline class="ltc-line ${k.cls}" points="${pts}"/>`;
+          d.rows.forEach((r, i) => { g += `<circle class="ltc-pt ${k.cls}" cx="${X(i)}" cy="${Y(r[k.key])}" r="4"/>`; });
+          g += `<text class="ltc-lab ${k.cls}" x="${m.l + 4 + j * 120}" y="${m.t - 8}">${k.name}</text>`;
+        });
+        g += `<text class="ltc-tick" x="${w - m.r}" y="${h - 4}" text-anchor="end">가상 사용자 수</text>`;
+        return `<svg viewBox="0 0 ${w} ${h}" role="img" aria-label="가상 사용자 수별 ${keys.map((k) => k.name).join(", ")}">${g}</svg>`;
+      }
+      function draw(d) {
+        $("lt-tps").innerHTML = tpsOverTime(d);
+        $("lt-vu-tps").innerHTML = byVuser(d, [{ key: "tps", name: "TPS", cls: "a" }]);
+        $("lt-vu-ms").innerHTML = byVuser(d, [{ key: "mean", name: "평균 ms", cls: "a" }, { key: "p99", name: "p99 ms", cls: "b" }]);
+        $("lt-table").innerHTML = `<div class="tw"><table class="read"><thead><tr><th>가상 사용자</th><th>TPS</th><th>평균</th><th>p95</th><th>p99</th><th>오류</th><th>TPS × 평균 시간<span class="qf-sub">안에 있는 요청 수</span></th></tr></thead><tbody>` +
+          d.rows.map((r) => `<tr><td class="num">${r.vusers}명</td><td class="num">${f1(r.tps)}</td><td class="num">${r.mean}ms</td><td class="num">${r.p95}ms</td><td class="num">${r.p99}ms</td><td class="num">${r.errors}</td><td class="num">${r.little}</td></tr>`).join("") + `</tbody></table></div>`;
+        const peak = d.rows.reduce((a, r) => (r.tps > a.tps ? r : a), d.rows[0]), last = d.rows[d.rows.length - 1], first = d.rows[0];
+        $("lt-read").innerHTML = [
+          `<li>TPS가 가장 높았던 곳은 가상 사용자 ${peak.vusers}명, ${f1(peak.tps)} TPS입니다. 1명일 때(${f1(first.tps)} TPS)보다 사용자를 ${peak.vusers}배로 늘려도 TPS는 ${(peak.tps / first.tps).toFixed(1)}배에 그칩니다.</li>`,
+          `<li>평평해진 뒤에는 사용자를 늘려도 응답 시간만 늘어나 평균이 ${first.mean}ms에서 ${last.mean}ms로 늘었습니다. 가상 사용자는 답을 받아야 다음 요청을 보내므로 리틀의 법칙에 따라 표의 마지막 칸(TPS × 평균 시간)이 가상 사용자 수와 거의 같습니다.</li>`,
+          `<li>${last.vusers}명에서는 TPS가 ${f1(last.tps)}, p99가 ${last.p99}ms입니다. 한계를 넘기면 큐에서 기다리는 시간이 늘어 꼬리 지연(p99)이 평균보다 먼저 길어집니다.</li>`,
+          `<li>병목을 찾으려면 같은 시각의 대상 서버 CPU와 메모리를 함께 봅니다. nGrinder에서는 Monitor로, 원본 랩에서는 Grafana로 봅니다.</li>`,
+        ].join("");
+      }
+      draw(SAMPLE);
+      // 블로그 판: 기록 재생은 문서 끝의 스크립트가 깐다. 단추는 DOMContentLoaded 뒤에 이어 요청이 기록 재생으로 가게 한다
+      document.addEventListener("DOMContentLoaded", () => {
+      $("lt-run").addEventListener("click", async () => {
+        const btn = $("lt-run"), st = $("lt-state");
+        btn.disabled = true; st.textContent = "가상 사용자를 1명부터 32명까지 늘리며 부르는 중입니다. 20초쯤 걸립니다.";
+        try {
+          const r = await fetch("/latency/loadtest?steps=1,2,4,8,16,32&seconds=3", { method: "POST" });
+          const d = await r.json();
+          if (!r.ok) throw new Error(d.error || r.status);
+          draw(d); $("lt-read").setAttribute("data-lab-rec", "1"); st.textContent = "원본 랩에서 한 번 더 돌려 기록한 결과입니다.";
+        } catch (e) { st.textContent = `돌리지 못했습니다: ${e.message}`; }
+        btn.disabled = false;
+      });
+      });
+    })();
+    </script>
+  </section>
+
+  <section class="panel ask">
+    <h2>헷갈리기 쉬운 6가지 <span class="no">예상 질문</span></h2>
+    <p class="sec-desc">답을 펼치기 전에 먼저 소리 내어 설명해 본 뒤 펼쳐서 빠진 근거와 숫자를 확인합니다.</p>
+    <details class="qa"><summary>스레드를 늘리면 빨라지지 않습니까?</summary><div>
+      <p><b>결론</b>: 스레드를 늘리면 기다리는 일은 빨라지지만 순수 파이썬 계산은 그대로입니다.</p>
+      <p><b>원리</b>: 파이썬에는 GIL이 있어서 한 프로세스 안에서는 한 번에 한 스레드만 파이썬 코드를 실행합니다. 실제로 L3에서 순수 파이썬 계산 8개는 스레드 8개로 나눠 돌려도 걸린 시간이 그대로였던 반면, 프로세스 4개로 나누자 3배 넘게 줄었습니다.</p>
+      <p><b>예외</b>: hashlib, numpy의 많은 계산, 압축처럼 C 코드가 계산하는 동안 GIL을 놓는 계산은 스레드로 나눠도 동시에 실행됩니다. 모델 추론 서버 역시 보통은 C++이나 GPU가 계산을 맡으므로 스레드로 나눌 수 있습니다.</p>
+    </div></details>
+    <details class="qa"><summary>async로 바꾸면 응답이 빨라집니까?</summary><div>
+      <p><b>결론</b>: 요청 한 건은 기다리는 시간도 계산하는 시간도 그대로이므로 빨라지지 않습니다. 대신 기다리는 사이에 이벤트 루프가 다른 요청을 처리하므로 같은 서버가 받을 수 있는 초당 요청이 늘어납니다.</p>
+      <p><b>주의</b>: async 함수 안에서 time.sleep, 동기 Redis 클라이언트, 무거운 계산 같은 동기 호출을 하면 그 호출이 끝날 때까지 모든 요청이 멈춥니다(L3의 셋째 버튼). 이런 동기 호출은 asyncio.to_thread를 써서 스레드에 넘깁니다.</p>
+    </div></details>
+    <details class="qa"><summary>SSD가 빠르니 디스크는 신경 쓰지 않아도 되지 않습니까?</summary><div>
+      <p><b>결론</b>: SSD에서 4 KB를 무작위로 읽는 데는 수십 ~ 100 µs가 걸려 메모리보다 1,000배쯤 느립니다. 평소에는 페이지 캐시가 이 차이를 숨겨 주므로 드러나지 않다가 캐시에 다 들어가지 않는 크기의 데이터를 무작위로 읽을 때 차이가 나타납니다.</p>
+      <p><b>쓰기</b>: fsync까지 기다리는 쓰기는 한 번에 수백 µs ~ 수 ms가 걸리고 DB의 커밋에는 이 시간이 들어가므로, 여러 건을 묶어 쓰고(배치) fsync는 한 번만 합니다.</p>
+    </div></details>
+    <details class="qa"><summary>평균 응답 시간으로 서버 대수를 정하면 됩니까?</summary><div>
+      <p><b>결론</b>: 평균은 출발점에 불과합니다. 요청은 무작위로 몰려오기 때문에 사용률이 1에 가까워지면 기다린 시간이 급하게 늘어납니다(L4의 큐잉). 그래서 서버 대수는 목표 사용률을 60 ~ 70%로 잡고 정합니다.</p>
+      <p><b>목표</b>: 서비스가 지키기로 정한 응답 시간 목표(SLO, service level objective)는 p99를 기준으로 정합니다. 평균이 20 ms여도 p99가 300 ms라면 100명 가운데 1명은 300 ms를 기다리며, 화면 하나가 요청 10개를 부르는 경우라면 그런 화면 가운데 10%쯤(1 − 0.99<sup>10</sup>)이 느린 꼬리 요청을 만납니다.</p>
+    </div></details>
+    <details class="qa"><summary>같은 데이터센터 안이면 네트워크 시간은 무시해도 되지 않습니까?</summary><div>
+      <p><b>결론</b>: 왕복 한 번은 0.1 ~ 0.5 ms로 짧지만 그 시간이 왕복 수만큼 곱해집니다. 예를 들어 후보 100개의 피처를 한 건씩 부르면 왕복이 100번 생겨 수십 ms가 걸립니다. L1에서는 100건을 한 건씩 부를 때가 파이프라인 한 번보다 7배쯤 느렸고 같은 기계 안이 아니라면 이 차이는 더 벌어집니다.</p>
+      <p><b>줄이는 법</b>: 여러 건을 묶어 부르고(MGET, 파이프라인, 배치 API) 연결을 재사용하며(연결 풀, keep-alive) 서로 기다릴 필요가 없는 호출은 동시에 부릅니다. 여기서 MGET은 키 여러 개를 명령 하나로 읽는 Redis 명령이고 keep-alive는 HTTP 연결을 요청마다 닫지 않고 다음 요청에 다시 쓰는 설정입니다.</p>
+      <p><b>이 랩</b>: 추천 역시 후보 15개의 피처를 한 번의 파이프라인으로 읽으므로 유진의 예시에서 「후보마다 유진의 피처」 단계에는 0.220 ms가 걸립니다.</p>
+    </div></details>
+    <details class="qa"><summary>프로세스를 여러 개 띄우면 무엇이 달라집니까?</summary><div>
+      <p><b>결론</b>: 계산이 여러 코어에 나뉘어 돌아가며 uvicorn --workers 4나 gunicorn이 이런 방식을 씁니다. 반면 이 랩의 API는 uvicorn 프로세스 하나로 실행됩니다.</p>
+      <p><b>비용</b>: 프로세스는 저마다 메모리를 따로 쓰기 때문에 모델과 메모리 캐시가 프로세스 수만큼 올라가고 연결 풀도 프로세스마다 따로 생깁니다. 이 때문에 Redis 연결 수는 서버 대수 × 프로세스 수 × 풀 크기가 됩니다.</p>
+      <p><b>직렬화</b>: 직렬화(serialization)는 메모리의 객체를 바이트로 바꾸는 일이며 프로세스 사이에 값을 넘기려면 그 값을 pickle로 직렬화해서 보내야 합니다. 그래서 큰 배열을 자주 주고받으면 그 비용이 계산보다 클 수 있습니다. 프로세스를 띄우는 일 자체에도 비용이 따로 들어서 L3에서는 프로세스 4개를 띄우는 데만 50 ms쯤 걸렸습니다.</p>
+    </div></details>
+  </section>
+<nav class="pn-nav" aria-label="이전 다음"><a href="lab-pipeline-console.html">← 이전: API 테스트</a><a href="lab-pipeline-monitor.html">다음: 모니터링과 장애 →</a></nav>
+  <p class="source">측정 엔드포인트는 <code>app/latency.py</code>에 있고, 큐잉과 부하 테스트의 부하는 <code>app/latency_load.py</code>가 API 밖의 다른 프로세스에서 보냅니다. 맥의 SSD는 <code>scripts/ssd-bench.sh</code>가 측정합니다. 숫자는 원본 랩을 돌린 맥과 가상 머신의 값이라 실제 서버와 다르므로 자릿수와 비율을 봅니다.</p>
+  </main>
+
+  <footer>
+    <div class="footer-content">
+      <p class="footer-text">&copy; 2026 Ad Tech Blog. 한국어로 읽는 애드테크 기술 블로그.</p>
+    </div>
+  </footer>
+
+  <script src="js/main.js"></script>
+  <script src="js/lab-seed-pipeline.js"></script>
+  <script src="js/lab-model-pipeline.js"></script>
+  <script src="js/lab-rec-pipeline.js"></script>
+  <script src="js/lab-sim-pipeline.js"></script>
+  <script src="js/lab-backend.js"></script>
+  <script src="js/lab-guide-data.js"></script>
+  <script src="js/lab-shell.js"></script>
+  <script src="js/lab-pipeline-ui.js"></script>
+  <script src="js/lab-pipeline-depth.js"></script>
+</body>
+
+</html>

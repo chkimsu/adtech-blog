@@ -1,0 +1,395 @@
+<!DOCTYPE html>
+<html lang="ko" data-theme="light" data-lab="pipeline" data-lab-page="index">
+
+<head><script>(function(){try{var d=document.documentElement,t=localStorage.getItem('theme')||'light';d.setAttribute('data-theme',t);}catch(e){}if(location.search.indexOf('embed=1')>-1)document.documentElement.classList.add('is-embed');})();</script>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>개요 — 파이프라인 랩 — Ad Tech Blog</title>
+  <meta name="description" content="영상 앱의 재생 이벤트가 API, Kafka, 처리기, Redis를 거쳐 추천에 쓰이기까지의 경로를 그림 한 장과 1초마다 숫자가 바뀌는 상자 5개로 봅니다.">
+  <link rel="icon" type="image/svg+xml" href="favicon.svg">
+  <link rel="stylesheet" href="css/style.css">
+  <link rel="stylesheet" href="css/lab-shell.css">
+  <link rel="stylesheet" href="css/lab-pipeline.css">
+</head>
+
+<body>
+  <header>
+    <nav>
+      <a href="index.html" class="logo">AdTech Blog</a>
+      <div class="nav-content">
+        <div class="nav-actions">
+          <a href="posts-browse.html" class="btn-demo">Posts</a>
+          <a href="topics.html" class="btn-demo">주제별</a>
+          <a href="ecosystem.html" class="btn-demo">Ecosystem</a>
+          <a href="demos.html" class="btn-demo">데모</a>
+          <a href="ml-track.html" class="btn-demo btn-ml">▸ ML 트랙</a>
+          <a href="labs.html" class="btn-demo btn-ml btn-demo-active">▸ 랩</a>
+          <button id="theme-toggle" class="theme-toggle" aria-label="테마 선택"></button>
+        </div>
+      </div>
+    </nav>
+  </header>
+  <div id="lab-strip"></div>
+
+  <main class="lab-doc wrap plain">
+
+  <section class="panel head">
+    <h1>재생 이벤트가 지나는 경로</h1>
+    <p class="sub"><b>영상 앱의 추천에는 사용자가 방금 한 행동이 반영되어야 합니다.</b> 예를 들어 유진이 SNL을 끝까지 봤다면 다음 추천에서는 SNL이 빠져야 하므로, 앱이 보낸 재생 이벤트는 몇 초 안에 추천이 읽는 값으로 바뀌어야 합니다. 이 랩은 그 과정을 데이터 파이프라인(data pipeline)과 모델 서빙(model serving)으로 나눠 보여 주는데, 데이터 파이프라인은 이벤트가 만들어진 곳에서 쓰이는 곳까지 가는 경로이고 모델 서빙은 학습한 모델을 서버에 올려 요청마다 점수를 돌려주는 일입니다.</p><p class="sub">재생 이벤트 한 건에는 누가 어떤 영상을 언제 시작했는지, 재생했는지, 멈췄는지, 끝까지 봤는지가 담겨 있으며 이 한 건은 API를 거쳐 Kafka에 도착한 순서대로 쌓입니다. 처리기는 Kafka에서 이벤트를 읽어 사용자와 영상마다 재생 시간을 집계한 뒤 그 결과를 모델이 점수를 매길 때 입력으로 쓰는 값인 피처(feature)로 Redis에 저장합니다. 추천 API는 요청이 들어올 때마다 Redis에서 이 피처를 읽어 추천 목록을 만듭니다.</p><p class="sub">학습 경로는 이와 따로 있는데, 배치 실행기가 Kafka의 이벤트를 날짜마다 레이크에 쌓아 학습 데이터를 만들고 학습 제어기가 그 데이터로 PyTorch 모델을 학습합니다. 여기서 레이크는 원본 이벤트와 집계 결과를 날짜마다 Parquet 파일로 쌓아 두는 저장소를 말합니다. 학습을 마친 모델은 BentoML 모델 서버에 올라가 사용자가 영상을 끝까지 볼 확률(완주 확률)을 계산합니다. 이 페이지에 나오는 숫자는 모두 이 브라우저 안에서 도는 가상 랩에서 1초마다 새로 읽어 온 값입니다.</p>
+    <div class="intro">
+      <div class="intro-t">차례 <span class="node-s">주제마다 한 페이지. 위쪽 띠의 「차례」로 이동하고 페이지 끝에 이전과 다음 링크</span></div>
+      <ol class="toc-l">
+        <li><a href="lab-pipeline-easy.html">입문</a> — 이 랩을 처음 보는 분을 위한 한 장짜리 페이지로, 버튼으로 보낸 재생 이벤트 하나가 다섯 단계를 지나는 모습을 실제 값으로 따라갑니다.</li>
+        <li><a href="lab-pipeline-index.html">개요</a> — 지금 보고 있는 이 페이지이며 이벤트가 지나는 컨테이너 9개의 연결 그림과 1초마다 숫자가 바뀌는 상자 5개로 랩의 전체 모양부터 봅니다.</li>
+        <li><a href="lab-pipeline-trace.html">이벤트 추적</a> — 이벤트 한 건이 피처로 바뀐 뒤 다시 조회될 때까지 거치는 다섯 단계를 실제 값과 걸린 시간으로 따라가고, Kafka 파티션과 Redis 키를 보여 주는 그림도 있습니다.</li>
+        <li><a href="lab-pipeline-logs.html">로그</a> — 이벤트 로그, 노출 로그, 후보 로그, 운영 로그를 각각 누가 남기고 어디에 쌓으며 누가 읽는지 정리하고 노출 요청 하나가 Kafka와 Redis에 기록되기까지의 과정을 단계별로 따라갑니다. 광고 시스템의 로그도 다룹니다.</li>
+        <li><a href="lab-pipeline-experiments.html">실험</a> — 실험 20개를 돌리며 처리기가 다루는 상황(중복, 순서 뒤바뀜, lag, 다시 읽기, 깨진 메시지)과 서빙을 지키는 장치(캐시, 폴백, 핫키, 게이트웨이 보호, 벌크헤드)를 직접 일으켜 봅니다.</li>
+        <li><a href="lab-pipeline-inspect.html">저장소 조회</a> — Kafka 메시지의 원문과 Redis 키에 든 값을 하나씩 열어 보는 페이지로, 순서대로 따라 하는 실습 8단계가 들어 있습니다.</li>
+        <li><a href="lab-pipeline-redis.html">Redis 키 구성</a> — Redis 두 대(피처, 캐시)에 있는 키마다 그 값을 어디서 계산하고 어디서 읽는지를 보고 PAUSE 한 건이 키를 바꾸는 명령 9개를 유진과 SNL의 값으로 따라갑니다.</li>
+        <li><a href="lab-pipeline-flink.html">처리기와 Flink 비교</a> — 먼저 시뮬레이션으로 Flink가 어떻게 동작하는지 한 줄씩 확인한 다음, 진짜 Flink를 켜고 같은 데이터를 보내 Python 처리기의 결과와 나란히 놓고 비교합니다.</li>
+        <li><a href="lab-pipeline-batch.html">배치 파이프라인</a> — Kafka의 이벤트를 날짜마다 Parquet 레이크에 저장한 뒤 DuckDB로 피처와 학습 데이터를 만들고 백필, point-in-time 조인, 배치 대 스트림 비교도 다룹니다.</li>
+        <li><a href="lab-pipeline-features.html">피처와 학습 데이터</a> — 레이블이 생긴 시각 전의 값만 학습 데이터 한 행에 넣는 point-in-time 조인을 비롯해 피처 스토어와 전처리 위치, 노출 로그와 클릭 로그로 만드는 학습 데이터를 다룹니다.</li>
+        <li><a href="lab-pipeline-training.html">모델 학습과 배포</a> — 레이크의 학습 데이터로 학습한 PyTorch 모델을 모델 저장소에 버전을 붙여 저장하고, 모델과 서빙 코드를 묶은 배포 단위인 Bento로 만들어 BentoML 모델 서버에 올리는 과정을 따라갑니다. 적응형 배칭과 랭킹 모델의 구조 블록, 블루 그린 전환도 이 페이지에서 다룹니다.</li>
+        <li><a href="lab-pipeline-two-tower.html">투 타워</a> — 사용자 벡터와 영상 벡터를 따로 만든 뒤 내적하는 모델 2개(후보 검색 retrieval_tt, 점수 two_tower)를 놓고 입력, 레이블, 학습, 색인을 하린과 유진의 실제 값으로 확인합니다.</li>
+        <li><a href="lab-pipeline-serving.html">추천 서빙</a> — 추천 요청 한 번이 추천 API와 모델 서버 사이에서 어떤 순서로 처리되는지와 함께, 카탈로그 DB, 인덱서, 벡터 DB를 써서 사용자별 후보를 고르는 ANN 후보 검색을 다룹니다.</li>
+        <li><a href="lab-pipeline-contract.html">모델 API 스펙</a> — 추천 모델을 서빙하는 API의 엔드포인트 5개를 직접 호출하면서 모델이 바깥과 어떤 값을 주고받는지 확인합니다. 피처마다 어디서 오는지, 영상 벡터 캐시와 폴링, 히스토리를 만드는 두 가지 방식, 누락 값과 버전, 추천 서버 역할(노출 로그와 모델 버전별 성능)도 이 페이지에서 다룹니다.</li>
+        <li><a href="lab-pipeline-bypass.html">API Bypass</a> — API가 열어 보지 않고 다음 단계로 넘기는 통과형 값과 처리 단계 하나를 끄는 건너뛰기형 스위치를 예시 값으로 확인합니다.</li>
+        <li><a href="lab-pipeline-console.html">API 테스트</a> — 엔드포인트를 골라 요청 JSON을 보낸 뒤 돌아온 응답 JSON을 있는 그대로 확인합니다.</li>
+        <li><a href="lab-pipeline-latency.html">응답 지연 분석</a> — 응답 시간을 CPU 시간과 대기 시간으로 나눈 다음 메모리, SSD, 네트워크의 지연 자릿수와 프로세스, 스레드, asyncio(GIL)의 차이, 큐와 리틀의 법칙을 이 API 안에서 직접 측정해 봅니다.</li>
+        <li><a href="lab-pipeline-deploy.html">코어와 배포</a> — CPU 코어와 프로세스, 모델 서버의 워커 수, 쿠버네티스의 CPU 요청과 한도, Helm chart, rolling update를 이 순서대로 보고 워커 수를 바꿔 가며 같은 부하를 걸어 보는 측정도 들어 있습니다.</li>
+        <li><a href="lab-pipeline-monitor.html">모니터링과 장애</a> — Prometheus가 수집해 Grafana가 그리는 지표와 알림 규칙 7개를 확인합니다. 한 호출자가 요청을 대량으로 보내는 장애와 모델 서버 장애를 일부러 일으키는 장애 실험이 있고 진짜 장애가 났을 때 대응하는 순서 5단계도 정리되어 있습니다.</li>
+        <li><a href="lab-pipeline-platform.html">ML 플랫폼 구성</a> — 재생 로그 한 건이 수집부터 모니터링까지 지나는 단계 11개를 한 장에 펼쳐 놓고 그중 이 랩에 있는 칸과 없는 칸을 구분합니다. 랩에 없는 칸이 실제로는 어떻게 생겼는지도 정리합니다.</li>
+        <li><a href="lab-pipeline-interview.html">면접 답변 순서</a> — ML 설계 면접의 여섯 단계(목표, 데이터와 라벨, 피처, 모델, 평가, 서빙과 파이프라인) 가운데 이 랩에서 다룬 내용이 어느 단계에 들어가는지 확인하고 첫 2분, 그림 한 장, 숫자 3개를 연습합니다.</li>
+        <li><a href="lab-pipeline-system-design.html">설계 면접</a> — 추천 설계 문제와 광고 설계 문제를 45분 시간표에 맞춰 끝까지 답해 보는 페이지로, 단계마다 말할 문장과 화이트보드에 그리는 순서, 예상 질문 54개와 그 답이 담겨 있습니다. 보드가 45분 동안 채워지는 순서를 한 장씩 그려 보여 주는 재생기도 있습니다.</li>
+        <li><a href="lab-pipeline-concepts.html">개념도</a> — Kafka, Redis, 단건과 배치, 타임아웃과 폴백이라는 개념을 그림 4장으로 정리해 보여 줍니다.</li>
+        <li><a href="lab-pipeline-glossary.html">용어</a> — 이 랩에 나오는 용어를 풀이해 둔 페이지이며 다른 페이지에서 점선 밑줄이 그어진 용어를 누르면 풀이 상자가 고정되고 그 상자 안의 링크로 이 페이지에 옵니다.</li>
+        <li><a href="lab-pipeline-depth.html">기술별 요구 역량</a> — 기술 13개마다 실무에서 필요한 깊이를 이해, 수정, 수치 산정, 내부 튜닝의 4단계로 나눠 어디까지 혼자 할 수 있어야 하는지 정리합니다. 각 페이지의 위쪽 상자에는 그 페이지에 나오는 기술만 추려서 보여 줍니다.</li>
+      </ol>
+    </div>
+    <div class="intro rounds-w">
+      <div class="intro-t">회차 5개 <span class="node-s">한 회차는 한 시간 안팎. 「학습 목표」를 소리 내어 말해 본 뒤 다음 회차로 이동. 페이지마다 맨 위에 그 페이지의 학습 목표</span></div>
+      <table class="rounds"><thead><tr><th>회차</th><th>페이지</th><th>학습 목표</th><th>실습</th></tr></thead><tbody>
+        <tr><td>1</td><td>개요, 이벤트 추적, 실험 1</td><td>이벤트 한 건이 다섯 단계를 지나는 모습을 그림으로 그린 뒤 단계마다 그 단계를 둔 이유를 한 문장씩 말할 수 있습니다.</td><td>아래 아키텍처 절에서 「빈 그림」을 누른 다음 빈 종이에 아키텍처 그림의 상자와 화살표 글자를 그려 보고 다 그린 뒤에는 「답 보기」를 눌러 맞춰 봅니다.</td></tr>
+        <tr><td>2</td><td>실험 2~7, 저장소 조회</td><td>중복, 순서 뒤바뀜, 늦은 이벤트, lag, 커밋, 재처리를 하나씩 한 문장으로 설명하고 각 상황에서 처리기가 무엇을 하는지도 말할 수 있습니다.</td><td>원본 랩에서는 터미널에서 <code>scripts/kata.sh reset</code>을 실행해 집계 함수를 빈 함수로 되돌린 다음 그 함수를 직접 다시 써서 테스트 9개를 통과시키고 걸린 시간도 측정합니다. 가상 랩에서는 「설명 — 처리기」의 집계 규칙을 보지 않은 채 말해 봅니다.</td></tr>
+        <tr><td>3</td><td>실험 8~11, 13~19, API 테스트, 응답 지연 분석, 모니터링과 장애</td><td>지연 예산 100ms를 구간으로 나눈 뒤 캐시, 타임아웃, 폴백, 서킷 브레이커, 레이트 리밋을 어디에 두는지 말할 수 있고 알림 기준 하나와 장애가 났을 때 대응하는 순서도 말할 수 있습니다.<span class="qf-sub">요청 한 건이 응답까지 쓸 수 있는 시간의 한도를 지연 예산이라고 부릅니다</span></td><td>8번 실험에서 단건 100번과 배치 1번에 걸리는 시간을 확인해 적어 두고, 실험 페이지 아래쪽 「계산기」로 처리기와 파티션이 각각 몇 개 필요한지 계산합니다. 모니터링 페이지에서는 장애 실험을 실행해 알림이 울리는지 확인합니다.</td></tr>
+        <tr><td>4</td><td>처리기와 Flink 비교, Flink 작업 실행, 배치 파이프라인</td><td>도착 시각을 기준으로 하는 hold와 이벤트 시각을 기준으로 하는 워터마크의 차이, 체크포인트가 지켜 주는 범위, 그리고 배치와 스트림이 같은 규칙을 쓰고도 서로 다른 답을 내는 이유를 말할 수 있습니다.</td><td>파일 순서대로 보낸 데이터에서 Python 처리기와 Flink의 결과가 왜 다른지를 화면을 보지 않고 설명해 보고 같은 날짜로 배치를 두 번 돌려 두 결과가 같은지도 확인합니다.</td></tr>
+        <tr><td>5</td><td>피처와 학습 데이터, 모델 학습과 배포, 추천 서빙, 모델 API 스펙, ML 플랫폼 구성, 면접 답변 순서, 설계 면접</td><td>학습-서빙 불일치가 생기는 지점 3곳과 피처가 서빙에 들어오는 경로 4가지, 그리고 영상 벡터를 미리 계산해 두는 이유와 그 대가를 말할 수 있습니다.<br>버전과 롤백, 적응형 배칭, 응답에 모델 버전을 넣는 이유와 함께 랩에 없는 칸이 실제로는 어떻게 생겼는지도 말할 수 있습니다.</td><td>모델 API 스펙 페이지에서 샘플 영상을 넣어 폴링 전과 후를 비교해 보고 같은 사용자로 v0와 v1의 점수가 같은지 확인합니다.<br>외부 임베딩 버전을 틀리게 보내 0 벡터로 들어가는 것을 확인하고, 추천 서버 역할로 노출 로그를 남긴 뒤 재생 이벤트를 보내 모델 버전별 재생률을 봅니다.<br>ML 플랫폼 구성 페이지의 「연습 시작」을 눌러 랩에 있는 칸을 골라 봅니다. 면접 순서대로 2분 동안 소리 내어 설명해 보고 설계 면접 페이지에서는 질문을 하나 뽑아 2분 동안 답합니다.</td></tr>
+      </tbody></table>
+    </div>
+    <p class="goal"><b>학습 목표</b> 빈 종이에 이벤트 한 건이 지나는 5단계와 그 경로에 있는 컨테이너 9개를 그린 다음 단계마다 그 단계를 둔 이유를 한 문장씩 말할 수 있습니다.</p>
+    <div class="legend">
+      <span class="chip"><span class="lg-box"></span>상자 = 컨테이너 하나</span>
+      <span class="chip"><span class="dot a"></span>파랑 = 메시지 스트림 (Kafka)</span>
+      <span class="chip"><span class="dot b"></span>빨강 = 저장된 상태 (Redis)</span>
+      <span class="chip"><span class="dot ink"></span>검정 = 계산하는 곳 (처리기, API)</span>
+      <span class="chip"><span class="lg-dash"></span>점선 = 켜야 도는 것, 비교용 경로, 볼륨</span>
+    </div>
+    <p class="meta">랩의 데이터는 전부 버튼을 눌러 만든 가짜입니다.</p>
+  </section>
+
+  <section class="panel" id="sec-arch">
+    <h2>아키텍처 <span class="no">이벤트 경로의 컨테이너 9개</span></h2>
+    <p class="say lead"><b>ML 설계 면접에서는 시스템을 상자와 화살표 한 장으로 그려 설명하는데(면접 답변 순서 페이지의 「그림 한 장」), 이 절의 그림이 이 랩의 「그림 한 장」입니다.</b> 그림의 상자는 대부분 컨테이너 하나에 해당하며 여기서 컨테이너(container)는 프로그램 하나와 그 프로그램이 쓰는 라이브러리를 묶어 다른 프로그램과 따로 실행하는 단위를 말합니다. 실제 서비스에서는 서버 여러 대가 나눠 맡는 일을 원본 랩에서는 맥 한 대에 띄운 기본 컨테이너 13개가 맡고 있으며, 이 그림에는 그중 이벤트가 지나는 9개를 그렸습니다.</p>
+    <p>상자를 누르면 그 상자를 설명한 곳으로 이동하는데, API, Kafka, 처리기, Redis 상자는 이 페이지 아래쪽의 흐름 절로 가고 나머지 상자는 그 상자를 다루는 페이지로 갑니다. 화살표 옆에 적힌 글자는 그 선을 따라 오가는 데이터나 요청을 나타내는데, 예를 들어 API에서 Kafka로 가는 선에 붙은 「이벤트 JSON」은 API가 받은 이벤트 한 건을 JSON 형태로 Kafka에 넣는다는 뜻입니다.</p>
+    <ol class="howto">
+      <li><b>빈 그림 (화살표 글자 숨기기)</b> 누르면 화살표 옆 글자와 상자 안의 작은 글자(컨테이너 이름, 포트)가 보이지 않게 됩니다. <span class="see">그림에 상자 이름만 남으면 종이에 상자 10개와 화살표 글자 12개를 먼저 그려 봅니다.</span></li>
+      <li><b>답 보기</b> 누르면 숨겼던 글자가 다시 나타납니다. <span class="see">종이에 그린 것과 다른 화살표가 있다면 그 부분이 이 페이지에서 다시 읽어 볼 곳이며 그 화살표 양쪽에 있는 상자를 누르면 해당 설명으로 이동합니다.</span></li>
+    </ol>
+    <div class="ctl"><button class="btn" id="arch-blank">빈 그림 (화살표 글자 숨기기)</button><button class="btn" id="arch-answer">답 보기</button></div>
+    <div class="arch-w">
+    <svg class="arch" viewBox="0 0 1200 400" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="컨테이너 9개와 그 사이의 흐름">
+      <defs><marker id="am" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" class="am"/></marker></defs>
+      <path class="al" d="M170 82 H228" marker-end="url(#am)"/><text class="at" x="199" y="72" text-anchor="middle">버튼, 상태</text>
+      <path class="al" d="M400 82 H468" marker-end="url(#am)"/><text class="at" x="434" y="72" text-anchor="middle">이벤트 JSON</text>
+      <path class="al" d="M630 82 H698" marker-end="url(#am)"/><text class="at" x="664" y="72" text-anchor="middle">읽기, 커밋</text>
+      <path class="al" d="M860 82 H928" marker-end="url(#am)"/><text class="at" x="894" y="72" text-anchor="middle">피처 쓰기</text>
+      <path class="al" d="M1010 50 V22 H315 V48" marker-end="url(#am)"/><text class="at" x="660" y="16" text-anchor="middle">피처 조회, 랭킹 (피처 Redis), 결과 캐시와 쿼터 (캐시 Redis)</text>
+      <path class="al" d="M315 114 V252 H468" marker-end="url(#am)"/><text class="at" x="392" y="244" text-anchor="middle">학습, 빌드</text>
+      <path class="al" stroke-dasharray="4 3" d="M560 220 V185 H1040 V134" marker-end="url(#am)"/><text class="at" x="950" y="179" text-anchor="middle">지금 값으로 학습 (비교용)</text>
+      <path class="al" d="M110 284 V304 H560 V286" marker-end="url(#am)"/><text class="at" x="335" y="320" text-anchor="middle">학습 데이터 읽기 — 레이크 trainset (point-in-time)</text>
+      <path class="al" d="M650 252 H718" marker-end="url(#am)"/><text class="at" x="684" y="242" text-anchor="middle">모델 저장</text>
+      <path class="al" d="M870 252 H928" marker-end="url(#am)"/><text class="at" x="899" y="242" text-anchor="middle">최신 버전</text>
+      <path class="al" d="M250 114 V350 H1010 V286" marker-end="url(#am)"/><text class="at" x="640" y="366" text-anchor="middle">예측 요청 — 200칸 입력 벡터를 보내고 완주 확률을 받음</text>
+      <a href="lab-pipeline-experiments.html#sec-exp" class="an"><rect x="20" y="50" width="150" height="64"/><text class="an-t" x="95" y="76" text-anchor="middle">브라우저</text><text class="an-s" x="95" y="98" text-anchor="middle">이 화면, 실험 버튼</text></a>
+      <a href="#n-api" class="an" data-status="api"><rect x="230" y="50" width="170" height="64"/><circle class="st" cx="388" cy="62" r="5"/><text class="an-t" x="315" y="76" text-anchor="middle">API</text><text class="an-s" x="315" y="98" text-anchor="middle">cp-api, FastAPI, 8000</text></a>
+      <a href="#n-kafka" class="an a" data-status="kafka"><rect x="470" y="50" width="160" height="64"/><circle class="st" cx="618" cy="62" r="5"/><text class="an-t" x="550" y="76" text-anchor="middle">Kafka</text><text class="an-s" x="550" y="98" text-anchor="middle">cp-kafka, 9094</text></a>
+      <a href="#n-proc" class="an" data-status="processor"><rect x="700" y="50" width="160" height="64"/><circle class="st" cx="848" cy="62" r="5"/><text class="an-t" x="780" y="76" text-anchor="middle">처리기</text><text class="an-s" x="780" y="98" text-anchor="middle">cp-processor, Python</text></a>
+      <path class="al" stroke-dasharray="4 3" d="M780 114 V128"/>
+      <a href="lab-pipeline-flink.html#sec-flink-real" class="an dash"><rect x="700" y="128" width="160" height="40"/><text class="an-t" x="780" y="146" text-anchor="middle" font-size="13">Flink (켜면 실행)</text><text class="an-s" x="780" y="161" text-anchor="middle">같은 토픽을 따로 읽음. 기본은 꺼짐</text></a>
+      <a href="#n-redis" class="an b" data-status="redis"><rect x="930" y="50" width="160" height="82"/><circle class="st" cx="1078" cy="62" r="5"/><text class="an-t" x="1010" y="72" text-anchor="middle">Redis 2대</text><text class="an-s" x="1010" y="93" text-anchor="middle">피처 cp-redis, 6379</text><text class="an-s" x="1010" y="113" text-anchor="middle">캐시 cp-redis-cache, 6380</text></a>
+      <a href="#n-redis" class="an" data-status="cache" aria-label="캐시 Redis 상태"><circle class="st" cx="1064" cy="62" r="5"/></a>
+      <path class="al" d="M500 114 V200 H110 V220" marker-end="url(#am)"/><text class="at" x="300" y="194" text-anchor="middle">하루 한 번 처음부터 읽기 → Parquet 레이크</text>
+      <a href="lab-pipeline-batch.html" class="an" data-status="batch"><rect x="20" y="220" width="180" height="64"/><circle class="st" cx="188" cy="232" r="5"/><text class="an-t" x="110" y="246" text-anchor="middle">배치 실행기</text><text class="an-s" x="110" y="268" text-anchor="middle">cp-batch, DuckDB, Parquet</text></a>
+      <a href="lab-pipeline-training.html#m-node-train" class="an" data-status="trainer"><rect x="470" y="220" width="180" height="64"/><circle class="st" cx="638" cy="232" r="5"/><text class="an-t" x="560" y="246" text-anchor="middle">학습 제어기</text><text class="an-s" x="560" y="268" text-anchor="middle">cp-trainer, train.py</text></a>
+      <a href="lab-pipeline-training.html#m-node-store" class="an dash"><rect x="720" y="220" width="150" height="64"/><text class="an-t" x="795" y="246" text-anchor="middle">모델 저장소</text><text class="an-s" x="795" y="268" text-anchor="middle">볼륨 bentoml-home</text></a>
+      <a href="lab-pipeline-training.html#m-node-server" class="an" data-status="model"><rect x="930" y="220" width="160" height="64"/><circle class="st" cx="1078" cy="232" r="5"/><text class="an-t" x="1010" y="246" text-anchor="middle">모델 서버</text><text class="an-s" x="1010" y="268" text-anchor="middle">cp-model, BentoML, 3000</text></a>
+      <text class="at" x="20" y="366">아홉째 cp-kafka-init은 토픽을 만들고 종료</text>
+    </svg>
+    </div>
+    <p class="hint"><b>상자 오른쪽 위의 점</b>: 그 컨테이너가 지금 응답하는지를 색으로 보여 주는데, 파랑이면 응답하는 상태이고 빨강이면 응답이 없는 상태입니다. API, Kafka, 처리기, Redis는 1초마다, 배치 실행기는 5초마다 상태를 확인하는 반면 학습 제어기와 모델 서버는 모델 학습과 배포 페이지에서만 확인하기 때문에 이 페이지에서는 확인 전을 뜻하는 회색으로 남아 있습니다. Redis 상자에 있는 점 2개 가운데 오른쪽 점이 피처 Redis를, 왼쪽 점이 캐시 Redis를 나타냅니다.</p>
+    <p class="hint"><b>상자 10개와 컨테이너 9개</b>: 브라우저 상자는 지금 보고 있는 이 화면을 나타내고 Redis 상자 하나에는 컨테이너 2대(cp-redis, cp-redis-cache)가 들어 있습니다. 아홉째 컨테이너인 cp-kafka-init은 처음에 토픽을 만든 뒤 종료되기 때문에 상자로 그리지 않고 그림 왼쪽 아래에 글로 적어 두었습니다. 기본 컨테이너 13개 가운데 나머지 4개는 이 그림에 넣지 않았습니다. 카탈로그 DB(cp-catalog-db), 벡터 DB(cp-qdrant), 인덱서(cp-indexer)는 <code>?retrieval=ann</code>을 붙이거나 제어 플래그 <code>candidate_source</code>를 ann으로 바꿨을 때만 쓰는 후보 검색 경로라서 <a href="lab-pipeline-serving.html">추천 서빙</a> 페이지에서 다루고, 워커 수를 측정하는 모델 서버 cp-model-gunicorn은 <a href="lab-pipeline-deploy.html">코어와 배포</a> 페이지에서 다룹니다.</p>
+    <p class="hint"><b>점선</b>: 점선은 늘 도는 컨테이너나 늘 쓰는 경로가 아니라는 표시이며, 그림에서 Flink는 켰을 때만 돌고 「지금 값으로 학습 (비교용)」 화살표는 비교할 때만 쓰는 경로입니다. 모델 저장소는 학습 제어기와 모델 서버가 함께 쓰는 볼륨(bentoml-home)인데, 볼륨(volume)은 컨테이너 밖에 두는 저장 공간이라서 컨테이너를 다시 만들어도 모델 파일이 남습니다.</p>
+    <p class="hint"><b>학습 데이터의 두 경로</b>: 기본 경로인 「학습 데이터 읽기 — 레이크 trainset (point-in-time)」은 행마다 레이블이 생긴 시각 전의 값만 담긴 학습 데이터를 읽는데, 이렇게 레이블 시각 전의 값만 골라 붙이는 조인을 point-in-time 조인이라고 합니다. 반면 비교용 경로는 Redis에 있는 지금 값으로 학습하기 때문에 레이블이 생긴 뒤의 기록까지 학습에 섞이며, 이처럼 레이블 뒤의 정보가 학습에 들어가는 것을 데이터 leakage라고 부릅니다. 두 경로로 각각 학습한 결과는 모델 학습과 배포 페이지에서 나란히 놓고 비교합니다.</p>
+  </section>
+
+  <section class="panel">
+    <h2>흐름 <span class="no">상자 5개의 지금 값과 제어 버튼. 1초마다 새로 읽음</span></h2>
+    <p class="say lead"><b>파이프라인이 느려지거나 피처가 바뀌지 않을 때는 단계마다 숫자를 차례로 확인해야 어디서 막혔는지 알 수 있습니다.</b> 이 절은 이벤트가 거쳐 가는 5단계(프로듀서, Kafka, 처리기, Redis, API)를 위에서 아래로 배치하고 단계마다 지금 숫자를 1초 간격으로 새로 읽어 보여 줍니다. 예를 들어 Kafka 상자의 lag가 계속 늘어난다면 처리기가 들어오는 속도를 따라가지 못하고 있다는 뜻입니다.</p>
+    <p>상자 안의 버튼은 그 단계를 직접 조작해 느려짐이나 멈춤을 일부러 일으키는 장치이고, 상자마다 무엇을 보여 주는지와 버튼을 누르면 어떤 일이 생기는지는 상자 줄 아래에 상자 이름별로 정리되어 있습니다.</p>
+    <p class="hint"><b>화살표 위의 점</b>: 1초 사이에 새 메시지가 들어오면 프로듀서와 Kafka 사이 화살표에 파란 점이 지나가고, 처리기가 이벤트를 적용하면 Kafka와 처리기 사이에는 파란 점이, 처리기와 Redis 사이에는 빨간 점이 지나갑니다. 화면은 이 점을 한 번에 3개까지만 그립니다.</p>
+    <div class="flow rows" id="flow">
+
+      <div class="node producer" id="n-producer">
+        <div class="node-t">프로듀서 <span class="node-s">API가 Kafka로 전송</span></div>
+        <div class="fcol">
+          <div class="kv"><span>보낸 메시지</span><b id="pr-total">0</b></div>
+          <form class="send" id="send-form">
+          <input name="user_id" value="u1" aria-label="user"><input name="video_id" value="v1" aria-label="video">
+          <select name="action" aria-label="action"><option>START</option><option selected>PLAY</option><option>PAUSE</option><option>END</option></select>
+          <input name="ts" placeholder="ts (비우면 지금)" aria-label="ts">
+          <button class="btn" type="submit">직접 보내기</button>
+        </form>
+        </div>
+        <div class="fcol">
+          <div class="mini" id="pr-recent">아직 보낸 것 없음</div>
+        </div>
+      </div>
+
+      <svg class="arrow" viewBox="0 0 70 60" aria-hidden="true"><path id="ar1" class="ar" d="M4 30 H58"/><polygon class="ah" points="58,24 68,30 58,36"/></svg>
+
+      <div class="node kafka" id="n-kafka">
+        <div class="node-t">Kafka <span class="node-s">토픽 <code id="kf-topic">play_events</code>, 파티션 4개</span></div>
+        <div class="fcol">
+          <div class="parts" id="kf-parts"></div>
+        </div>
+        <div class="fcol">
+          <div class="kv row">
+          <span>끝 오프셋 합계 <b id="kf-end">0</b></span>
+          <span>lag 합계 <b id="kf-lag" class="b">0</b></span>
+          <span>컨슈머 그룹 <code>playtime-agg</code></span>
+        </div>
+        </div>
+      </div>
+
+      <svg class="arrow" viewBox="0 0 70 60" aria-hidden="true"><path id="ar2" class="ar" d="M4 30 H58"/><polygon class="ah" points="58,24 68,30 58,36"/></svg>
+
+      <div class="node proc" id="n-proc">
+        <div class="node-t">처리기 <span class="node-s">Python으로 쓴 컨슈머. 실무에서는 Flink가 하는 일</span></div>
+        <div class="fcol">
+          <div class="kv row">
+          <span>상태 <b id="pc-state" class="badge c">모름</b></span>
+          <span>버퍼 <b id="pc-buf">0</b>건</span>
+          <span>파티션 <b id="pc-assign">-</b></span>
+          <div class="kv"><span>처리기 대수</span><b id="pc-inst">1</b></div>
+          <div class="mini" id="pc-insts" hidden></div>
+        </div>
+          <div class="ctl">
+          <button class="btn" id="pc-pause">일시정지</button>
+          <button class="btn" id="pc-hold">hold 2초</button>
+          <button class="btn" id="pc-delay">delay 0ms</button>
+          <button class="btn warn" id="pc-replay">처음부터 다시 읽기</button>
+        </div>
+        </div>
+        <div class="fcol">
+          <div class="counters" id="pc-stat"></div>
+        </div>
+      </div>
+
+      <svg class="arrow" viewBox="0 0 70 60" aria-hidden="true"><path id="ar3" class="ar" d="M4 30 H58"/><polygon class="ah" points="58,24 68,30 58,36"/></svg>
+
+      <div class="node redis" id="n-redis">
+        <div class="node-t">Redis 2대 <span class="node-s">피처 Redis(상태, 랭킹, 카운터)와 캐시 Redis(결과 캐시, 쿼터). 실제 키와 값의 예는 <a href="lab-pipeline-inspect.html#sec-cache-redis">저장소 조회</a></span></div>
+        <div class="fcol">
+          <div class="sub-t">피처 Hash <span class="node-s">시청 기록 <b id="rd-pairs">0</b>건, 영상 <b id="rd-videos">0</b>편</span></div>
+        <div class="mini" id="rd-feat"></div>
+        </div>
+        <div class="fcol">
+          <div class="sub-t">랭킹 ZSet <span class="node-s">점수 = 총 재생 시간</span></div>
+        <div class="bars" id="rd-rank"></div>
+        </div>
+        <div class="fcol">
+          <div class="sub-t">결과 캐시 <span class="node-s">TTL이 줄다가 사라짐</span></div>
+        <div class="bars" id="rd-cache"></div>
+          <div class="sub-t">핫키 <span class="node-s">조회가 몰린 키</span></div>
+        <div class="bars" id="rd-hot"></div>
+        </div>
+        <div class="fcol full">
+          <div class="kv row small"><span>피처 Redis 키 <b id="rd-dbsize">0</b>개</span><span>중복 표시 <b id="rd-dedupe">0</b>개</span><span>메모리 <b id="rd-mem">-</b></span></div>
+        <div class="kv row small"><span>캐시 Redis <b id="rd-cache-state" class="badge c">-</b></span><span>키 <b id="rd-cache-keys">-</b>개</span><span>메모리 <b id="rd-cache-mem">-</b></span><span>내보낸 키 <b id="rd-cache-evict">-</b></span><span>적중률 <b id="rd-cache-hit">-</b></span><span>건너뜀 <b id="rd-cache-err">0</b></span></div>
+        </div>
+      </div>
+
+      <svg class="arrow" viewBox="0 0 70 60" aria-hidden="true"><path id="ar4" class="ar" d="M4 30 H58"/><polygon class="ah" points="58,24 68,30 58,36"/></svg>
+
+      <div class="node api" id="n-api">
+        <div class="node-t">API <span class="node-s">FastAPI. 조회, 추천, 실험. 게이트웨이 역할도 수행</span></div>
+        <div class="fcol">
+          <div class="lat" id="api-lat"></div>
+          <div class="kv row"><span>요청 <b id="api-count">0</b>건</span><span>최근 10초 <b id="api-qps">0</b> QPS</span></div>
+          <div class="ctl">
+          <button class="btn" id="api-slow">Redis 느리게: 꺼짐</button>
+          <span class="node-s">타임아웃 <b id="api-timeout">200</b>ms, 캐시 TTL <b id="api-ttl">30</b>초</span>
+        </div>
+        </div>
+        <div class="fcol">
+          <div class="mini" id="api-recent"></div>
+        </div>
+        <div class="fcol">
+          <div class="gw">
+          <div class="sub-t">게이트웨이 보호 <span class="node-s">막은 횟수와 서킷 브레이커. 13~15번, 17번 실험</span></div>
+          <div class="kv row small"><span>레이트 리밋 429 <b id="gw-429r">0</b></span><span>쿼터 429 <b id="gw-429q">0</b></span><span>벌크헤드 429 <b id="gw-429b">0</b></span><span>본문 크기 413 <b id="gw-413">0</b></span><span>스키마 422 <b id="gw-422">0</b></span><span>인증 401 <b id="gw-401">0</b></span><span>권한 403 <b id="gw-403">0</b></span></div>
+          <div class="kv row small"><span>서킷 브레이커 <b id="gw-br">닫힘</b></span><span class="node-s" id="gw-br-note"></span></div>
+        </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="node-notes one" aria-label="상자별 설명">
+      <div class="nn" data-node="n-producer">
+        <div class="nn-t">프로듀서</div>
+        <ol class="howto">
+          <li><b>직접 보내기</b> 입력 칸에 사용자, 영상, 동작(action), 시각(ts)을 적어 누르면 이벤트 한 건이 Kafka로 전송됩니다. ts 칸을 비워 두면 API가 받은 순간의 시각이 ts로 들어갑니다. <span class="see">최근 보낸 메시지 목록의 맨 위에는 「사용자 영상 동작 → 파티션 #오프셋 (방금)」 한 줄이 생깁니다. 처리기는 이벤트를 2초 모아 두었다가 적용하므로 처리기와 Redis 상자의 숫자는 2초쯤 지난 뒤에 바뀝니다.</span></li>
+        </ol>
+        <p class="hint"><b>보낼 사용자와 영상</b>: 입력 칸에 처음 들어 있는 값(u1, v1)을 그대로 쓰거나 다른 이름으로 바꿔 보내는데, 아래 예시에 나오는 유진(f39)과 SNL(m09)로 보내면 예시의 값(346초)이 바뀝니다.</p>
+        <details class="more why" open><summary>설명 — 프로듀서</summary><div><ul>
+      <li><b>프로듀서의 역할</b>: 프로듀서(producer)는 Kafka에 메시지를 넣는 프로그램을 말하는데, 실제 서비스에서는 앱이 START, PLAY, PAUSE, END 같은 이벤트를 서버로 보내고 그 서버가 프로듀서가 되어 Kafka에 넣습니다. 이 랩에서는 앱 대신 화면의 버튼이 이벤트를 만들고 API(cp-api)가 프로듀서 역할을 맡습니다. Kafka가 메시지를 받았다고 답하는 순간 API는 응답을 끝내므로 처리기가 느리더라도 앱이 기다릴 일은 없습니다.</li>
+      <li><b>이벤트 JSON</b>: 메시지 한 건은 이름과 값을 짝지어 적는 글 형식인 JSON 하나로 되어 있고 필드는 6개입니다. 그중 user_id는 누가, video_id는 어떤 영상을, action은 무엇을 했는지(START, PLAY, PAUSE, END)를 나타내고 ts는 그 일이 일어난 시각을 Unix 시각(1970년 1월 1일 0시 UTC부터 센 초)으로 적은 값입니다. 유진의 PAUSE는 ts가 1793261917(한국 시각 10월 29일 17:18:37, UTC로는 08:18:37)입니다.</li>
+      <li><b>event_id와 sent_at</b>: event_id는 사용자, 영상, 시각, 동작에 16진수 4자리 난수를 붙여 만든 이 건만의 번호이고 같은 번호가 300초 안에 다시 오면 처리기가 중복으로 보고 버립니다. sent_at은 API가 메시지를 만든 시각을 밀리초까지 적은 값인데, ts를 직접 적어 보내면 ts에는 그 값이 들어가므로 두 시각이 서로 다를 수 있습니다.</li>
+      <li><b>보낸 메시지 수</b>: 「보낸 메시지」는 보관 기간이 지나 지워진 메시지까지 포함해 지금까지 Kafka에 들어온 메시지 수를 센 값이고 아래 Kafka 상자의 「끝 오프셋 합계」와 같습니다. 오른쪽 목록에는 가장 최근에 보낸 3건이 보이며 아래 「자세히 — 보낸 메시지」를 펼치면 최근 20건의 파티션, 오프셋, 키, JSON 원문이 표로 나옵니다.</li>
+    </ul></div></details>
+        <details class="more"><summary>자세히 — 보낸 메시지</summary><div id="pr-detail"></div></details>
+      </div>
+      <div class="nn" data-node="n-kafka">
+        <div class="nn-t">Kafka</div>
+        <p class="hint"><b>막대 읽는 법</b>: 막대 하나가 파티션 하나이고 막대 길이는 그 파티션에 지금 남아 있는 메시지 수에 비례합니다. 보관 기간 7일이 지나 지워진 메시지는 막대 길이에서 빠집니다. 막대의 파란 부분은 처리기가 커밋한 오프셋까지의 메시지이고 빨간 부분은 처리기가 아직 처리하지 않은 메시지(lag)입니다. 막대 오른쪽에 적힌 글자는 그 파티션의 끝 오프셋과 커밋 오프셋, lag를 나타냅니다.</p>
+        <p class="hint"><b>메시지 원문</b>: 메시지의 원문은 <a href="lab-pipeline-inspect.html#sec-inspect">저장소 조회</a> 페이지에서 파티션과 오프셋을 골라 확인합니다. 같은 사용자가 보낸 메시지는 늘 같은 파티션에 들어 있습니다.</p>
+        <details class="more why" open><summary>설명 — Kafka</summary><div><ul>
+      <li><b>Kafka를 가운데 두는 이유</b>: Kafka는 들어온 메시지를 디스크에 차례대로 쌓아 두는 메시지 큐이고 프로듀서는 메시지를 넣는 순간 응답을 끝냅니다. Kafka에서 메시지를 읽어 가는 프로그램인 컨슈머(consumer)는 자기 속도에 맞춰 읽으므로 처리기가 잠깐 느려지거나 멈추더라도 앱이 기다리지 않습니다. 메시지는 읽힌 뒤에도 보관 기간(이 랩은 7일) 동안 남아 있으므로 집계 규칙을 고친 다음 처음부터 다시 읽을 수 있습니다.</li>
+      <li><b>토픽과 파티션</b>: 토픽(topic)은 같은 종류의 메시지를 모아 두는 이름이며 재생 이벤트는 play_events 토픽 하나에 들어갑니다. 파티션(partition)은 토픽을 나눈 단위인데, 처리기 여러 대가 나눠 읽을 때 한 파티션은 한 대만 읽으므로 파티션이 4개면 처리기를 4대까지 늘릴 수 있습니다(12번 실험). 메시지의 순서는 한 파티션 안에서만 지켜집니다.</li>
+      <li><b>키와 순서</b>: 이 랩은 메시지마다 붙는 키(key)로 user_id를 쓰는데, 프로듀서는 키가 같은 메시지를 늘 같은 파티션에 넣으므로 한 사용자의 START, PLAY, PAUSE, END는 한 파티션에 들어온 순서대로 쌓이고 읽을 때도 그 순서를 따릅니다. 유진(f39)의 이벤트는 언제나 파티션 2로 들어갑니다. 사용자가 다른 이벤트끼리는 순서가 지켜지지 않지만 재생 시간은 사용자와 영상마다 따로 세기 때문에 결과에는 영향이 없습니다.</li>
+      <li><b>오프셋, 커밋, lag</b>: 오프셋(offset)은 파티션 안의 메시지마다 0부터 하나씩 늘려 가며 붙이는 번호입니다. 「끝」(끝 오프셋)은 다음 메시지가 받게 될 번호라서 그 파티션에 지금까지 들어온 메시지 수와 값이 같습니다. 「커밋」(커밋 오프셋)은 처리기가 여기까지 처리했다고 Kafka에 기록해 둔 오프셋이며 처리기가 다시 시작하면 이 오프셋부터 읽습니다.</li>
+      <li><b>lag의 뜻</b>: lag는 끝 오프셋에서 커밋 오프셋을 뺀 값, 즉 Kafka에는 들어왔지만 처리기가 아직 처리하지 않은 메시지 수입니다. 이 값이 계속 늘어난다면 처리기가 들어오는 속도를 따라가지 못하고 있다는 뜻입니다(5번 실험).</li>
+      <li><b>컨슈머 그룹</b>: 컨슈머 그룹(consumer group)은 한 토픽을 나눠 읽는 컨슈머들의 집합이며 처리기는 playtime-agg라는 이름의 그룹으로 읽습니다. Kafka가 커밋 오프셋을 그룹마다 따로 기억하기 때문에 그룹이 다르면 같은 메시지를 각자 처음부터 읽을 수 있고, Flink는 다른 그룹(flink-agg)으로 같은 토픽을 따로 읽습니다.</li>
+    </ul></div></details>
+      </div>
+      <div class="nn" data-node="n-proc">
+        <div class="nn-t">처리기</div>
+        <ol class="howto">
+          <li><b>일시정지 / 재개</b> 처리기가 Kafka에서 메시지를 읽는 일을 멈추게 하거나 다시 시작하게 하며 버튼 글자는 지금 상태에 따라 「일시정지」나 「재개」로 바뀝니다. <span class="see">멈춰 둔 사이에 메시지를 보내면 끝 오프셋은 늘어나도 커밋 오프셋은 그대로이므로 그 차이가 Kafka 막대의 빨간 부분(lag)으로 쌓입니다. 재개하면 처리기가 커밋 오프셋부터 이어서 읽으므로 lag가 0으로 돌아옵니다(6번 실험).</span></li>
+          <li><b>hold 2초</b> 누를 때마다 처리기가 받은 이벤트를 바로 적용하지 않고 모아 두는 시간(hold)이 2초와 0초 사이를 오갑니다. <span class="see">hold가 0이면 받은 순서 그대로 적용하기 때문에 늦게 도착한 PLAY처럼 순서가 뒤바뀐 이벤트를 바로잡지 못합니다(3번 실험). 한 번 더 누르면 hold가 2초로 돌아옵니다.</span></li>
+          <li><b>delay 0ms</b> 이벤트 한 건을 처리할 때마다 처리기가 일부러 쉬어 가는 시간을 0ms와 20ms 사이에서 번갈아 바꿉니다. <span class="see">delay가 20ms면 처리기 한 대가 1초(1000ms)에 1000 ÷ 20 = 50건까지만 처리하므로 1000건을 한꺼번에 보냈을 때 lag가 늘었다가 천천히 줄어듭니다(5번 실험).</span></li>
+          <li><b>처음부터 다시 읽기</b> Redis에 쌓인 집계를 지운 다음 커밋 오프셋을 0으로 되돌려 Kafka에 남아 있는 메시지를 처음부터 다시 읽게 합니다(7번 실험). <span class="see">집계 숫자가 0부터 다시 채워지는데, 지금 Kafka에 남아 있는 메시지의 집계만 다시 채워지므로 아래 예시의 유진과 SNL(346초)처럼 보관 기간 7일보다 오래된 값은 한 번 지워지면 돌아오지 않습니다.</span></li>
+        </ol>
+        <p class="hint"><b>처리 순서</b>: 처리기는 받은 이벤트를 바로 적용하지 않고 hold 초 동안 모아 두었다가 이벤트 시각(ts) 순서로 정렬한 뒤에 적용합니다. 같은 event_id가 300초(5분) 안에 다시 들어오면 중복으로 버리고 같은 사용자와 영상에서 이미 처리한 시각보다 이른 이벤트는 늦은 이벤트로 보고 버립니다. 커밋은 아직 적용하지 않은 이벤트의 바로 앞까지만 하므로 처리기가 도중에 죽더라도 모아 두던 이벤트는 다시 읽힙니다.</p>
+        <p class="hint"><b>상자 윗줄</b>: 「상태」에는 처리기가 Kafka를 읽고 있는지, 일시정지했는지, 응답이 없는지가 표시되고 「버퍼」에는 hold 동안 모아 두었지만 아직 적용하지 않은 이벤트 수가 나옵니다. 「파티션」은 이 처리기가 맡아서 읽는 파티션이며 「처리기 대수」는 같은 그룹으로 읽고 있는 처리기의 수입니다(12번 실험에서 2대).</p>
+        <details class="more why" open><summary>설명 — 처리기</summary><div><ul>
+      <li><b>처리기의 역할</b>: 처리기(cp-processor)는 play_events 토픽을 읽는 컨슈머로, 사용자 한 명이 영상 하나를 본 시청 기록마다 재생 시간과 완주 여부를 집계해 Redis에 씁니다. 이 시청 기록 단위를 추천 시스템에서는 user-item pair라고 부릅니다. 실무에서는 Apache Flink 같은 스트림 처리 엔진이 이 일을 맡고 이 랩의 처리기는 Flink가 하는 일을 짧은 Python 코드로 보여 줍니다. Flink 페이지에서는 두 결과를 나란히 비교합니다.</li>
+      <li><b>재생 시간을 세는 규칙</b>: 재생 시간은 PLAY부터 다음 PAUSE나 END까지를 세는데, 유진은 17:15:37에 PLAY를, 17:18:37에 PAUSE를 보냈으므로 그 사이의 180초가 더해집니다(아래 예시). START가 오면 새 시청이 시작된 것으로 보므로 그 앞에 닫히지 않은 채 남은 PLAY는 버립니다. 이미 재생 중인데 PLAY가 또 들어오면 처음 PLAY의 시각을 그대로 두며 닫히지 않은 PLAY는 재생 시간으로 세지 않습니다.</li>
+      <li><b>PLAY 없이 온 PAUSE와 END</b>: PLAY 없이 들어온 PAUSE는 더할 초가 없으니 무시하지만 END는 더할 초가 없더라도 완주(completed=1)로 표시합니다. 이 규칙은 원본 랩의 2회차 카타(<code>scripts/kata.sh</code>)에서 빈 함수부터 직접 구현해 보는데, 카타(kata)는 같은 문제를 반복해서 손에 익히는 연습을 말합니다.</li>
+      <li><b>hold로 순서 바로잡기</b>: 모바일 앱은 네트워크가 잠깐 끊기면 이벤트를 모아 두었다가 다시 보내기 때문에 먼저 일어난 PLAY가 나중에 일어난 PAUSE보다 늦게 도착할 수 있습니다. 이럴 때 처리기가 받자마자 적용하면 PAUSE가 왔을 때 열려 있는 PLAY가 없어서 그 구간의 재생 시간이 사라집니다. 그래서 처리기는 받은 이벤트를 바로 적용하지 않고 hold 동안(기본 2초) 모아 두었다가 이벤트 시각순으로 정렬한 뒤 적용합니다. 그 대가로 이벤트 한 건이 Redis에 반영되기까지는 2초 남짓 걸립니다.</li>
+      <li><b>카운터 — 반영과 버림</b>: 오른쪽 칸에 나오는 숫자는 처리기가 세어 온 누적 값이며 「처음부터 다시 읽기」를 누르면 0으로 돌아갑니다. 「적용」은 중복도 아니고 늦은 이벤트도 아니어서 상태에 반영한 건수입니다. 「중복 버림」은 같은 event_id가 300초 안에 다시 들어와서 버린 건수이고 「늦어서 버림」은 같은 시청 기록에서 이미 처리한 시각보다 이른 이벤트여서 버린 건수입니다.</li>
+      <li><b>카운터 — 바로잡음, 재처리, DLQ</b>: 「순서 바로잡음」은 같은 시청 기록에서 시각이 더 뒤인 이벤트보다 늦게 도착했지만 hold 동안 시각순으로 정렬된 건수이고 「재처리」는 「처음부터 다시 읽기」를 실행한 횟수입니다. JSON이 아니거나 필드가 빠져서 읽지 못한 메시지는 DLQ 토픽(play_events_dlq)으로 보내는데 그 건수가 「DLQ로 보냄」입니다(16번 실험). 여기서 DLQ(dead letter queue)는 처리하지 못한 메시지를 따로 모아 두는 큐를 뜻하며 이 랩에서는 Kafka 토픽 하나가 그 큐입니다.</li>
+      <li><b>delay</b>: 처리기를 일부러 느리게 만드는 값으로, 느려진 처리기가 들어오는 속도를 따라가지 못해 Kafka에 메시지가 쌓이므로 lag가 늘어나는 모습을 볼 수 있습니다.</li>
+      <li><b>처음부터 다시 읽기</b>: 집계 규칙에 버그가 있었다는 사실을 나중에 알았을 때 규칙을 고쳐 다시 계산하는 방법으로, Redis의 집계를 지우고 커밋 오프셋을 0으로 돌린 다음 Kafka에 남아 있는 메시지를 처음부터 다시 읽어 집계를 새로 만듭니다. 대부분은 같은 값이 다시 나오지만 처음에 늦어서 버렸던 이벤트가 이번에는 시각순으로 정렬되어 적용될 수 있으므로 일부 값은 조금 달라질 수 있습니다.</li>
+      <li><b>다시 읽기의 한계</b>: 보관 기간 7일이 지난 메시지는 Kafka가 지우기 때문에 그보다 오래된 이벤트의 집계는 다시 만들어지지 않습니다. 실무에서는 원본 이벤트를 레이크에 오래 보관해 두었다가 오래된 기간을 레이크에서 읽어 다시 계산합니다. 이처럼 지난 기간의 피처를 다시 계산해 채우는 작업을 백필(backfill)이라고 부릅니다.</li>
+    </ul></div></details>
+        <details class="more"><summary>자세히 — 적용한 이벤트</summary><div id="pc-detail"></div></details>
+      </div>
+      <div class="nn" data-node="n-redis">
+        <div class="nn-t">Redis 2대</div>
+        <p class="hint"><b>키와 값 보기</b>: 키 하나하나와 그 안에 든 값은 <a href="lab-pipeline-inspect.html#sec-inspect">저장소 조회</a> 페이지에서 키를 눌러 확인하고, 시청 기록마다의 피처 표와 영상별 통계, 결과 캐시 원문은 아래 「자세히 — 피처 표와 캐시 원문」을 펼치면 나옵니다.</p>
+        <p class="hint"><b>피처 Hash 칸</b>: 「시청 기록 N건」은 피처 Redis에 쌓인 시청 기록의 수를, 「영상 N편」은 이벤트가 한 번이라도 들어온 영상의 수를 나타냅니다. 그 아래 목록에는 처리기가 가장 최근에 바꾼 시청 기록부터 4건이 나옵니다.</p>
+        <details class="more why" open><summary>설명 — Redis</summary><div><ul>
+      <li><b>Redis를 쓰는 이유</b>: 추천 API는 요청이 올 때마다 피처를 바로 읽어야 하는데, Redis는 값을 메모리에 두는 키-값 저장소이고 메모리에서 키 하나를 읽는 데는 1ms도 걸리지 않으므로 이 랩은 피처와 캐시를 Redis에 둡니다. 디스크 데이터베이스와 비교하면 읽기 속도가 장점이고 담을 수 있는 양이 메모리 크기로 제한된다는 점이 단점입니다.</li>
+      <li><b>피처 Hash</b>: 시청 기록 하나의 피처는 Hash 하나에 담는데, Hash는 키 하나 안에 필드(이름과 값의 짝)를 여러 개 넣는 자료형이며 그중 필드 하나만 따로 읽거나 고칠 수 있습니다. 유진과 SNL의 키 <code>feat:user:f39:video:m09</code>를 예로 들면 그 안에 playtime_sec 346, completed 0, events 5 같은 필드가 들어 있습니다.</li>
+      <li><b>랭킹 ZSet</b>: 영상 순위는 원소마다 점수가 붙어 있고 늘 점수 순으로 정렬된 자료형인 ZSet(Sorted Set)에 둡니다. 이 랩은 영상마다 모든 사용자의 재생 시간을 더한 값(SNL은 25,082초)을 점수로 두므로 처리기가 재생 시간을 더할 때마다 순위가 저절로 바뀝니다. 추천 API는 이렇게 정렬된 상위 영상을 바로 꺼내 추천 후보로 씁니다.</li>
+      <li><b>결과 캐시와 TTL</b>: 결과 캐시는 추천 API가 계산한 추천 결과를 String으로 담아 캐시 Redis에 넣어 둔 키이고 TTL(time to live)은 키가 사라지기까지 남은 시간(초)을 말합니다. 이 랩은 결과 캐시의 TTL을 30초로 두는데, 같은 사용자가 그 30초 안에 추천을 다시 요청하면 모델을 다시 돌리지 않고 캐시에서 바로 답합니다(9번 실험). 막대 길이는 남은 TTL을 나타내며 0이 되면 그 키가 사라집니다.</li>
+      <li><b>캐시를 바로 지우는 때</b>: 사용자가 어떤 영상을 처음으로 끝까지 보면(END) 처리기는 TTL이 얼마나 남았든 그 사용자의 캐시를 바로 지웁니다. 다 본 영상은 추천 후보에서 빠지기 때문에 다음 추천에는 방금 끝까지 본 영상이 나오지 않습니다.</li>
+      <li><b>핫키</b>: 핫키(hot key)는 조회가 유난히 몰리는 키를 말하는데, Redis를 여러 대로 나눠도 키 하나는 한 대에만 있으므로 그 키를 가진 한 대가 조회를 모두 받게 됩니다. API는 피처를 조회할 때마다 hot:keys에 그 키의 조회 수를 1씩 더합니다. 막대는 그 조회 수를, 막대에 붙은 이름은 사용자와 영상을 나타냅니다(11번 실험).</li>
+      <li><b>키 수와 중복 표시</b>: 「피처 Redis 키」는 피처 Redis에 들어 있는 키를 모두 센 수입니다. 「중복 표시」는 처리기가 중복을 걸러내려고 event_id마다 300초(5분) 동안 남겨 두는 dedupe 키의 수라서 최근 5분 사이에 처리기가 받은 이벤트 수와 비슷하게 나옵니다.</li>
+      <li><b>Redis를 2대로 나눈 이유</b>: 시청 상태, 랭킹, 카운터처럼 잃으면 안 되는 값을 담는 피처 Redis(cp-redis)는 1분마다 디스크에 스냅숏(그 순간의 메모리 내용 전체를 담은 파일)을 남기고, 결과 캐시와 분당 쿼터처럼 사라져도 다시 계산하면 되는 값은 캐시 Redis(cp-redis-cache)에 둡니다. 이렇게 2대로 나누면 캐시가 메모리를 다 써도 피처가 밀려나지 않고 캐시 Redis가 느려지거나 멈춰도 피처를 읽는 데는 영향이 없습니다(19번 실험).</li>
+      <li><b>캐시 Redis의 숫자</b>: 캐시 Redis는 메모리 32MB를 다 쓰면 가장 오래 쓰지 않은 키부터 내보내며(allkeys-lru) 이렇게 메모리가 차서 내보낸 키의 수가 「내보낸 키」입니다. API는 캐시 Redis의 답을 200ms까지만 기다렸다가 그 안에 답이 오지 않으면 캐시 없이 계산하는데, 「건너뜀」은 그렇게 캐시 없이 계산한 횟수입니다. 「적중률」은 캐시 Redis에서 찾던 키를 찾아낸 비율입니다.</li>
+    </ul></div></details>
+        <details class="more"><summary>자세히 — 피처 표와 캐시 원문</summary><div id="rd-detail"></div></details>
+      </div>
+      <div class="nn" data-node="n-api">
+        <div class="nn-t">API</div>
+        <ol class="howto">
+          <li><b>Redis 느리게</b> 이 스위치를 켜면 추천 API가 피처를 읽기 전에 일부러 300ms를 기다리므로 Redis가 느려진 것과 같은 상황이 됩니다. 버튼 글자는 「Redis 느리게: 300ms」로 바뀌었다가 다시 누르면 「꺼짐」으로 돌아옵니다. <span class="see">스위치를 켠 채 9번 실험의 추천을 부르면 300ms가 타임아웃 200ms보다 길어서 API가 기다리기를 멈추고 인기순 목록(폴백)으로 답합니다. 그 사용자의 결과 캐시가 30초 안에 남아 있을 때는 캐시에서 바로 답하므로 10번 실험처럼 캐시를 비우고 나서 부르면 폴백이 보입니다.</span></li>
+        </ol>
+        <p class="hint"><b>숫자 읽는 법</b>: p50, p95, p99는 요청이 API에 도착한 순간부터 응답을 내보낸 순간까지 걸린 시간을 나타냅니다. 화면이 주기적으로 부르는 상태 조회(/state 등)는 이 지연뿐 아니라 「요청 N건」과 「최근 10초 QPS」를 셀 때도 뺍니다. 「요청 N건」은 지연을 계산하려고 모아 두는 최근 요청의 수여서 5,000건이 차면 더 이상 늘지 않고, 「최근 10초 QPS」는 최근 10초 동안 받은 요청 수를 10으로 나눈 값입니다.</p>
+        <p class="hint"><b>오른쪽 목록</b>: 가장 최근에 들어온 요청 3건의 메서드와 경로, 상태 코드, 걸린 시간(ms)을 보여 주며 엔드포인트마다의 건수와 p50, p99는 아래 「자세히 — 엔드포인트별 지연」을 펼치면 나옵니다.</p>
+        <details class="more why" open><summary>설명 — API</summary><div><ul>
+      <li><b>API와 엔드포인트</b>: 이 랩의 API(cp-api)는 다른 프로그램이 HTTP 요청을 보내 이벤트를 넣거나 피처와 추천을 받아 가는 서버이고, 엔드포인트(endpoint)는 <code>GET /features/f39/m09</code>처럼 그 요청을 받는 주소 하나를 말합니다. 요청은 주소와 메서드(GET, POST), JSON 본문으로 이루어지고 응답은 상태 코드와 JSON으로 돌아옵니다. 랩 API에는 GET과 POST 말고 카탈로그 DB의 영상에 지움 표시를 하는 DELETE 엔드포인트(<code>/catalog/videos/{video_id}</code>)도 1개 있습니다. 지금 보고 있는 이 화면도 API의 /state를 1초마다 불러 와서 숫자를 그립니다.</li>
+      <li><b>FastAPI</b>: 이 API는 Python 웹 프레임워크인 FastAPI로 만들었고 엔드포인트는 이벤트 보내기, 피처 조회, 추천, 실험, 제어로 나뉩니다. 어떤 엔드포인트가 있고 요청이 어떤 모양인지는 <a href="lab-pipeline-console.html">API 테스트</a> 페이지에서 직접 요청을 보내 보며 확인합니다.</li>
+      <li><b>p50, p95, p99</b>: 걸린 시간의 백분위(percentile)로, 요청 100개를 걸린 시간 순서로 정렬했을 때 50번째, 95번째, 99번째에 오는 값입니다. 평균만 보면 느린 요청 몇 개가 빠른 요청들 사이에 묻혀 드러나지 않으므로 운영에서는 p99처럼 느린 요청의 값을 함께 봅니다.</li>
+      <li><b>QPS</b>: QPS(queries per second)는 1초 동안 받은 요청 수를 뜻하며 서버 한 대가 감당하는 QPS를 알면 서버를 몇 대 둘지 정할 수 있습니다.</li>
+      <li><b>타임아웃과 폴백</b>: 추천 API는 계산이 타임아웃(200ms)을 넘기면 더 기다리지 않고 폴백(fallback)으로 답합니다. 폴백은 API가 5초마다 메모리에 올려 두는 인기순 목록(상위 10편)이라서 Redis를 읽지 않고도 바로 내줄 수 있습니다. 이렇게 하면 개인화는 빠지지만 느린 한 곳 때문에 요청이 쌓여 서버 전체가 멈추는 일은 막습니다.</li>
+      <li><b>게이트웨이</b>: 게이트웨이(API gateway)는 API 앞에서 요청을 먼저 검사해 걸러내는 계층으로, 실제 운영에서는 따로 두지만 이 랩에서는 같은 FastAPI 안에서 보여 줍니다. 게이트웨이가 요청을 막을 때마다 상자의 숫자가 하나씩 올라갑니다. 429, 413 같은 숫자는 그때 게이트웨이가 돌려주는 HTTP 상태 코드입니다.</li>
+      <li><b>게이트웨이 숫자 — 한도</b>: 클라이언트마다 1초에 보낼 수 있는 요청 수를 넘으면 레이트 리밋 429가, 클라이언트마다 1분 동안 보낼 수 있는 총량을 넘으면 쿼터 429가 올라갑니다(13번 실험).</li>
+      <li><b>벌크헤드</b>: 한 클라이언트가 동시에 처리 중인 요청 수가 한도까지 차면 벌크헤드 429가 올라갑니다. 벌크헤드(bulkhead)라는 이름은 배 안을 칸막이로 나눠 한 칸에 물이 차도 배 전체가 가라앉지 않게 하는 격벽에서 왔습니다. API가 클라이언트마다 동시에 처리하는 요청 수에 한도를 두기 때문에 한 클라이언트가 느린 요청을 많이 걸어 두어도 다른 클라이언트의 요청은 처리됩니다. 17번 실험에서는 이 한도가 10개입니다.</li>
+      <li><b>게이트웨이 숫자 — 검사</b>: 요청 본문이 한도(64KB)보다 크면 본문 크기 413이, 본문의 모양이 정해진 스키마와 다르면 스키마 422가 올라갑니다. 토큰(JWT)이 없거나 위조되었거나 만료되어 누구인지 확인할 수 없으면 인증 401이 올라가고, 토큰은 유효해도 그 엔드포인트에 필요한 권한(scope)이 없으면 권한 403으로 셉니다(14번 실험).</li>
+      <li><b>서킷 브레이커</b>: 서킷 브레이커(circuit breaker)는 뒤에 있는 서비스가 연속으로 실패하면 한동안 그 서비스를 부르지 않는 장치로, 이 랩에서는 모델 서버 호출이 3번 연속 실패하면 브레이커가 열려 10초 동안 모델 서버를 부르지 않고 API 안의 numpy 모델로 점수를 냅니다. 10초가 지나면 브레이커는 「반쯤 열림」 상태가 되어 한 번만 시험 삼아 호출해 본 뒤 성공하면 닫히고 실패하면 다시 10초 동안 열립니다(15번 실험). 브레이커 옆에 적힌 글자는 지금의 실패 횟수와 남은 시간을 나타냅니다.</li>
+    </ul></div></details>
+        <details class="more"><summary>자세히 — 엔드포인트별 지연</summary><div id="api-detail"></div></details>
+      </div>
+    </div>
+    <h3>예시 — 유진의 이벤트 한 건이 지나는 경로</h3>
+    <p><b>10월 29일 17시 18분 37초에 유진이 SNL을 보다 멈추자 앱이 보낸 PAUSE 이벤트 한 건을 따라가며 위 상자 5개를 실제 값으로 확인해 봅니다.</b> 아래 그림은 이 한 건이 추천에 쓰이기까지 거치는 경로를 보여 줍니다. 랩 데이터에는 유진이 사용자 id f39로, SNL이 영상 id m09로 들어 있습니다.</p>
+    <div class="qf-fig wide"><svg viewBox="0 0 1200 230" role="img" aria-label="유진의 PAUSE 이벤트 한 건이 앱, Kafka 파티션 2, 처리기, 피처 Redis, 추천 API를 차례로 지나는 경로입니다. 처리기가 재생 시간 180초를 더합니다."><defs><marker id="qf-mk-sb-i" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="qf-mk i" d="M0,0 L10,5 L0,10 z"/></marker></defs><polygon class="qf-cb qf-t rc" points="16,40 28,28 224,28 212,40"/><polygon class="qf-cb qf-s rc" points="212,40 224,28 224,178 212,190"/><rect class="qf-cb qf-f rc" x="16" y="40" width="196" height="150"/><text class="qf-tt" x="28" y="62" font-size="14">앱</text><text class="qf-ts" x="28" y="79.5" font-size="11.5">유진이 SNL을 멈춤</text><text class="qf-tk" x="28" y="102.0" font-size="11.5">action PAUSE</text><text class="qf-ts" x="28" y="118.5" font-size="11.5">10월 29일 17:18:37</text><text class="qf-tm" x="28" y="135.0" font-size="11.5">사용자 id f39, 영상 id m09</text><path id="sb-a0" class="qf-ln i" d="M226,115 L252,115" marker-end="url(#qf-mk-sb-i)"/><circle class="qf-dot" r="4.5"><animateMotion dur="1.6s" begin="-0.00s" repeatCount="indefinite"><mpath href="#sb-a0"/></animateMotion></circle><polygon class="qf-cb qf-t ra" points="256,40 268,28 464,28 452,40"/><polygon class="qf-cb qf-s ra" points="452,40 464,28 464,178 452,190"/><rect class="qf-cb qf-f ra" x="256" y="40" width="196" height="150"/><text class="qf-tt" x="268" y="62" font-size="14">Kafka play_events</text><text class="qf-ts" x="268" y="79.5" font-size="11.5">키는 사용자 id</text><text class="qf-tt" x="268" y="102.0" font-size="11.5">파티션 2, 오프셋 507</text><text class="qf-ts" x="268" y="118.5" font-size="11.5">유진의 이벤트는 늘 파티션 2</text><text class="qf-ts" x="268" y="135.0" font-size="11.5">들어온 순서대로 쌓임</text><path id="sb-a1" class="qf-ln i" d="M466,115 L492,115" marker-end="url(#qf-mk-sb-i)"/><circle class="qf-dot" r="4.5"><animateMotion dur="1.6s" begin="-0.00s" repeatCount="indefinite"><mpath href="#sb-a1"/></animateMotion></circle><polygon class="qf-cb qf-t rb" points="496,40 508,28 704,28 692,40"/><polygon class="qf-cb qf-s rb" points="692,40 704,28 704,178 692,190"/><rect class="qf-cb qf-f rb" x="496" y="40" width="196" height="150"/><text class="qf-tt" x="508" y="62" font-size="14">처리기</text><text class="qf-ts" x="508" y="79.5" font-size="11.5">aggregate.apply</text><text class="qf-ts" x="508" y="102.0" font-size="11.5">17:15:37 PLAY부터</text><text class="qf-tt" x="508" y="118.5" font-size="11.5">180초를 더함</text><text class="qf-ts" x="508" y="135.0" font-size="11.5">재생 시간 0 → 180초</text><path id="sb-a2" class="qf-ln i" d="M706,115 L732,115" marker-end="url(#qf-mk-sb-i)"/><circle class="qf-dot" r="4.5"><animateMotion dur="1.6s" begin="-0.00s" repeatCount="indefinite"><mpath href="#sb-a2"/></animateMotion></circle><polygon class="qf-cb qf-t ra" points="736,40 748,28 944,28 932,40"/><polygon class="qf-cb qf-s ra" points="932,40 944,28 944,178 932,190"/><rect class="qf-cb qf-f ra" x="736" y="40" width="196" height="150"/><text class="qf-tt" x="748" y="62" font-size="14">피처 Redis</text><text class="qf-ts" x="748" y="79.5" font-size="11.5">시청 기록의 상태를 고침</text><text class="qf-tk" x="748" y="102.0" font-size="11.5">feat:user:유진:video:SNL</text><text class="qf-tk" x="748" y="118.5" font-size="11.5">playtime_sec 180</text><text class="qf-ts" x="748" y="135.0" font-size="11.5">SNL 총 재생과 랭킹 +180</text><path id="sb-a3" class="qf-ln i" d="M946,115 L972,115" marker-end="url(#qf-mk-sb-i)"/><circle class="qf-dot" r="4.5"><animateMotion dur="1.6s" begin="-0.00s" repeatCount="indefinite"><mpath href="#sb-a3"/></animateMotion></circle><polygon class="qf-cb qf-t rb" points="976,40 988,28 1184,28 1172,40"/><polygon class="qf-cb qf-s rb" points="1172,40 1184,28 1184,178 1172,190"/><rect class="qf-cb qf-f rb" x="976" y="40" width="196" height="150"/><text class="qf-tt" x="988" y="62" font-size="14">추천 API</text><text class="qf-ts" x="988" y="79.5" font-size="11.5">다음에 유진이 앱을 열 때</text><text class="qf-ts" x="988" y="102.0" font-size="11.5">SNL을 후보로 읽음</text><text class="qf-tt" x="988" y="118.5" font-size="11.5">완주 확률 0.578</text><text class="qf-ts" x="988" y="135.0" font-size="11.5">위 5개를 앱 홈에</text><text class="qf-tm" x="16" y="222" font-size="11.5" text-anchor="start">점은 이벤트 한 건. 실제로는 처리기가 2초 동안 모아 이벤트 시각순으로 적용</text></svg></div>
+    <p class="qf-cap">앱에서 출발한 이벤트 한 건이 추천에 쓰이기까지 지나는 경로입니다. 파랑은 저장하는 곳, 빨강은 실행하는 것, 회색은 이벤트를 만드는 앱을 나타냅니다.</p>
+    <p>그날 유진이 SNL을 보면서 보낸 이벤트는 5건이고 키가 같은 사용자 id(f39)라서 5건 모두 파티션 2의 오프셋 505~509에 차례대로 쌓였습니다. 아래 표는 처리기가 이 5건을 한 건씩 적용한 결과입니다.</p>
+    <div class="tw"><table class="read wrap1"><thead><tr><th>시각<span class="qf-sub">10월 29일</span></th><th>이벤트</th><th>Kafka 오프셋<span class="qf-sub">파티션 2</span></th><th>처리기가 한 일</th><th>재생 시간<span class="qf-sub">적용한 뒤의 누적 값</span></th></tr></thead><tbody><tr><td>17:15:32</td><td>START</td><td>505</td><td>새 시청이 시작된 것으로 처리했습니다.</td><td>0초</td></tr><tr><td>17:15:37</td><td>PLAY</td><td>506</td><td>재생이 시작된 시각을 기록해 두었습니다.</td><td>0초</td></tr><tr><td>17:18:37</td><td>PAUSE</td><td>507</td><td>17:15:37에서 17:18:37까지의 180초를 재생 시간에 더했습니다.</td><td>180초</td></tr><tr><td>17:18:58</td><td>PLAY</td><td>508</td><td>재생이 다시 시작된 시각을 기록해 두었습니다.</td><td>180초</td></tr><tr><td>17:21:44</td><td>PAUSE</td><td>509</td><td>17:18:58에서 17:21:44까지의 166초를 재생 시간에 더했습니다.</td><td>346초</td></tr></tbody></table></div>
+    <p class="hint"><b>완주 0과 다음 페이지</b>: 5건 가운데 END 이벤트가 없으므로 completed는 0이고, 이 시청 기록의 상태(346초, 완주 0)는 피처와 학습 데이터 페이지의 「유진과 SNL 예시로 따라가는 오프라인과 온라인」에서 학습 데이터와 추천으로 이어집니다.</p>
+    <p class="hint"><b>그림의 완주 확률 0.578</b>: 이 값은 모델 서버에 올라 있는 학습한 모델이 낸 점수인데, 랩 기본 설정의 추천은 API 안에 있는 학습하지 않은 numpy 모델로 점수를 내므로 다른 값이 나옵니다. 두 모델이 어떻게 다른지는 모델 학습과 배포 페이지에서 다룹니다.</p>
+    <p class="hint"><b>지금 Kafka에는 없는 5건</b>: 이 5건은 보관 기간 7일이 지나 Kafka에서는 지워졌지만 레이크의 play_events 테이블에 파티션, 오프셋과 함께 남아 있어 지금도 찾을 수 있습니다. Redis의 값(346초)은 아직 남아 있지만 「처음부터 다시 읽기」를 누르면 지워진 뒤 돌아오지 않습니다.</p>
+  </section>
+
+  <section class="panel ask">
+    <h2>설계 이유 <span class="no">예상 질문</span></h2>
+    <p class="sec-desc">답을 펼치기 전에 먼저 소리 내어 설명해 본 뒤 펼쳐서 빠진 근거와 숫자를 확인합니다.</p>
+    <details class="qa"><summary>앱이 Redis에 바로 쓰면 더 빠를 텐데 왜 Kafka를 가운데 둡니까?</summary><div>
+      <p><b>결론</b>: 이벤트를 잃지 않으면서 나중에 다시 계산할 수 있도록 Kafka를 가운데 둡니다. 앱이나 API가 Redis에 바로 쓰는 구조에서는 Redis가 잠깐 멈춘 사이에 들어온 이벤트가 저장할 곳이 없어 사라지고, 집계 규칙에 버그가 있었다는 사실을 나중에 알더라도 원본 이벤트가 남아 있지 않으므로 지난 이벤트를 다시 셀 방법이 없습니다.</p>
+      <p><b>원리</b>: Kafka는 받은 메시지를 디스크에 쌓아 둔 다음 프로듀서에게 바로 답하기 때문에 앱이 보낸 요청은 처리기를 기다리지 않습니다. 또 처리기가 읽고 난 뒤에도 메시지가 7일 동안 남아 있으므로 처리기는 다시 시작할 때 커밋 오프셋부터 이어서 읽고, 규칙을 고친 뒤에는 처음부터 다시 읽어 집계를 새로 만듭니다(7번 실험). 실무에서는 7일보다 오래된 기간을 레이크에 남겨 둔 원본으로 다시 계산합니다.</p>
+      <p><b>비용</b>: 운영할 서버(Kafka)가 하나 늘어납니다. 또 이벤트가 Redis에 반영되기까지 2초쯤 더 걸리는데, 이 2초는 처리기가 순서를 바로잡으려고 이벤트를 모아 두는 hold 시간입니다.</p>
+    </div></details>
+    <details class="qa"><summary>파티션 키를 왜 user_id로 합니까? video_id면 안 됩니까?</summary><div>
+      <p><b>결론</b>: 한 사용자의 이벤트 순서는 지키고 파티션마다 들어가는 양은 고르게 나누기 위해 user_id를 키로 씁니다.</p>
+      <p><b>순서</b>: Kafka는 들어온 순서를 한 파티션 안에서만 지켜 줍니다. 재생 시간은 같은 사용자가 같은 영상에서 보낸 START, PLAY, PAUSE의 순서를 따라 세므로 이 이벤트들은 한 파티션에 모여 있어야 합니다. user_id를 키로 쓰면 영상과 상관없이 한 사용자의 이벤트가 한 파티션으로 모이므로 이 조건이 지켜지고, 유진(f39)의 이벤트도 모두 파티션 2에 쌓입니다.</p>
+      <p><b>쏠림</b>: video_id를 키로 써도 같은 영상의 이벤트가 한 파티션에 모이기는 합니다. 하지만 인기 영상 하나에 트래픽이 몰리면 그 파티션과 그 파티션을 읽는 처리기만 바빠지는 Redis 핫키와 같은 문제가 생깁니다. 사용자는 그 수가 많아 이벤트가 파티션에 고르게 퍼지므로 키로는 user_id가 알맞습니다.</p>
+    </div></details>
+    <details class="qa"><summary>파티션이 4개인 이유는 무엇이고 더 필요한지는 어떻게 압니까?</summary><div>
+      <p><b>결론</b>: 처리기를 늘릴 수 있는 한도가 곧 파티션 수이기 때문에 파티션은 앞으로 필요한 처리기 수보다 여유 있게 정합니다. 한 컨슈머 그룹 안에서는 파티션 하나를 처리기 한 대만 읽으므로 파티션이 4개라면 처리기는 4대까지만 일을 나눠 맡습니다.</p>
+      <p><b>판단 기준</b>: 초당 들어오는 이벤트 수에 건당 처리 시간을 곱한 값이 1초를 넘으면 처리기 한 대로는 따라가지 못해 lag가 계속 늘어납니다(5번 실험). 예를 들어 건당 20ms라면 처리기 한 대가 1초에 처리하는 양은 1000 ÷ 20 = 50건까지입니다. 곱한 값이 1초를 넘을 때는 처리기를 늘리고 처리기 수가 파티션 수에 닿으면 파티션을 늘립니다. 값을 바꿔 가며 직접 계산해 보려면 실험 페이지 아래에 있는 「계산기」를 씁니다.</p>
+      <p><b>처음에 여유 있게 정하는 이유</b>: 파티션은 줄이기 어려운 데다 나중에 늘리면 키의 해시를 나누는 수가 달라지므로 같은 사용자의 이벤트가 다른 파티션으로 갈 수 있고, 그러면 그 사이에 순서가 깨질 수 있습니다.</p>
+    </div></details>
+    <details class="qa"><summary>처리기와 API를 하나의 프로그램으로 합치면 안 됩니까?</summary><div>
+      <p><b>결론</b>: 두 프로그램은 하는 일도 늘리는 기준도 달라서 나눠 둡니다. 처리기는 이벤트를 읽어 피처를 계산한 다음 Redis에 쓰고 API는 그렇게 계산된 피처를 Redis에서 읽어 돌려줍니다.</p>
+      <p><b>원리</b>: 쓰기와 읽기를 나눠 두면 추천 조회가 몰려도 집계가 느려지지 않고 집계 규칙을 고쳐 처리기를 다시 배포하는 동안에도 API는 평소처럼 응답합니다.</p>
+      <p><b>늘리는 기준</b>: 처리기는 파티션 수까지만 늘릴 수 있는 반면 API는 받는 요청(QPS)이 늘어나는 만큼 늘립니다. 한 프로그램으로 합치면 둘 중 한쪽 기준에 맞춰 늘려야 하므로 한 역할은 서버가 남고 다른 역할은 서버가 모자랍니다.</p>
+    </div></details>
+  </section>
+
+<nav class="pn-nav" aria-label="이전 다음"><span></span><a href="lab-pipeline-trace.html">다음: 이벤트 추적 →</a></nav>
+  <p class="source">원본 랩(맥 한 대에 컨테이너로 띄워 실습하던 랩)의 기본 컨테이너 13개 — cp-kafka, cp-kafka-init(토픽을 만들고 끝남), cp-redis, cp-redis-cache, cp-processor, cp-api, cp-batch, cp-trainer, cp-model, cp-model-gunicorn, cp-catalog-db, cp-qdrant, cp-indexer. Flink를 켜면 3개(cp-flink-jm, cp-flink-tm, cp-flink-tm-2)가, 모니터링을 켜면 2개(cp-prometheus, cp-grafana)가, 브라우저 도구를 켜면 5개가 더 생깁니다. 모델을 이미지로 배포하면 cp-model-v2가 하나 더 생깁니다.</p>
+  </main>
+
+  <footer>
+    <div class="footer-content">
+      <p class="footer-text">&copy; 2026 Ad Tech Blog. 한국어로 읽는 애드테크 기술 블로그.</p>
+    </div>
+  </footer>
+
+  <script src="js/main.js"></script>
+  <script src="js/lab-seed-pipeline.js"></script>
+  <script src="js/lab-model-pipeline.js"></script>
+  <script src="js/lab-rec-pipeline.js"></script>
+  <script src="js/lab-sim-pipeline.js"></script>
+  <script src="js/lab-backend.js"></script>
+  <script src="js/lab-guide-data.js"></script>
+  <script src="js/lab-shell.js"></script>
+  <script src="js/lab-pipeline-ui.js"></script>
+  <script src="js/lab-pipeline-depth.js"></script>
+</body>
+
+</html>

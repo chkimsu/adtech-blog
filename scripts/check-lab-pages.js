@@ -15,7 +15,8 @@
 //  11. 준비된 페이지의 [data-exp] 카드는 길잡이의 exps 나 cards 에 있고, 실험 페이지의 카드와 exps 의 키는 양쪽으로 같다
 //  12. css/style.css 와 랩 CSS 가 같은 클래스를 정의하면, 블로그 규칙이 정한 속성을 랩의 .lab-doc .<클래스> 규칙이 모두 다시 정한다
 //  13. scripts/lab-generated.json 에 적힌 파일의 sha256 이 표와 같고, 표에 없는 lab-<랩>-*.html 이 없다
-//  14. js/lab-pipeline-ui.js 와 준비된 페이지의 인라인 스크립트가 브라우저 시간(performance.now)을 읽는 횟수가 허용 수와 같다
+//  14. js/lab-pipeline-ui.js 와 준비된 페이지의 인라인 스크립트가 브라우저 시간(performance.now, Date.now)을 읽는 횟수가 허용 수와 같다
+//  15. 준비된 페이지, 표지, 화면 코드가 만드는 랩 페이지 링크는 길잡이 데이터의 페이지로 가고, 준비된 페이지로 가는 #닻은 그 파일에 있다
 //
 //   node scripts/check-lab-pages.js
 const crypto = require('crypto');
@@ -339,8 +340,9 @@ else {
   }
   for (const lab of guide.labs) {
     if (!lab.pages) continue;
-    // 가중치 파일과 기록 파일은 다른 도구가 만들지만 해시 표에 같이 적는다
-    for (const f of fs.readdirSync(root).filter((x) => x.startsWith(`lab-${lab.id}-`) && x.endsWith('.html')).sort().concat([`js/lab-model-${lab.id}.js`, `js/lab-rec-${lab.id}.js`])) {
+    // 시드 파일, 가중치 파일, 기록 파일은 다른 도구가 만들고 images/lab 의 그림은 원본에서 캡처했다. 모두 해시 표에 같이 적는다
+    const pictures = has('images/lab') ? fs.readdirSync(path.join(root, 'images', 'lab')).filter((x) => x.endsWith('.png')).sort().map((x) => `images/lab/${x}`) : [];
+    for (const f of fs.readdirSync(root).filter((x) => x.startsWith(`lab-${lab.id}-`) && x.endsWith('.html')).sort().concat([`js/lab-seed-${lab.id}.js`, `js/lab-model-${lab.id}.js`, `js/lab-rec-${lab.id}.js`], pictures)) {
       checked++;
       if (!own(generated, f)) fail(`${f} — 해시 표(scripts/lab-generated.json)에 없습니다`);
     }
@@ -351,16 +353,53 @@ else {
 // 브라우저 안에서 계산한 시간이 측정한 값처럼 찍히지 않게 한다(ms 표시 규칙). 화면 코드가 브라우저 시계를 읽는 곳은
 // 기다림의 마감에만 쓰는 곳만 남긴다. 찍는 시간은 설정에서 정해지는 값(X-Lab-Cost-Ms)이나 가상 랩의 시계
 // (window.LabBackend.now())를 쓰고, 장비가 내던 시간은 null 로 두어 화면이 - 를 찍는다.
-// 줄 수가 아니라 나온 횟수를 센다. 허용 수가 없는 곳(준비된 페이지의 인라인 스크립트)은 0이다.
-const BROWSER_TIME = { 'js/lab-pipeline-ui.js': 4 };
-const timeReads = (src) => src.split('performance.now').length - 1;
+// 줄 수가 아니라 나온 횟수를 센다. performance.now 와 Date.now 를 따로 세고, 허용 수가 없는 곳(준비된 페이지의 인라인 스크립트)은 0이다.
+// 화면 코드의 허용 수는 performance.now 4곳(특징 값을 기다리는 마감, DLQ 가 늘기를 기다리는 마감)과
+// Date.now 4곳이다. 그 가운데 3곳은 준비된 페이지의 것이다(요청 본문의 request_ts 한 곳, 90초 기다림의 시작과 마감 두 곳).
+// 나머지 한 곳은 아직 열지 않은 Flink 화면의 ago() 라서, 그 화면을 열 때 가상 랩의 시각으로 바꾸고 허용 수를 줄인다.
+const BROWSER_TIME = { 'js/lab-pipeline-ui.js': { 'performance.now': 4, 'Date.now': 4 } };
+const TIME_CALLS = ['performance.now', 'Date.now'];
+const timeReads = (src, call) => src.split(call).length - 1;
 const timeSources = Object.keys(BROWSER_TIME).map((f) => ({ name: f, code: read(f) }))
   .concat(labPages.map((pg) => ({ name: pg.file, code: [...pg.src.matchAll(/<script\b(?![^>]*\bsrc=)[^>]*>([\s\S]*?)<\/script>/g)].map((m) => m[1]).join('\n') })));
 for (const s of timeSources) {
-  checked++;
-  const want = own(BROWSER_TIME, s.name) ? BROWSER_TIME[s.name] : 0, got = timeReads(s.code);
-  if (got !== want) fail(`${s.name} — 브라우저 시간을 읽는 곳이 ${want}곳에서 ${got}곳으로 바뀌었습니다. 화면에 찍는 값이면 ms 표시 규칙을 따릅니다`);
+  for (const call of TIME_CALLS) {
+    checked++;
+    const want = own(BROWSER_TIME, s.name) ? BROWSER_TIME[s.name][call] : 0, got = timeReads(s.code, call);
+    if (got !== want) fail(`${s.name} — 브라우저 시간(${call})을 읽는 곳이 ${want}곳에서 ${got}곳으로 바뀌었습니다. 화면에 찍는 값이면 ms 표시 규칙을 따릅니다`);
+  }
 }
+
+// ---- 15. 랩 페이지로 가는 링크 --------------------------------------------------
+// 준비된 페이지, 표지(labs.html), 화면 코드(js/lab-<랩>-ui.js, -depth.js)의 href 가운데 lab-<랩>-<id>.html 로 가는 것을 본다.
+//  - <id> 가 길잡이 데이터의 페이지가 아니면 실패다. 데이터에 있지만 아직 준비되지 않은 페이지는 틀이 「준비 중」으로 표시하므로 허용한다.
+//  - 대상이 준비된 페이지이고 #닻이 있으면 대상 파일에 그 id 가 있어야 한다. 화면 코드가 ${…} 로 채우는 닻은 읽을 수 없어 건너뛴다.
+// 화면 코드 문자열 안의 href 는 따옴표 안에서 읽을 수 있는 것만 본다.
+function pageLinks(src) {
+  const out = [];
+  for (const m of src.matchAll(/\bhref\s*=\s*[\\"'`]*([^"'`\\\s>]+)/g)) out.push(m[1]);
+  return out;
+}
+function checkPageLink(href, where) {
+  for (const lab of guide.labs) {
+    const m = new RegExp(`^lab-${lab.id}-([a-z0-9-]+)\\.html(?:\\?[^#]*)?(?:#(.*))?$`).exec(href);
+    if (!m) continue;
+    checked++;
+    const page = lab.pages ? lab.pages[m[1]] : null;
+    if (!page) { fail(`${where} — 길잡이 데이터에 없는 페이지로 가는 링크입니다: ${href}`); return; }
+    if (page.ready && m[2] && m[2].indexOf('$') < 0 && !new RegExp(`\\sid="${m[2].replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}"`).test(read(page.file))) {
+      fail(`${where} — ${page.file} 에 id="${m[2]}" 가 없습니다: ${href}`);
+    }
+    return;
+  }
+}
+const linkSources = labPages.map((pg) => ({ name: pg.file, code: pg.src }));
+if (has('labs.html')) linkSources.push({ name: 'labs.html', code: read('labs.html') });
+for (const lab of guide.labs) {
+  if (!lab.pages) continue;
+  for (const f of [`js/lab-${lab.id}-ui.js`, `js/lab-${lab.id}-depth.js`]) if (has(f)) linkSources.push({ name: f, code: read(f) });
+}
+for (const src of linkSources) for (const href of pageLinks(src.code)) checkPageLink(href, src.name);
 
 for (const line of fails) console.log(`✗ ${line}`);
 console.log(fails.length

@@ -1,0 +1,343 @@
+<!DOCTYPE html>
+<html lang="ko" data-theme="light" data-lab="pipeline" data-lab-page="bypass">
+
+<head><script>(function(){try{var d=document.documentElement,t=localStorage.getItem('theme')||'light';d.setAttribute('data-theme',t);}catch(e){}if(location.search.indexOf('embed=1')>-1)document.documentElement.classList.add('is-embed');})();</script>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>API Bypass — 파이프라인 랩 — Ad Tech Blog</title>
+  <meta name="description" content="API가 해석하지 않고 다음 단계로 넘기는 값과 처리 단계를 건너뛰는 스위치, bypass라는 말의 두 가지 뜻을 예시 로그로 구분합니다.">
+  <link rel="icon" type="image/svg+xml" href="favicon.svg">
+  <link rel="stylesheet" href="css/style.css">
+  <link rel="stylesheet" href="css/lab-shell.css">
+  <link rel="stylesheet" href="css/lab-pipeline.css">
+<style>
+  /* API Bypass 페이지 전용 — 그림과 범례. 랩 CSS 와 겹치지 않게 bp- 를 붙였다. 색은 원본 토큰 CSS 의 이름 그대로 */
+  .lab-doc .bp-sec-desc{color:var(--ink3);font-size:15px;margin:0 0 20px;line-height:1.6}
+  .lab-doc .bp-legend{display:flex;flex-wrap:wrap;gap:10px 22px;margin:18px 0 0;padding-top:14px;border-top:1px solid var(--hair2);font-size:14.5px;color:var(--ink2)}
+  .lab-doc .bp-legend span{display:inline-flex;align-items:center;gap:8px}
+  .lab-doc .bp-sw{display:inline-block;width:18px;height:14px;border:1.4px solid var(--ink);background:var(--card)}
+  .lab-doc .bp-sw.a{border-color:var(--a);background:var(--a-bg)}
+  .lab-doc .bp-sw.c{border-color:var(--c);background:var(--c-bg)}
+  .lab-doc .bp-sw.bp-chip{width:26px;height:14px;border:1px solid var(--b-bd);background:var(--b-bg)}
+  .lab-doc .bp-sw.bp-dot{width:12px;height:12px;border-radius:0;border:none;background:var(--b)}
+  .lab-doc .bp-fig{overflow-x:auto;margin:32px 0 18px}
+  .lab-doc .bp-fig svg{display:block;width:100%;max-width:1180px;min-width:780px;height:auto;margin:0 auto}
+  .lab-doc .bp-cap{margin:0 0 32px;color:var(--ink2);font-size:15px;line-height:1.65;text-align:center}
+  .lab-doc .bp-fig svg text{font-family:var(--font-sans)}
+  .lab-doc .bp-tt{font-size:15px;font-weight:750;fill:var(--ink)}
+  .lab-doc .bp-ts{font-size:12.5px;fill:var(--ink2)}
+  .lab-doc .bp-tk{font-family:var(--font-mono);font-size:12px;fill:var(--ink2)}
+  .lab-doc .bp-tkb{font-family:var(--font-mono);font-size:12px;fill:var(--b);font-weight:700}
+  .lab-doc .bp-lbl{font-size:12.5px;fill:var(--ink2)}
+  .lab-doc .bp-lbl.b{fill:var(--b);font-weight:750}
+  .lab-doc .bp-cb-f{fill:var(--card);stroke:var(--ink);stroke-width:1.4}
+  .lab-doc .bp-cb-t{fill:var(--sunk);stroke:var(--ink);stroke-width:1.4}
+  .lab-doc .bp-cb-s{fill:var(--hair);stroke:var(--ink);stroke-width:1.4}
+  .lab-doc .bp-cube.a .bp-cb-f{stroke:var(--a)} .lab-doc .bp-cube.a .bp-cb-t{fill:var(--a-bg);stroke:var(--a)} .lab-doc .bp-cube.a .bp-cb-s{fill:var(--a-bd);stroke:var(--a)}
+  .lab-doc .bp-cube.c .bp-cb-f{stroke:var(--c)} .lab-doc .bp-cube.c .bp-cb-t{fill:var(--c-bg);stroke:var(--c)} .lab-doc .bp-cube.c .bp-cb-s{fill:var(--c-bd);stroke:var(--c)}
+  .lab-doc .bp-ln{fill:none;stroke:var(--ink2);stroke-width:1.6}
+  .lab-doc .bp-ln.b{stroke:var(--b);stroke-width:2}
+  .lab-doc .bp-ln.bp-dash{stroke-dasharray:7 5}
+  .lab-doc .bp-mk-n{fill:var(--ink2)} .lab-doc .bp-mk-b{fill:var(--b)}
+  .lab-doc .bp-chip rect{fill:var(--b-bg);stroke:var(--b-bd)}
+  .lab-doc .bp-chip text{font-family:var(--font-mono);font-size:11.5px;fill:var(--b);font-weight:650}
+  .lab-doc .bp-dot{fill:var(--b);stroke:var(--card);stroke-width:2}
+  .lab-doc pre.bp-code{margin:14px 0 16px;padding:16px 18px;background:var(--sunk);overflow-x:auto;font-family:var(--font-mono);font-size:14px;line-height:1.7;color:var(--ink);white-space:pre;tab-size:2}
+  .lab-doc pre.bp-code .bp-k{color:var(--b);font-weight:700}
+  @media (prefers-reduced-motion: reduce){.lab-doc .bp-dot{display:none}}
+</style>
+</head>
+
+<body>
+  <header>
+    <nav>
+      <a href="index.html" class="logo">AdTech Blog</a>
+      <div class="nav-content">
+        <div class="nav-actions">
+          <a href="posts-browse.html" class="btn-demo">Posts</a>
+          <a href="topics.html" class="btn-demo">주제별</a>
+          <a href="ecosystem.html" class="btn-demo">Ecosystem</a>
+          <a href="demos.html" class="btn-demo">데모</a>
+          <a href="ml-track.html" class="btn-demo btn-ml">▸ ML 트랙</a>
+          <a href="labs.html" class="btn-demo btn-ml btn-demo-active">▸ 랩</a>
+          <button id="theme-toggle" class="theme-toggle" aria-label="테마 선택"></button>
+        </div>
+      </div>
+    </nav>
+  </header>
+  <div id="lab-strip"></div>
+
+  <main class="lab-doc wrap plain">
+
+<section class="panel">
+  <h2>API Bypass <span class="no">API가 해석하지 않고 다음 단계로 넘기는 값과 처리 단계를 건너뛰는 스위치</span></h2>
+  <p class="say lead"><b>실무 문서에서 bypass라는 말은 통과형과 건너뛰기형이라는 두 가지 뜻으로 쓰입니다.</b> API 스펙 표에 <code>bypass</code>라는 칸이 보이면 거의 항상 첫째 뜻인 통과형을 가리키고, 회의록에 「보정 bypass」, 「필터 bypass」처럼 단계 이름 뒤에 붙어 나오면 둘째 뜻인 건너뛰기형을 가리킵니다.</p>
+  <div class="tw"><table>
+    <thead><tr><th>구분</th><th>지나가는 것</th><th>쓰는 이유</th><th>대표 예</th></tr></thead>
+    <tbody>
+      <tr><td><b>통과형</b></td><td>값</td><td>값을 만드는 서버와 그 값을 기록하는 서버가 다를 때<br>가운데 서버가 값의 뜻을 몰라도 되게 하려고</td><td>모델 API 응답의 <code>bypass</code> 칸에 A/B 버킷과 모델 버전을 담아 노출 로그까지 보냄</td></tr>
+      <tr><td><b>건너뛰기형</b></td><td>요청</td><td>단계 하나가 틀린 값을 내거나 멈췄을 때<br>배포 없이 그 단계만 빼려고</td><td>보정(calibration) 단계를 끄고 모델이 낸 확률을 그대로 씀</td></tr>
+    </tbody>
+  </table></div>
+  <div class="bp-legend">
+    <span><i class="bp-sw"></i>상자 = 서버나 저장소 한 곳</span>
+    <span><i class="bp-sw a"></i>파랑 = 모델이 계산한 값을 다루는 곳</span>
+    <span><i class="bp-sw c"></i>회색 = 로그</span>
+    <span><i class="bp-sw bp-chip"></i><i class="bp-sw bp-dot"></i>자주 = bypass 값과 그 값이 지나가는 길</span>
+  </div>
+</section>
+
+<section class="panel" id="pass">
+  <h2>통과형 bypass</h2>
+  <p class="bp-sec-desc">값을 만드는 곳과 기록하는 곳이 다를 때, 가운데 서버는 값을 열어 보지 않고 넘깁니다</p>
+  <p><b>노출이 어느 버킷에서 어느 모델로 나갔는지는 모델 API가 응답의 <code>bypass</code> 칸에 담아 보내고, 광고 서버는 받은 그대로 노출 로그의 <code>bypass</code> 칸에 옮겨 씁니다.</b> 광고 성과를 A/B 버킷별, 모델 버전별로 비교하려면 이 값이 노출 로그 한 건마다 있어야 합니다. 여기서 A/B 버킷은 같은 종류의 요청을 무작위로 나눠 서로 다른 로직을 적용한 실험 그룹을 말합니다. 그런데 이 값은 모델 API가 알고 있고 노출 로그는 광고 서버가 쓰기 때문에, 광고 서버가 값 하나하나의 이름과 뜻을 알아야 하는 구조라면 모델 API가 기록할 값을 추가할 때마다 광고 서버도 고쳐서 배포해야 합니다. 그래서 모델 API는 그 값들을 문자열 하나에 담고 광고 서버는 그 문자열을 해석하지 않습니다.</p>
+  <p>봉투를 열어 보지 않고 다음 사람에게 건네듯이 광고 서버는 bypass 안에 무엇이 들었는지 몰라도 되는데, 이렇게 받은 서버가 해석하지 않는 값을 불투명 값(opaque value)이라고 부릅니다. 이 칸의 계약은 「받은 문자열을 바꾸지 않고 다음 칸에 쓴다」 하나이며, 아래 그림에서 <code>{"exp":"rank-qi-01",<wbr>"bucket":"B",<wbr>"qi":"pctr",<wbr>"model":"v12",<wbr>"trained_ymd":"20261109"}</code>는 광고 서버를 지나는 동안 한 글자도 바뀌지 않습니다.</p>
+
+  <div class="bp-fig" id="f1"></div>
+  <p class="bp-cap">위 줄에는 요청과 응답이, 아래 줄에는 로그가 놓여 있으며 자주색 점은 bypass 값이 지나가는 길을 나타냅니다. 그림에 적힌 값은 모두 예시입니다.</p>
+
+  <h3>예시 값으로 따라간 요청 하나</h3>
+  <p>모델 API는 후보 광고마다 예측 클릭 확률(pCTR, predicted click-through rate)을 계산해 돌려주면서 같은 응답에 bypass 문자열 하나를 붙여 보냅니다. 요청 ID는 광고 서버가 요청마다 만드는 고유 번호로, 나중에 노출 로그와 클릭 로그를 연결할 때 조인 키로 씁니다.</p>
+  <div class="tw"><table>
+    <thead><tr><th>단계</th><th>누가 누구에게</th><th>오가는 값 (예시)</th></tr></thead>
+    <tbody>
+      <tr><td><b>1. 요청</b></td><td>광고 서버 → 모델 API</td><td>요청 ID <code>r-7f3a</code>, 사용자 <code>u-1024</code>, 후보 광고 <code>ad-11</code>, <code>ad-12</code></td></tr>
+      <tr><td><b>2. 응답</b></td><td>모델 API → 광고 서버</td><td><code>ad-11</code> pctr <code>0.042</code>, <code>ad-12</code> pctr <code>0.031</code><br>bypass <code>{"exp":"rank-qi-01",<wbr>"bucket":"B",<wbr>"qi":"pctr",<wbr>"model":"v12",<wbr>"trained_ymd":"20261109"}</code></td></tr>
+      <tr><td><b>3. 노출 로그</b></td><td>광고 서버가 기록</td><td><code>r-7f3a</code>, <code>ad-11</code>, 위치 1, bypass 문자열 그대로</td></tr>
+      <tr><td><b>4. 클릭 로그</b></td><td>앱이 보낸 클릭을 기록</td><td><code>r-7f3a</code>, <code>ad-11</code></td></tr>
+      <tr><td><b>5. 분석</b></td><td>두 로그를 조인</td><td>요청 ID와 광고 ID로 노출과 클릭을 연결<br>bypass를 풀어 버킷별 CTR을 계산</td></tr>
+    </tbody>
+  </table></div>
+  <p>응답을 보면 bypass가 JSON 객체가 아니라 문자열로 들어 있는데, 값이 문자열이면 광고 서버는 안에 든 키를 하나도 몰라도 복사할 수 있고 모델 API가 키를 추가해도 광고 서버는 바뀌지 않습니다.</p>
+<pre class="bp-code">{
+  "results": [
+    {
+      "userId": "u-1024",
+      "items": [
+        {"adId": "ad-11", "pctr": 0.042},
+        {"adId": "ad-12", "pctr": 0.031}
+      ],
+      <span class="bp-k">"bypass"</span>: "{\"exp\":\"rank-qi-01\",\"bucket\":\"B\",\"qi\":\"pctr\",\"model\":\"v12\",\"trained_ymd\":\"20261109\"}"
+    }
+  ]
+}</pre>
+  <p>bypass 문자열은 분석 한 곳에서만 풉니다. 아래 쿼리의 <code>get_json_object</code>는 Hive와 Spark SQL에서 JSON 문자열의 키 하나를 꺼낼 때 쓰는 함수이며, 노출 가운데 클릭이 붙은 비율이 그 버킷의 CTR입니다.</p>
+<pre class="bp-code">SELECT get_json_object(i.bypass, '$.bucket') AS bucket,
+       COUNT(c.ad_id) / COUNT(*)            AS ctr
+FROM impression_log i
+LEFT JOIN click_log c
+  ON c.request_id = i.request_id AND c.ad_id = i.ad_id
+GROUP BY get_json_object(i.bypass, '$.bucket');</pre>
+
+  <h3>요청 쪽 통과</h3>
+  <p>값은 요청을 따라 흐르기도 합니다. 호출하는 서버가 사용자 ID 목록이나 세션 ID를 요청에 담아 보내면 받은 서버는 그 값을 자기 계산에 쓰지 않더라도 다음 서버나 로그로 그대로 넘깁니다. 분산 추적에서 모든 서버가 받은 trace ID를 다음 호출의 헤더에 그대로 붙여 넘기는 것도 같은 방식입니다.</p>
+  <div class="tw"><table>
+    <thead><tr><th>방향</th><th>값을 담는 곳</th><th>값을 꺼내 쓰는 곳</th><th>예</th></tr></thead>
+    <tbody>
+      <tr><td><b>응답 쪽</b></td><td>모델 API</td><td>노출 로그를 쓰는 광고 서버, 그 로그를 읽는 분석</td><td>A/B 버킷, 모델 버전, 모델 학습 날짜</td></tr>
+      <tr><td><b>요청 쪽</b></td><td>호출하는 서버</td><td>그 다음 서버나 로그</td><td>사용자 ID 목록, 세션 ID, 요청 ID</td></tr>
+    </tbody>
+  </table></div>
+</section>
+
+<section class="panel" id="log">
+  <h2>노출 로그와 Hive의 bypass</h2>
+  <p class="bp-sec-desc">광고 서버가 남긴 JSON 로그 한 줄이 Hive 테이블의 칸이 되기까지</p>
+  <p><b>bypass는 받은 문자열을 그대로 넣느냐 풀어서 넣느냐에 따라 노출 로그 안에 두 가지 모양으로 들어갑니다.</b> 광고 서버가 남기는 노출 로그 한 줄은 보통 중첩된 JSON인데, 이 안에 받은 문자열을 그대로 넣으면 JSON 안에 JSON 문자열이 든 이중 인코딩(double-encoded JSON)이 되고, 로깅 라이브러리가 풀어서 넣으면 중첩 객체가 됩니다. 아래 로그는 앞의 요청 <code>r-7f3a</code>가 노출 로그에 남은 모양으로, 값은 예시이며 bypass의 키 이름(exp, bucket, qi, model, trained_ymd)은 이 랩의 모델 API가 보내는 것과 같습니다. 이 랩에서 유진(f39)의 노출 로그에 실제로 남은 값은 <code>{"exp":"rank-qi-01","bucket":"B","qi":"p_complete","model":"two-tower-v3","trained_ymd":"20261104"}</code>입니다.</p>
+<pre class="bp-code">{
+  "event": "impression",
+  "event_ts": 1794297600123,
+  "request_id": "r-7f3a",
+  "session_id": "s-91c2",
+  "user": {"id_type": "cookie", "id_hash": "c9e1f0a7"},
+  "slot": {"page": "search_result", "position": 1},
+  "ad": {"ad_id": "ad-11", "campaign_id": "cp-301", "bid": 120},
+  "model": {"version": "v12", "pctr": 0.042},
+  <span class="bp-k">"bypass"</span>: "{\"exp\":\"rank-qi-01\",\"bucket\":\"B\",\"qi\":\"pctr\",\"model\":\"v12\",\"trained_ymd\":\"20261109\"}"
+}</pre>
+  <p>로깅 라이브러리가 풀어서 넣으면 위 로그의 마지막 줄은 따옴표 앞의 백슬래시가 사라지고 값이 객체가 되어 아래처럼 바뀝니다.</p>
+<pre class="bp-code">  <span class="bp-k">"bypass"</span>: {"exp": "rank-qi-01", "bucket": "B", "qi": "pctr", "model": "v12", "trained_ymd": "20261109"}</pre>
+  <p>Hive에는 JSON 객체라는 자료형이 없는데, 중첩 객체를 받을 때는 칸 이름이 정해진 STRUCT나 키와 값의 쌍을 모은 MAP을 쓰거나 JSON 문자열(STRING) 그대로 둡니다. bypass처럼 키가 자주 바뀌는 칸에는 칸 이름을 미리 정해야 하는 STRUCT가 맞지 않아서 아래 3가지 모양 가운데 하나로 둡니다.</p>
+  <div class="tw"><table>
+    <thead><tr><th>저장 모양</th><th>컬럼 정의</th><th>꺼내는 법</th><th>장점과 단점</th></tr></thead>
+    <tbody>
+      <tr><td><b>문자열 그대로</b></td><td><code>bypass STRING</code></td><td><code>get_json_object(bypass, '$.bucket')</code></td><td>장점: 키가 바뀌어도 테이블을 고치지 않습니다<br>단점: 쿼리마다 JSON을 풀고 틀린 키 이름은 오류 없이 NULL이 나옵니다</td></tr>
+      <tr><td><b>키-값 맵</b></td><td><code>bypass MAP&lt;STRING,STRING&gt;</code></td><td><code>bypass['bucket']</code></td><td>장점: 키 추가에 강하고 쿼리가 읽기 쉽습니다<br>단점: 값이 모두 문자열이고 중첩된 값은 다시 문자열로 남습니다</td></tr>
+      <tr><td><b>자주 쓰는 키만 컬럼으로</b></td><td><code>ab_bucket STRING</code>, <code>model_version STRING</code><br>원문 <code>bypass STRING</code>도 같이</td><td><code>WHERE ab_bucket = 'B'</code></td><td>장점: 필터와 집계가 빠르고 파티션 키로도 씁니다<br>단점: 키를 추가할 때마다 ETL을 고칩니다</td></tr>
+    </tbody>
+  </table></div>
+  <p>실무 테이블에서는 셋째 모양을 흔히 보게 되는데, 원문 로그를 받는 테이블은 문자열이나 MAP으로 두고 분석용으로 다듬은 테이블에서 자주 쓰는 키를 컬럼으로 뽑습니다. 테이블이 어느 모양인지는 그 테이블의 정의(<code>SHOW CREATE TABLE</code>)를 보면 바로 압니다. 아래 ETL은 원문 테이블에서 분석용 테이블을 만듭니다.</p>
+<pre class="bp-code">-- 원문 로그(bypass 가 문자열)에서 분석용 하루 테이블을 만든다
+INSERT OVERWRITE TABLE impression_daily PARTITION (dt = '2026-11-10')
+SELECT request_id,
+       ad.ad_id                                    AS ad_id,
+       get_json_object(bypass, '$.bucket')         AS ab_bucket,
+       get_json_object(bypass, '$.model')          AS model_version,
+       get_json_object(bypass, '$.exp')            AS exp_id,
+       bypass                                      -- 원문도 남겨 둔다
+FROM impression_raw
+WHERE dt = '2026-11-10';</pre>
+  <p>원문 칸은 나중에 필요해진 키를 원문에서 다시 뽑을 수 있도록 지우지 않고 남겨 둡니다. 원문을 버리면 그 키는 ETL을 고친 날부터만 남습니다.</p>
+</section>
+
+<section class="panel" id="skip">
+  <h2>건너뛰기형 bypass</h2>
+  <p class="bp-sec-desc">처리 단계 하나를 끄는 스위치이고 배포 없이 설정값으로 켜고 끕니다</p>
+  <p><b>랭킹 단계 하나가 틀린 값을 내기 시작했는데 모델을 다시 학습해 배포하는 데 하루가 걸린다면, 그동안은 그 단계만 빼고 서비스를 돌릴 방법이 필요합니다.</b> 모델이 낸 확률을 실제 클릭률에 맞게 고치는 단계인 보정(calibration)에서는 보정 모델이 오염된 데이터로 학습되면 모든 광고의 확률이 같이 틀어집니다. 이때 설정값 하나로 보정을 건너뛰도록 해 두면 모델이 낸 원래 확률로 바로 돌아갈 수 있습니다.</p>
+
+  <div class="bp-fig" id="f2"></div>
+  <p class="bp-cap">평소에는 랭킹 모델이 낸 0.050을 보정이 0.042로 고쳐 정렬에 쓰지만, bypass를 켜면 점선 길로 지나가 0.050이 그대로 정렬에 쓰입니다.</p>
+
+  <div class="tw"><table>
+    <thead><tr><th>상황</th><th>건너뛰는 단계</th><th>대가</th></tr></thead>
+    <tbody>
+      <tr><td><b>보정 모델이 틀린 값을 냄</b></td><td>보정</td><td>실제 클릭률과 맞지 않는 원래 확률이 그대로 쓰여<br>입찰가와 과금 계산이 달라질 수 있습니다</td></tr>
+      <tr><td><b>필터 서버가 응답하지 않음</b></td><td>필터 (fail-open)</td><td>걸러야 할 광고가 노출될 수 있습니다</td></tr>
+      <tr><td><b>실험의 대조군</b></td><td>새 단계를 그 버킷에서만</td><td>의도한 비교라 대가가 없습니다</td></tr>
+    </tbody>
+  </table></div>
+  <p>fail-open은 단계가 실패했을 때 요청을 통과시키는 방식이며 반대로 요청을 막는 방식은 fail-closed라고 부릅니다. 광고 필터처럼 단계가 실패했을 때 무엇을 잃는지는 서비스마다 다르기 때문에, 어느 쪽으로 할지는 스펙에 미리 적어 둡니다.</p>
+  <p>건너뛴 사실은 응답과 로그에 남기는데, 그래야 보정을 끈 기간에 지표가 왜 달라졌는지 나중에 설명할 수 있고 스펙에 없던 건너뛰기가 생겼을 때도 로그에서 찾을 수 있습니다.</p>
+</section>
+
+<section class="panel" id="trouble">
+  <h2>실무에서 자주 생기는 문제</h2>
+  <p class="bp-sec-desc">대부분 오류 없이 지나가서 며칠 뒤 대시보드에서야 보입니다</p>
+  <div class="tw"><table>
+    <thead><tr><th>문제</th><th>무슨 일이 나나</th><th>막는 법</th></tr></thead>
+    <tbody>
+      <tr><td><b>가운데 서버가 칸을 빠뜨림</b></td><td>새 버전 배포 뒤 노출 로그의 bypass가 비어<br>버킷별 분석이 멈춥니다</td><td>받은 bypass가 응답과 로그에 그대로 있는지 계약 테스트로 확인합니다<br>로그에서 bypass가 빈 비율에 알림을 걸어 둡니다</td></tr>
+      <tr><td><b>가운데 서버가 값을 고침</b></td><td>문자열을 JSON으로 풀었다가 다시 쓰면 키 순서, 공백,<br>숫자 형식(0.10 → 0.1)이 달라집니다</td><td>문자열 그대로 복사하고 풀지 않습니다</td></tr>
+      <tr><td><b>이스케이프가 두 번 됨</b></td><td>문자열을 한 번 더 감싸서 백슬래시가 쌓이면<br>분석에서 JSON으로 풀 수 없게 됩니다</td><td>만드는 서버가 한 번만 직렬화하고<br>푸는 것은 분석 한 곳에서만 합니다</td></tr>
+      <tr><td><b>크기가 계속 커짐</b></td><td>필요할 때마다 키를 추가하다가 수 KB에 이르면<br>노출 로그 용량과 응답 크기가 함께 늘어납니다</td><td>크기 상한과 넣을 수 있는 키 목록을 스펙에 적습니다</td></tr>
+      <tr><td><b>개인정보가 섞임</b></td><td>사용자 ID 같은 값을 bypass로 넘기면<br>노출 로그에 그대로 남습니다</td><td>bypass에는 개인정보를 넣지 않고<br>필요하면 따로 마스킹한 칸에 담아 보냅니다</td></tr>
+      <tr><td><b>건너뛴 사실이 안 남음</b></td><td>보정을 끈 기간에 지표가 바뀐 이유를<br>나중에 찾을 수 없습니다</td><td>응답과 로그에 건너뛰었는지를 칸으로 남깁니다</td></tr>
+    </tbody>
+  </table></div>
+  <p>계약 테스트(contract test)는 두 서버 사이에 약속한 요청과 응답 모양이 지켜지는지를 배포 전에 확인하는 테스트로, bypass 칸에서는 「요청이나 응답에 넣은 문자열이 다음 단계에 바이트 단위로 같게 도착한다」를 확인합니다.</p>
+</section>
+
+<section class="panel" id="spec">
+  <h2>API 스펙의 bypass 칸</h2>
+  <p class="bp-sec-desc">스펙 표에서 이 칸을 만나면 세 가지를 확인합니다</p>
+  <div class="tw"><table>
+    <thead><tr><th>칸</th><th>형식</th><th>설명</th><th>예</th></tr></thead>
+    <tbody>
+      <tr><td><code>result.bypass</code></td><td>String</td><td>성과 분석용 값<br>받은 서버는 해석하지 않고 노출 로그의 bypass 칸에 그대로 기록</td><td><code>"{\"exp\":\"rank-qi-01\",<wbr>\"bucket\":\"B\",<wbr>\"qi\":\"pctr\",<wbr>\"model\":\"v12\",<wbr>\"trained_ymd\":\"20261109\"}"</code></td></tr>
+    </tbody>
+  </table></div>
+  <ul>
+    <li><b>누가 채우나.</b> 값이 흐르는 방향은 이 칸을 모델 API가 응답에 채우느냐, 호출하는 서버가 요청에 채우느냐에 따라 달라집니다.</li>
+    <li><b>어디까지 가야 하나.</b> bypass가 노출 로그까지만 가면 되는지, 클릭과 전환 로그까지 가야 하는지를 확인합니다. 전환은 클릭 뒤의 구매나 가입처럼 광고주가 원하는 행동을 말하는데, 전환 로그에 bypass가 없으면 버킷별 전환율을 계산할 수 없습니다.</li>
+    <li><b>무엇을 넣으면 안 되나.</b> 받은 서버가 해석하지 않는 칸이라 무엇이 들어갔는지 아무도 검사하지 않으므로, 개인정보를 넣지 않는다는 규칙과 크기 상한이 스펙에 적혀 있는지 확인합니다.</li>
+  </ul>
+</section>
+
+<section class="panel" id="lab">
+  <h2>이 랩에서는</h2>
+  <p><b>이 랩에는 건너뛰기형이 두 곳 있으며 두 곳 모두 위의 「건너뛴 사실은 응답과 로그에 남긴다」와 같이 건너뛴 사실을 응답에 남깁니다.</b> 한 곳은 서킷 브레이커(<a href="lab-pipeline-serving.html#sec-api-model">추천 서빙</a>)로, 모델 서버가 연속으로 실패하면 그 서버를 건너뛰고 추천 API 안의 numpy 모델로 점수를 매기며 이때 응답의 <code>backend</code> 칸에는 <code>numpy</code>가, <code>backend_error</code> 칸에는 실패 이유가 남습니다. 다른 한 곳에서는 추천 계산이 제한 시간(기본 200ms) 안에 끝나지 않으면 남은 계산을 건너뛰고 API 메모리의 인기순 10편 가운데 앞 k편(기본 5편)으로 답합니다(<a href="lab-pipeline-experiments.html">실험</a> 페이지의 「추천 폴백 2가지」).</p>
+  <p>통과형은 <a href="lab-pipeline-contract.html#sec-serve">모델 API 스펙의 추천 서버 역할</a> 절에 있습니다. 모델 API(ranking, v1 predict)는 사용자 ID를 해시해 A/B 버킷을 정하고(실험 rank-qi-01) 후보마다 정렬 점수 qi를 붙이며, 실험과 버킷과 모델 버전은 bypass 문자열 하나에 담아 응답합니다. qi는 버킷 A에서는 재생 확률, 버킷 B에서는 완주 확률인데, 추천 서버 역할은 이 qi로만 정렬하고 bypass는 열어 보지 않은 채 노출 로그(Kafka impressions 토픽과 Redis)에 그대로 씁니다. 배치가 그 노출 로그를 레이크 Parquet의 bypass 문자열 칸으로 내리고, 배치의 model_eval 단계와 화면의 「A/B 버킷별 성능」 표는 bypass를 풀어 버킷별 재생률을 계산합니다. 유진(f39)은 버킷 B이고 하린(c07)은 버킷 A입니다.</p>
+</section>
+
+<script>
+(function () {
+  const D = 12;
+  const esc = (s) => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+  const textW = (t, size) => { let w = 0; for (const ch of t) w += ch.charCodeAt(0) > 0x2e80 ? size : size * 0.62; return w; };
+
+  function chip(x, y, t) {
+    const w = Math.round(textW(t, 11.5) + 18);
+    return `<g class="bp-chip"><rect x="${x}" y="${y}" width="${w}" height="22"/><text x="${x + 9}" y="${y + 15}">${esc(t)}</text></g>`;
+  }
+  function cube(b) {
+    const { x, y, w, h } = b;
+    let s = `<g class="bp-cube ${b.role || ""}">` +
+      `<polygon class="bp-cb-t" points="${x},${y} ${x + D},${y - D} ${x + w + D},${y - D} ${x + w},${y}"/>` +
+      `<polygon class="bp-cb-s" points="${x + w},${y} ${x + w + D},${y - D} ${x + w + D},${y + h - D} ${x + w},${y + h}"/>` +
+      `<rect class="bp-cb-f" x="${x}" y="${y}" width="${w}" height="${h}"/>`;
+    let ty = y + 27;
+    for (const ln of b.lines) {
+      if (ln.chip) { s += chip(x + 13, ty - 12, ln.chip); ty += 30; continue; }
+      s += `<text class="bp-${ln.k}" x="${x + 14}" y="${ty}">${esc(ln.t)}</text>`;
+      ty += ln.k === "tt" ? 25 : 21;
+    }
+    return s + "</g>";
+  }
+  const markers = (id) =>
+    `<defs><marker id="bp-mk-${id}-n" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path class="bp-mk-n" d="M0,0 L10,5 L0,10 z"/></marker>` +
+    `<marker id="bp-mk-${id}-b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path class="bp-mk-b" d="M0,0 L10,5 L0,10 z"/></marker></defs>`;
+  const arrow = (id, d, b) => `<path class="bp-ln${b ? " b dash" : ""}" d="${d}" marker-end="url(#bp-mk-${id}-${b ? "b" : "n"})"/>`;
+  const label = (x, y, t, cls, anchor) => `<text class="bp-lbl ${cls || ""}" x="${x}" y="${y}"${anchor ? ` text-anchor="${anchor}"` : ""}>${esc(t)}</text>`;
+  function dots(pathId, d, n, dur) {
+    let s = `<path id="${pathId}" d="${d}" fill="none" stroke="none"/>`;
+    for (let i = 0; i < n; i++) {
+      // begin을 음수로 두어 처음부터 모든 점이 길 위에 있게 한다(양수면 시작 전까지 그림 왼쪽 위 원점에 보인다)
+      s += `<circle class="bp-dot" r="5.5"><animateMotion dur="${dur}s" begin="-${(i * dur / n).toFixed(2)}s" repeatCount="indefinite"><mpath href="#${pathId}"/></animateMotion></circle>`;
+    }
+    return s;
+  }
+  const R = (b) => b.x + b.w + D;   // 옆면까지 포함한 오른쪽 끝
+
+  // ── 그림 1. 통과형 — 응답의 bypass가 노출 로그와 분석까지 ──
+  {
+    const id = "f1";
+    const app = { x: 20, y: 56, w: 190, h: 118, lines: [{ t: "검색 앱", k: "tt" }, { t: "사용자 u-1024가 검색", k: "ts" }, { t: "광고를 누르면 클릭", k: "ts" }] };
+    const ad = { x: 310, y: 56, w: 300, h: 128, lines: [{ t: "광고 서버", k: "tt" }, { t: "후보를 모아 모델 API 호출", k: "ts" }, { chip: "bypass는 열어 보지 않음" }] };
+    const model = { x: 740, y: 56, w: 300, h: 128, role: "a", lines: [{ t: "모델 API", k: "tt" }, { t: "ad-11 pctr 0.042", k: "tk" }, { chip: "bypass를 만듦" }] };
+    const click = { x: 20, y: 318, w: 190, h: 118, role: "c", lines: [{ t: "클릭 로그", k: "tt" }, { t: "r-7f3a  ad-11", k: "tk" }] };
+    const imp = { x: 310, y: 318, w: 300, h: 128, role: "c", lines: [{ t: "노출 로그", k: "tt" }, { t: "r-7f3a  ad-11  위치 1", k: "tk" }, { chip: "bypass 칸에 그대로" }] };
+    const ana = { x: 740, y: 318, w: 300, h: 128, lines: [{ t: "분석", k: "tt" }, { t: "두 로그를 요청 ID로 조인", k: "ts" }, { chip: "bypass를 풀어 버킷별 CTR" }] };
+    let s = `<svg viewBox="0 0 1080 492" role="img" aria-label="통과형 bypass. 검색 앱의 광고 요청을 광고 서버가 모델 API로 보내고 모델 API가 pctr과 bypass 문자열을 돌려줍니다. 광고 서버는 bypass를 열어 보지 않고 노출 로그에 그대로 쓰고, 분석이 노출 로그와 클릭 로그를 요청 ID로 조인한 뒤 bypass를 풀어 버킷별 CTR을 계산합니다.">` + markers(id);
+    for (const b of [app, ad, model, click, imp, ana]) s += cube(b);
+    s += arrow(id, `M${R(app) + 3},100 L${ad.x - 4},100`) + label((R(app) + ad.x) / 2, 90, "광고 요청", "", "middle");
+    s += arrow(id, `M${R(ad) + 3},96 L${model.x - 4},96`) + label((R(ad) + model.x) / 2, 86, "후보 + 요청 ID", "", "middle");
+    s += arrow(id, `M${model.x - 3},152 L${R(ad) + 4},152`) + label((R(ad) + model.x) / 2, 174, "pctr + bypass", "b", "middle");
+    s += arrow(id, `M460,${ad.y + ad.h + 4} L460,${imp.y - D - 5}`) + label(472, 252, "노출 한 줄 + bypass 그대로", "b");
+    s += arrow(id, `M115,${app.y + app.h + 4} L115,${click.y - D - 5}`) + label(127, 252, "클릭");
+    s += arrow(id, `M${R(imp) + 3},382 L${ana.x - 4},382`) + label((R(imp) + ana.x) / 2, 372, "요청 ID, 광고 ID", "", "middle");
+    s += arrow(id, `M115,${click.y + click.h + 4} L115,474 L890,474 L890,${ana.y + ana.h + 5}`);
+    s += dots("p-f1", `M${model.x - 3},152 L460,152 L460,382 L${ana.x - 4},382`, 3, 4.5);
+    document.getElementById(id).innerHTML = s + "</svg>";
+  }
+
+  // ── 그림 2. 건너뛰기형 — 보정 단계를 건너뛰는 길 ──
+  {
+    const id = "f2";
+    const y = 128, h = 112;
+    const cand = { x: 20, y, w: 170, h, lines: [{ t: "후보 광고", k: "tt" }, { t: "ad-11, ad-12", k: "tk" }] };
+    const rank = { x: 238, y, w: 190, h, role: "a", lines: [{ t: "랭킹 모델", k: "tt" }, { t: "pCTR 원래 확률", k: "ts" }, { t: "ad-11  0.050", k: "tk" }] };
+    const cal = { x: 478, y, w: 190, h, lines: [{ t: "보정", k: "tt" }, { t: "calibration", k: "ts" }, { t: "0.050 → 0.042", k: "tk" }] };
+    const sort = { x: 718, y, w: 190, h, lines: [{ t: "정렬 점수", k: "tt" }, { t: "평소 0.042", k: "tk" }, { t: "bypass 때 0.050", k: "tkb" }] };
+    const show = { x: 958, y, w: 100, h, lines: [{ t: "노출", k: "tt" }] };
+    let s = `<svg viewBox="0 0 1080 262" role="img" aria-label="건너뛰기형 bypass. 후보 광고, 랭킹 모델, 보정, 정렬 점수, 노출 순서로 갑니다. 평소에는 랭킹 모델의 0.050을 보정이 0.042로 고칩니다. bypass를 켜면 점선 길로 보정을 건너뛰어 0.050이 그대로 정렬에 쓰입니다.">` + markers(id);
+    for (const b of [cand, rank, cal, sort, show]) s += cube(b);
+    const mid = y + h / 2 + 4;
+    for (const [a, b] of [[cand, rank], [rank, cal], [cal, sort], [sort, show]]) s += arrow(id, `M${R(a) + 3},${mid} L${b.x - 4},${mid}`);
+    const arc = `M${R(rank) - 20},${y - D - 4} C${R(rank) + 40},22 ${sort.x - 60},22 ${sort.x + 22},${y - D - 4}`;
+    s += arrow(id, arc, true) + label((R(rank) + sort.x) / 2, 30, "bypass 켜짐: 보정을 건너뜀", "b", "middle");
+    s += dots("p-f2", arc, 2, 3.2);
+    document.getElementById(id).innerHTML = s + "</svg>";
+  }
+})();
+</script>
+  </main>
+
+  <footer>
+    <div class="footer-content">
+      <p class="footer-text">&copy; 2026 Ad Tech Blog. 한국어로 읽는 애드테크 기술 블로그.</p>
+    </div>
+  </footer>
+
+  <script src="js/main.js"></script>
+  <script src="js/lab-seed-pipeline.js"></script>
+  <script src="js/lab-model-pipeline.js"></script>
+  <script src="js/lab-rec-pipeline.js"></script>
+  <script src="js/lab-sim-pipeline.js"></script>
+  <script src="js/lab-backend.js"></script>
+  <script src="js/lab-guide-data.js"></script>
+  <script src="js/lab-shell.js"></script>
+  <script src="js/lab-pipeline-ui.js"></script>
+  <script src="js/lab-pipeline-depth.js"></script>
+</body>
+
+</html>

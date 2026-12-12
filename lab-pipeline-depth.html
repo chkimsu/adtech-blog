@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="ko" data-theme="light" data-lab="pipeline" data-lab-page="depth">
+
+<head><script>(function(){try{var d=document.documentElement,t=localStorage.getItem('theme')||'light';d.setAttribute('data-theme',t);}catch(e){}if(location.search.indexOf('embed=1')>-1)document.documentElement.classList.add('is-embed');})();</script>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>기술별 요구 역량 — 파이프라인 랩 — Ad Tech Blog</title>
+  <meta name="description" content="랩에 나오는 기술 13개마다 실무에서 혼자 할 수 있어야 하는 깊이를 이해, 수정, 수치 산정, 내부 튜닝의 4단계 가운데 하나로 표시합니다.">
+  <link rel="icon" type="image/svg+xml" href="favicon.svg">
+  <link rel="stylesheet" href="css/style.css">
+  <link rel="stylesheet" href="css/lab-shell.css">
+  <link rel="stylesheet" href="css/lab-pipeline.css">
+</head>
+
+<body>
+  <header>
+    <nav>
+      <a href="index.html" class="logo">AdTech Blog</a>
+      <div class="nav-content">
+        <div class="nav-actions">
+          <a href="posts-browse.html" class="btn-demo">Posts</a>
+          <a href="topics.html" class="btn-demo">주제별</a>
+          <a href="ecosystem.html" class="btn-demo">Ecosystem</a>
+          <a href="demos.html" class="btn-demo">데모</a>
+          <a href="ml-track.html" class="btn-demo btn-ml">▸ ML 트랙</a>
+          <a href="labs.html" class="btn-demo btn-ml btn-demo-active">▸ 랩</a>
+          <button id="theme-toggle" class="theme-toggle" aria-label="테마 선택"></button>
+        </div>
+      </div>
+    </nav>
+  </header>
+  <div id="lab-strip"></div>
+
+  <main class="lab-doc wrap plain">
+
+  <section class="panel hero" id="sec-depth">
+    <h2>기술별 요구 역량 <span class="no">랩의 기술마다 실무에서 필요한 깊이. 선보다 깊은 단계는 물어볼 곳만 아는 수준</span></h2>
+    <p class="sec-desc"><b>랩에 나오는 기술 13개를 모두 그 기술의 전담 엔지니어만큼 깊이 파고들면 본업인 모델 학습과 평가에 쓸 시간이 모자라므로, 이 페이지는 기술마다 실무에서 문제가 없을 만큼의 깊이에 선을 하나씩 긋습니다.</b> 여기서 「실무적으로 문제가 없다」는 그 기술로 맡은 일을 혼자 끝낼 수 있고 모르는 부분은 어느 팀에 물어볼지 안다는 뜻이며, 선은 그 기술에서 혼자 할 수 있어야 하는 마지막 단계를 가리킵니다. 선이 놓이는 단계는 기술마다 다른데, 예를 들어 API는 코어 수까지 계산해야 하고 Kafka는 화면을 읽을 수 있으면 됩니다.</p>
+    <p class="goal"><b>학습 목표</b> 기술 이름을 들었을 때 그 기술의 선이 「이해, 수정, 수치 산정, 내부 튜닝」 가운데 어느 단계에 있는지 말하고 선보다 깊은 단계는 파고들지 않아도 된다고 스스로 판단할 수 있습니다.</p>
+
+    <h3 class="sub-t">물음 하나로 시작</h3>
+    <div class="dq">
+      <p class="q">API를 설계했다면 Grafana에서 p99를 읽을 줄 아는 정도로 충분합니까, 아니면 백엔드 엔지니어처럼 CPU 코어 수까지 계산해야 합니까?</p>
+      <p class="a"><b>CPU 코어 수까지 계산해야 합니다.</b> 모델 팀이 서빙을 맡는 곳에서는 replica 수와 Pod의 CPU, 메모리를 모델 팀이 정하는데, p99를 읽는 데서 멈추면 장애가 났을 때 「서버를 몇 개 더 띄울지」를 숫자로 답하지 못합니다. 다만 커널과 로드밸런서 튜닝은 범위 밖이고 아래 네 단계로 보면 3까지 가되 4까지는 가지 않습니다.</p>
+    </div>
+    <p class="hint"><b>용어</b>: p99는 요청 100건의 응답 시간을 짧은 순으로 정렬했을 때 99번째에 오는 값이어서 평균만 봐서는 드러나지 않는 느린 요청을 보여 줍니다. replica는 같은 코드로 띄운 서버 사본이고 Pod는 쿠버네티스가 컨테이너를 실행하는 가장 작은 단위입니다.</p>
+
+    <h3 class="sub-t">깊이 네 단계</h3>
+    <div class="dscroll" id="dlevels"></div>
+    <details class="more why" open><summary>설명 — 선의 출처</summary><div><ul>
+      <li><b>기준으로 삼은 팀</b>: 선은 광고 예측 모델을 만들고 서빙까지 맡는 모델 팀을 가정해 그었습니다. 모델 팀이 직접 하는 일에는 선을 높게 긋고 플랫폼 팀이 해 주는 일에는 낮게 그었습니다.</li>
+      <li><b>4 단계는 모델 학습과 평가 하나</b>: 모델 학습과 평가는 ML 엔지니어의 본업이라 멈추는 선 없이 내부 튜닝까지 가고, 나머지 기술 12개에는 그 본업에 쓸 시간을 지키려고 선을 그었습니다.</li>
+      <li><b>모델 팀 안의 두 역할</b>: 모델 팀 안에서도 일은 두 역할로 나뉘는데, 저장소를 채우는 역할은 원천 로그 수집, 임베딩 배치, 저장소 용량 요청을 맡고 모델이 읽어 쓰는 역할은 모델, 모델 서버 API, 피처 조회와 타임아웃, 학습 데이터 파이프라인을 맡습니다. 이 페이지의 선은 그중 읽어 쓰는 역할을 기준으로 그었습니다. 두 역할이 만나는 저장소 산정에서는 용량과 초당 처리량(TPS)은 채우는 역할이 내고 모델 서버의 연결 수는 읽어 쓰는 역할이 냅니다. 다만 키-값 피처 스토어 카드는 두 역할이 낸 숫자를 모두 모델 팀의 산정으로 보고 한 카드에 모아 세므로 용량과 TPS 계산도 「혼자 하는 범위」에 들어 있습니다.</li>
+      <li><b>가정한 일하는 방식</b>: 데이터는 배치로 받아 모델 팀이 SQL과 Spark 류로 피처를 만들고 학습은 플랫폼 위의 파이프라인으로 정기적으로 돌리며, 서빙은 FastAPI로 직접 하면서 replica와 자원도 직접 정합니다. Kafka와 스트림 처리는 직접 운영하지 않고 모니터링은 Grafana 대시보드를 필요할 때 확인합니다.</li>
+      <li><b>팀이 다를 때</b>: 팀이 맡는 일이 다르면 선도 따라 움직이는데, 선 자체보다 「무엇이 선을 움직이나」를 알아 두면 어느 팀에 가더라도 선을 다시 그을 수 있습니다. 선이 움직이는 경우는 맨 아래 「선이 움직이는 때」 표에 정리해 두었습니다.</li>
+    </ul></div></details>
+  </section>
+
+  <section class="panel" id="sec-map">
+    <h2>기술별 깊이 표 <span class="no">기술 13개. 파란 칸까지는 혼자 할 수 있으면 실무에 문제없는 깊이</span></h2>
+    <p class="hint"><b>표 읽는 법</b>: 깊이 칸은 네 칸으로 나뉘어 왼쪽부터 이해, 수정, 수치 산정, 내부 튜닝을 나타내는데, 그 기술의 선은 진한 파란 칸이고 옅은 파란 칸은 선까지 거쳐 가는 단계입니다. 기술 이름을 누르면 아래 「기술별 상세」에서 그 기술의 카드가 펼쳐집니다.</p>
+    <div class="dscroll"><table class="dmap" id="dmap"></table></div>
+  </section>
+
+  <section class="panel" id="sec-cards">
+    <h2>기술별 상세 <span class="no">「혼자 하는 범위」, 「알면 좋은 범위」, 「몰라도 되는 범위」와 선을 그은 이유</span></h2>
+    <p class="sec-desc"><b>기술마다 혼자 해야 하는 일과 몰라도 되는 일을 세 목록으로 나눴고 그중 「혼자 하는 범위」가 선까지의 일입니다.</b> 「알면 좋은 범위」는 팀에 들어간 뒤 한두 달 안에 배우면 되고 「몰라도 되는 범위」는 그 기술의 전담 팀에 물으면 됩니다. 카드는 누르면 펼쳐지며 세 목록 아래에는 선을 그은 이유와 선이 움직이는 때가 나옵니다.</p>
+    <div id="dcards"></div>
+  </section>
+
+  <section class="panel" id="sec-moves">
+    <h2>선이 움직이는 때 <span class="no">팀 상황에 따라 바뀌는 선</span></h2>
+    <p class="sec-desc"><b>선은 위에서 가정한 팀의 역할 분담을 기준으로 그었기 때문에 팀이 맡는 일이 다르면 선의 위치도 달라집니다.</b> 아래 표에는 카드마다 적어 둔 「선이 움직이는 때」 가운데 6가지를 모았습니다.</p>
+    <div class="dscroll"><table class="dmv">
+      <thead><tr><th>팀 상황</th><th>움직이는 선</th></tr></thead>
+      <tbody>
+        <tr><td>플랫폼 팀이나 서빙 팀이 모델 API 운영을 맡을 때</td><td>API와 지연은 선이 3에서 2로 내려가 읽고 고칠 수 있으면 충분합니다.</td></tr>
+        <tr><td>실시간 피처 적재가 과제로 잡힐 때</td><td>Kafka와 스트림 처리는 선이 1에서 2로 올라가고 컨슈머와 스트림 작업을 직접 작성합니다.</td></tr>
+        <tr><td>데이터 팀이 피처 표를 만들어 줄 때</td><td>데이터 파이프라인은 선이 3에서 2로 내려갑니다.</td></tr>
+        <tr><td>플랫폼이 저장소의 용량과 TPS 산정까지 대신 해 줄 때</td><td>키-값 피처 스토어는 선이 3에서 2로 내려가고 키 모양과 TTL만 정합니다.</td></tr>
+        <tr><td>GPU로 서빙할 때</td><td>ML 플랫폼은 선이 2에서 3으로 올라가고 사용률과 지연, 배치 크기를 직접 정합니다.</td></tr>
+        <tr><td>팀이 패키징 도구 하나를 표준으로 쓸 때</td><td>그 도구만 선이 1에서 2로 올라갑니다.</td></tr>
+      </tbody>
+    </table></div>
+  </section>
+
+<nav class="pn-nav" aria-label="이전 다음"><a href="lab-pipeline-glossary.html">← 용어</a><a href="lab-pipeline-index.html">첫 페이지로 →</a></nav>
+  </main>
+
+  <footer>
+    <div class="footer-content">
+      <p class="footer-text">&copy; 2026 Ad Tech Blog. 한국어로 읽는 애드테크 기술 블로그.</p>
+    </div>
+  </footer>
+
+  <script src="js/main.js"></script>
+  <script src="js/lab-seed-pipeline.js"></script>
+  <script src="js/lab-model-pipeline.js"></script>
+  <script src="js/lab-rec-pipeline.js"></script>
+  <script src="js/lab-sim-pipeline.js"></script>
+  <script src="js/lab-backend.js"></script>
+  <script src="js/lab-guide-data.js"></script>
+  <script src="js/lab-shell.js"></script>
+  <script src="js/lab-pipeline-ui.js"></script>
+  <script src="js/lab-pipeline-depth.js"></script>
+</body>
+
+</html>

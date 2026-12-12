@@ -14,6 +14,7 @@ on:
       - 'scripts/**'
       - 'css/style.css'
       - 'css/lab-*.css'
+      - 'images/lab/**'
       - '*.html'
   pull_request:
     paths:
@@ -24,6 +25,7 @@ on:
       - 'scripts/**'
       - 'css/style.css'
       - 'css/lab-*.css'
+      - 'images/lab/**'
       - '*.html'
   workflow_dispatch:
 

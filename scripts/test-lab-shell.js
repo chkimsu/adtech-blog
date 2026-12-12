@@ -10,11 +10,13 @@ function eq(name, got, want) {
   ok ? pass++ : fail++;
   console.log(`   ${ok ? '✓' : '✗'} ${name}${ok ? '' : `\n       기대 ${JSON.stringify(want)}\n       실제 ${JSON.stringify(got)}`}`);
 }
+const S = require('../js/lab-sim-pipeline.js');
+const B = require('../js/lab-backend.js'), SEED = require('../js/lab-seed-pipeline.js');
 const store = () => { const m = {}; return { getItem: (k) => (k in m ? m[k] : null), setItem: (k, v) => { m[k] = String(v); }, removeItem: (k) => { delete m[k]; }, m }; };
 
 const P = G.labs[0];
 eq('페이지 25개가 차례에 한 번씩', P.groups.flatMap((g) => g[1]).sort(), Object.keys(P.pages).sort());
-eq('준비된 페이지 9개', Object.keys(P.pages).filter((k) => P.pages[k].ready).sort(), ['console', 'easy', 'experiments', 'glossary', 'index', 'inspect', 'latency', 'monitor', 'trace']);
+eq('준비된 페이지 17개', Object.keys(P.pages).filter((k) => P.pages[k].ready).sort(), ['bypass', 'concepts', 'console', 'depth', 'easy', 'experiments', 'glossary', 'index', 'inspect', 'interview', 'latency', 'logs', 'monitor', 'platform', 'redis', 'system-design', 'trace']);
 eq('API 테스트는 가상 랩 페이지이고 꺼 두는 조작부가 없다', [P.pages.console.ready, P.pages.console.src, P.pages.console.hold], [true, 'sim', []]);
 eq('지연 분석은 기록 재생 페이지이고 꺼 두는 조작부가 없다', [P.pages.latency.ready, P.pages.latency.src, P.pages.latency.hold], [true, 'rec', []]);
 eq('모니터링은 기록 재생 페이지이고 꺼 두는 조작부가 없다', [P.pages.monitor.ready, P.pages.monitor.src, P.pages.monitor.hold], [true, 'rec', []]);
@@ -44,7 +46,7 @@ eq('2, 3회차 단계 id 는 2a부터 2g, 3a부터 3k', [P.rounds[1], P.rounds[2
 // 기록 파일에는 경로 검사와 같은 규칙(recFits, 틀의 {x} 는 비지 않은 마디 하나)으로 쿼리를 뗀 경로를 맞춘다.
 // pending 에 맞는 예시는 고를 수도 보낼 수도 없다. 그래서 pending 에 줄이 더해져 준비된 예시가 꺼지면 첫 시험이 실패한다
 const C = require('./check-lab-routes.js');
-const S = require('../js/lab-sim-pipeline.js'), R = require('../js/lab-rec-pipeline.js');
+const R = require('../js/lab-rec-pipeline.js');
 const PR = C.readPresets('js/lab-pipeline-ui.js', require('fs').readFileSync(require('path').join(__dirname, '..', 'js', 'lab-pipeline-ui.js'), 'utf8'));
 const bare = (p) => p.split('?')[0];
 const fitsAny = (rows, x) => rows.some(([m, p]) => C.recFits(m + ' ' + p, [[x.method, bare(x.path)]]));
@@ -108,11 +110,11 @@ eq('저장이 깨졌으면 빈 기록', L.read({ getItem: () => '{oops' }), { do
 const G2 = JSON.parse(JSON.stringify(G));
 G2.labs[0].rounds[0].steps = G2.labs[0].rounds[0].steps.filter((s) => s.page !== 'glossary');
 m = L.strip(G2, 'pipeline', 'glossary', prog([]));
-eq('회차 밖 페이지는 차례 모드', [m.mode, m.index, m.total, m.back.href], ['toc', 9, 9, 'lab-pipeline-index.html#sec-arch']);
+eq('회차 밖 페이지는 차례 모드', [m.mode, m.index, m.total, m.back.href], ['toc', 16, 17, 'lab-pipeline-index.html#sec-arch']);
 m = L.strip(G, 'pipeline', 'latency', prog([]));
-eq('1회차를 보는 중 지연 분석은 1회차 단계가 없어 차례 모드의 일곱째', [m.mode, m.index, m.total], ['toc', 7, 9]);
+eq('1회차를 보는 중 지연 분석은 1회차 단계가 없어 차례 모드의 열째', [m.mode, m.index, m.total], ['toc', 10, 17]);
 m = L.strip(G, 'pipeline', 'monitor', prog([]));
-eq('1회차를 보는 중 모니터링은 1회차 단계가 없어 차례 모드의 여덟째', [m.mode, m.index, m.total], ['toc', 8, 9]);
+eq('1회차를 보는 중 모니터링은 1회차 단계가 없어 차례 모드의 열한째', [m.mode, m.index, m.total], ['toc', 11, 17]);
 
 // 표지의 「가기」로 2회차에 들어간 뒤(setRound 로 흉내 낸다) 실험 페이지의 띠
 const stR = store(); L.setRound(stR, 'pipeline', 2);
@@ -142,8 +144,8 @@ m = L.strip(G, 'pipeline', 'glossary', prog(['1a', '1b', '1c', '1d', '1e']));
 eq('표지 링크는 단계가 없고 cover 표시가 있다', [m.next.label, m.next.cover, 'step' in m.next], ['표지의 회차 길잡이', true, false]);
 m = L.strip(G2, 'pipeline', 'glossary', prog(['1a', '1b']));
 eq('차례 모드의 돌아가기', [m.back.lab, m.back.step, m.back.label, m.back.href], ['파이프라인', '1-3', '예제 보내고 검증', 'lab-pipeline-experiments.html#exp-sample']);
-m = L.strip(G, 'pipeline', 'logs', prog([]));
-eq('준비 안 된 페이지의 차례 순서는 null', [m.mode, m.index, m.total], ['toc', null, 9]);
+m = L.strip(G, 'pipeline', 'flink', prog([]));
+eq('준비 안 된 페이지의 차례 순서는 null', [m.mode, m.index, m.total], ['toc', null, 17]);
 
 // 한 페이지의 단계를 다 끝내면 그 페이지의 마지막 단계가 지금 칸이다
 m = L.strip(G, 'pipeline', 'index', prog(['1a', '1d', '1e']));
@@ -426,6 +428,19 @@ function fakeDom() {
   return { El: El, Text: Text };
 }
 
+// 저장이 도중에 막히는 경우: 페이지를 열 때는 저장이 됐는데 나중에 쓰기가 실패해 storageOk 가 false 로 바뀐다.
+// 틀의 계산(storageLost)이 그때 저장 안내를 그리라고 답해야 한다. 처음부터 막힌 페이지는 열 때 이미 안내를 그렸으므로 다시 그리지 않는다.
+{
+  const quota = store();
+  const live = B.create({ lab: 'pipeline', engine: S, seed: SEED, storage: quota, wall: () => 1000 });
+  eq('쓰기가 되는 동안은 안내를 그리지 않는다', [live.info().storageOk, L.storageLost(true, live.info())], [true, false]);
+  quota.setItem = () => { throw new Error('quota'); };
+  live.request('POST', '/scenario/sample', null);
+  eq('쓰기가 실패해 storageOk 가 false 가 되면 안내를 그리라고 답한다', [live.info().storageOk, L.storageLost(true, live.info())], [false, true]);
+  eq('열 때부터 막혀 있던 페이지는 이미 안내를 그렸으므로 다시 그리지 않는다', L.storageLost(false, live.info()), false);
+  eq('대역이 없거나 값을 읽을 수 없으면 그리지 않는다', [L.storageLost(true, null), L.storageLost(true, {}), L.storageLost(true, { storageOk: null })], [false, false, false]);
+}
+
 // 페이지 하나를 가짜 DOM 에 차리고 틀을 돌린다. html 의 속성, 본문에 미리 둘 요소([태그, 속성, 자식...]), 저장소, 주소의 닻, 가상 랩 대역을 받는다.
 const shellSrc = require('fs').readFileSync(require('path').join(__dirname, '..', 'js', 'lab-shell.js'), 'utf8');
 function runShell(o) {
@@ -433,7 +448,7 @@ function runShell(o) {
   const HTML = 'http://www.w3.org/1999/xhtml';
   const build = (t) => { const [tag, attrs, ...kids] = t; const e = new El(tag, HTML); Object.keys(attrs).forEach((k) => e.setAttribute(k, attrs[k])); kids.forEach((k) => e.appendChild(typeof k === 'string' ? new Text(k) : build(k))); return e; };
   const html = build(['html', o.html, ['body', {}, ...o.body]]);
-  const body = html.kids[0], on = {}, reloads = { n: 0 };
+  const body = html.kids[0], on = {}, reloads = { n: 0 }, ticks = [];
   const hear = (box) => (type, fn) => { (box[type] = box[type] || []).push(fn); };
   const docOn = {};
   const doc = { documentElement: html, body: body, activeElement: body, readyState: 'complete', hidden: false, visibilityState: 'visible',
@@ -441,9 +456,9 @@ function runShell(o) {
     getElementById: (id) => html.querySelector('#' + id), querySelector: (sel) => html.querySelector(sel), querySelectorAll: (sel) => html.querySelectorAll(sel), addEventListener: hear(docOn) };
   const win = { document: doc, LabGuide: o.guide || G, LAB_BACKEND: o.backend, localStorage: o.storage,
     location: { search: '', hash: o.hash || '', href: 'http://lab.test/page.html', origin: 'http://lab.test', reload: () => { reloads.n += 1; } },
-    addEventListener: hear(on), setTimeout: () => 0, clearTimeout: () => {}, setInterval: () => 0, fetch: () => Promise.resolve({ ok: false }) };
+    addEventListener: hear(on), setTimeout: () => 0, clearTimeout: () => {}, clearInterval: () => {}, setInterval: (fn) => { ticks.push(fn); return 0; }, fetch: () => Promise.resolve({ ok: false }) };
   new Function('window', 'self', 'module', shellSrc)(win, win, undefined);
-  return { html: html, win: win, reloads: reloads, fire: (type) => (on[type] || []).forEach((fn) => fn({ type: type })),
+  return { html: html, win: win, reloads: reloads, tick: () => ticks.forEach((fn) => fn()), fire: (type) => (on[type] || []).forEach((fn) => fn({ type: type })),
     one: (sel) => html.querySelector(sel), all: (sel) => html.querySelectorAll(sel), text: (sel) => { const e = html.querySelector(sel); return e ? e.textContent : null; } };
 }
 const blocked = { getItem: () => null, setItem: () => { throw new Error('막힘'); }, removeItem: () => {} };
@@ -473,6 +488,21 @@ console.log('그리기 부분 — 표지와 랩 페이지의 안내 줄, 되돌�
   eq('저장이 처음부터 막힌 브라우저에서 되돌리기를 누르면 실패 안내 없이 새로 고친다', press(false, false), [1, 1, 0, 1]);
   eq('저장이 되다가 되돌린 상태를 저장하지 못하면 실패 안내를 보이고 새로 고치지 않는다', press(true, false), [1, 0, 1, 0]);
   eq('저장이 되면 되돌린 뒤 새로 고친다', press(true, true), [1, 1, 0, 0]);
+
+  // 저장이 도중에 막히면(용량 오류 등) 그 자리에서 저장 안내를 띄운다. 문구와 자리는 열 때부터 막혀 있던 경우와 같다(띠 바로 아래)
+  {
+    const b = backend(true, true), w = runShell({ html: expPage, body: labBody, storage: store(), backend: b });
+    w.tick();
+    eq('저장이 되는 동안은 저장 안내가 없다', w.all('.lab-note[data-notice="storage"]').length, 0);
+    b.ok = false;
+    w.tick(); w.tick();
+    const host = w.one('#lab-strip'), box = host.parentNode.kids.filter((k) => k.tagName);
+    eq('저장이 도중에 막히면 안내를 한 줄만 띄운다(문구는 그대로)', [w.all('.lab-note[data-notice="storage"]').length, w.text('.lab-note[data-notice="storage"]')], [1, G.notices.storage]);
+    eq('안내는 띠 바로 아래에 놓인다', box[box.indexOf(host) + 1].getAttribute('class'), 'lab-notes');
+    const c = runShell({ html: expPage, body: labBody, storage: blocked, backend: backend(false, false) });
+    c.tick();
+    eq('열 때부터 막힌 페이지는 안내가 한 줄이다', c.all('.lab-note[data-notice="storage"]').length, 1);
+  }
 
   // 회차 띠: 주소의 닻이 가리키는 단계가 지금 칸이고, 닻이 바뀌면(hashchange) 띠를 다시 그린다
   const st = store();

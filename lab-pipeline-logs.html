@@ -1,0 +1,789 @@
+<!DOCTYPE html>
+<html lang="ko" data-theme="light" data-lab="pipeline" data-lab-page="logs">
+
+<head><script>(function(){try{var d=document.documentElement,t=localStorage.getItem('theme')||'light';d.setAttribute('data-theme',t);}catch(e){}if(location.search.indexOf('embed=1')>-1)document.documentElement.classList.add('is-embed');})();</script>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>로그 — 파이프라인 랩 — Ad Tech Blog</title>
+  <meta name="description" content="추천과 광고 시스템의 로그 4가지를 누가 남기고 어디에 쌓이며 누가 읽는지, 그 가운데 어떤 일이 모델 팀의 몫인지를 정리합니다.">
+  <link rel="icon" type="image/svg+xml" href="favicon.svg">
+  <link rel="stylesheet" href="css/style.css">
+  <link rel="stylesheet" href="css/lab-shell.css">
+  <link rel="stylesheet" href="css/lab-pipeline.css">
+<style>
+  /* 로그 페이지 전용 — 그림과 범례. 랩 CSS 와 겹치지 않게 lg- 를 붙였다. 색은 원본 토큰 CSS 의 이름 그대로 */
+  .lab-doc .lg-legend{display:flex;flex-wrap:wrap;gap:10px 22px;margin:18px 0 0;padding-top:14px;border-top:1px solid var(--hair2);font-size:14.5px;color:var(--ink2)}
+  .lab-doc .lg-legend span{display:inline-flex;align-items:center;gap:8px}
+  .lab-doc .lg-sw{display:inline-block;width:26px;height:0;border-top:2px solid var(--ink2)}
+  .lab-doc .lg-sw.a{border-top-color:var(--a)}
+  .lab-doc .lg-sw.b{border-top:2.4px solid var(--b)}
+  .lab-doc .lg-sw.c{border-top:2px dashed var(--c)}
+  .lab-doc .lg-sw.own{width:30px;height:14px;border:1px solid var(--ink2);background:var(--card)}
+  .lab-doc .lg-fig{overflow-x:auto;margin:32px 0 18px}
+  .lab-doc .lg-fig svg{display:block;width:100%;max-width:1180px;height:auto;margin:0 auto}   /* 차례가 열린 1024px(본문 약 740px)에서도 그림 전체가 한 화면에 들어오게 최소 폭을 두지 않는다 */
+  .lab-doc .lg-cap{margin:0 0 32px;color:var(--ink2);font-size:15px;line-height:1.65;text-align:center}
+  .lab-doc .lg-fig svg text{font-family:var(--font-sans)}
+  .lab-doc .lg-fig svg text.lg-tk,.lab-doc .lg-fig svg text.lg-tkb{font-family:var(--font-mono);white-space:pre}   /* 위 규칙보다 구체적이어야 고정폭 글꼴이 걸린다 */
+  .lab-doc .lg-tt{font-size:15px;font-weight:750;fill:var(--ink)}
+  .lab-doc .lg-ts{font-size:12.5px;fill:var(--ink2)}
+  .lab-doc .lg-tk{font-family:var(--font-mono);font-size:12px;fill:var(--ink2)}
+  .lab-doc .lg-tkb{font-family:var(--font-mono);font-size:12px;fill:var(--b);font-weight:700}
+  .lab-doc .lg-lbl{font-size:12.5px;fill:var(--ink2)}
+  .lab-doc .lg-lbl.a{fill:var(--a);font-weight:700}
+  .lab-doc .lg-lbl.b{fill:var(--b);font-weight:750}
+  .lab-doc .lg-lbl.big{font-size:14px;font-weight:750;fill:var(--ink)}
+  .lab-doc .lg-cb-f{fill:var(--card);stroke:var(--ink);stroke-width:1.4}
+  .lab-doc .lg-cb-t{fill:var(--sunk);stroke:var(--ink);stroke-width:1.4}
+  .lab-doc .lg-cb-s{fill:var(--hair);stroke:var(--ink);stroke-width:1.4}
+  .lab-doc .lg-cube.a .lg-cb-f{stroke:var(--a)} .lab-doc .lg-cube.a .lg-cb-t{fill:var(--a-bg);stroke:var(--a)} .lab-doc .lg-cube.a .lg-cb-s{fill:var(--a-bd);stroke:var(--a)}
+  .lab-doc .lg-cube.c .lg-cb-f{stroke:var(--c)} .lab-doc .lg-cube.c .lg-cb-t{fill:var(--c-bg);stroke:var(--c)} .lab-doc .lg-cube.c .lg-cb-s{fill:var(--c-bd);stroke:var(--c)}
+  .lab-doc .lg-ln{fill:none;stroke:var(--ink2);stroke-width:1.6}
+  .lab-doc .lg-ln.a{stroke:var(--a);stroke-width:1.8}
+  .lab-doc .lg-ln.b{stroke:var(--b);stroke-width:2.2}
+  .lab-doc .lg-ln.c{stroke:var(--c);stroke-width:1.6;stroke-dasharray:6 5}
+  .lab-doc .lg-ln.dash{stroke-dasharray:7 5}
+  .lab-doc .lg-mk-n{fill:var(--ink2)} .lab-doc .lg-mk-a{fill:var(--a)} .lab-doc .lg-mk-b{fill:var(--b)} .lab-doc .lg-mk-c{fill:var(--c)}
+  .lab-doc .lg-chip rect{fill:var(--b-bg);stroke:var(--b-bd)}
+  .lab-doc .lg-chip text{font-family:var(--font-mono);font-size:11.5px;fill:var(--b);font-weight:650}
+  .lab-doc .lg-chip.own rect{fill:var(--card);stroke:var(--ink2)}
+  .lab-doc .lg-chip.own text{font-family:var(--font-sans);font-size:11.5px;fill:var(--ink);font-weight:650}
+  .lab-doc .lg-rec{fill:var(--card);stroke:var(--ink2);stroke-width:1.3}
+  .lab-doc .lg-rec.b{stroke:var(--b);stroke-width:1.8}
+  .lab-doc .lg-rec.c{stroke:var(--c);stroke-dasharray:7 5}
+  .lab-doc .lg-rec-h{fill:var(--sunk)}
+  .lab-doc .lg-rec-h.b{fill:var(--b-bg)}
+  .lab-doc .lg-band{fill:var(--a-bg);stroke:var(--a-bd)}
+  .lab-doc .lg-axis{stroke:var(--ink2);stroke-width:1.2}
+  .lab-doc .lg-tick{stroke:var(--ink3);stroke-width:1}
+  .lab-doc .lg-row{stroke:var(--hair);stroke-width:1}
+  .lab-doc .lg-imp{fill:var(--card);stroke:var(--ink);stroke-width:1.4}
+  .lab-doc .lg-clk{fill:var(--b);stroke:var(--card);stroke-width:2}
+  .lab-doc .lg-clk.late{fill:var(--card);stroke:var(--b);stroke-width:2}
+  .lab-doc .lg-badge circle{fill:var(--ink);stroke:var(--card);stroke-width:2}
+  .lab-doc .lg-badge text{font-size:12.5px;font-weight:800;fill:var(--paper);font-family:var(--font-mono)}
+  .lab-doc .lg-dot{fill:var(--b);stroke:var(--card);stroke-width:2}
+  .lab-doc pre.lg-code{margin:14px 0 16px;padding:16px 18px;background:var(--sunk);overflow-x:auto;font-family:var(--font-mono);font-size:14px;line-height:1.7;color:var(--ink);white-space:pre;tab-size:2}
+  .lab-doc pre.lg-code .lg-k{color:var(--b);font-weight:700}
+  .lab-doc .lg-src li{margin:0 0 12px;font-size:15px;line-height:1.65}
+  /* 긴 설명이 든 둘째 칸은 차례가 열린 1024px(본문 약 740px)에서도 한 줄 20자 넘게 */
+  .lab-doc table.lg-w2 td:nth-child(2){min-width:360px}
+  @media (prefers-reduced-motion: reduce){.lab-doc .lg-dot{display:none}}
+/* 블로그 판: 좁은 화면에서 그림이 880px 아래로 줄지 않게 한다 */
+@media (max-width:900px){.lab-doc .lg-fig svg{min-width:880px}}
+</style>
+</head>
+
+<body>
+  <header>
+    <nav>
+      <a href="index.html" class="logo">AdTech Blog</a>
+      <div class="nav-content">
+        <div class="nav-actions">
+          <a href="posts-browse.html" class="btn-demo">Posts</a>
+          <a href="topics.html" class="btn-demo">주제별</a>
+          <a href="ecosystem.html" class="btn-demo">Ecosystem</a>
+          <a href="demos.html" class="btn-demo">데모</a>
+          <a href="ml-track.html" class="btn-demo btn-ml">▸ ML 트랙</a>
+          <a href="labs.html" class="btn-demo btn-ml btn-demo-active">▸ 랩</a>
+          <button id="theme-toggle" class="theme-toggle" aria-label="테마 선택"></button>
+        </div>
+      </div>
+    </nav>
+  </header>
+  <div id="lab-strip"></div>
+
+  <main class="lab-doc wrap plain">
+
+<section class="panel">
+  <h2>로그 <span class="no">남기는 곳, 쌓이는 곳, 읽는 곳과 맡는 팀</span></h2>
+  <p class="say lead"><b>추천과 광고 시스템의 로그 4가지는 남기는 서버도, 코드를 쓰는 팀도 다르고, 쌓이는 저장소는 학습 데이터가 되는 3가지(Kafka → 레이크)와 운영 로그와 지표(로그 저장소, Prometheus)로 나뉩니다.</b> 이벤트 로그는 사용자가 한 일을, 노출 로그는 화면에 무엇이 나갔는지를, 후보 로그는 모델이 후보마다 매긴 점수를, 운영 로그와 지표는 서버가 제대로 돌았는지를 적습니다. 이 가운데 앞의 3가지는 모아서 학습 데이터를 만들고 운영 로그와 지표는 장애를 찾고 지연을 보는 데 씁니다.</p>
+  <p>광고 시스템에서 요청이 지나는 서버는 3개입니다. 앞단의 광고 서버가 앱의 요청을 받아 뒷단의 추천 서버에 후보를 물으면 추천 서버는 모델 API에 점수를 물어 후보와 점수를 광고 서버에 돌려줍니다. 광고 서버는 그 점수로 경매를 하고 자동입찰, 노출 제한, 과금을 적용해 화면에 나갈 광고를 최종으로 정하므로, 노출 로그는 이 최종 목록을 아는 광고 서버가 남깁니다. 후보 로그는 추천 서버가 남기고 여기에는 추천 서버가 점수를 매긴 후보가 전부 들어갑니다. 광고가 없는 추천 서비스에는 광고 서버 자리가 없으므로 최종 목록을 정하는 일과 노출 로그를 남기는 일을 추천 서버가 함께 맡습니다.</p>
+  <p class="hint"><b>이 랩의 전제</b>: 이 랩에는 광고 서버가 따로 없어서 <code>/model-api/v0/serve/show</code> 하나가 추천 서버의 일(후보를 모아 모델에 점수를 묻는 일)과 광고 서버의 일(최종 목록을 정하고 노출 로그를 남기는 일)을 함께 맡습니다. 경매와 자동입찰 단계 없이 정렬 점수 <code>qi</code>로 고른 위 k편이 그대로 화면에 나간다고 봅니다. 그래서 이 엔드포인트는 노출 로그를 남기고 후보 로그는 따로 남기지 않습니다.</p>
+  <div class="lg-legend">
+    <span><i class="lg-sw a"></i>파랑 화살표 = 요청과 응답</span>
+    <span><i class="lg-sw b"></i>빨간 길과 점 = 학습 데이터가 되는 로그</span>
+    <span><i class="lg-sw c"></i>회색 점선 = 운영 로그와 지표</span>
+    <span><i class="lg-sw own"></i>상자 맨 아래 칸 = 코드를 쓰거나 운영하는 팀</span>
+  </div>
+  <div class="lg-fig" id="f1"></div>
+  <p class="lg-cap">그림의 위 줄은 요청이 지나는 서버이고 아래 줄은 로그가 쌓이는 곳입니다. 광고가 없는 추천 서비스라면 위 줄의 광고 서버 자리가 비고 추천 서버가 노출 로그까지 남깁니다. 상자 맨 아래 칸의 팀 이름은 흔한 역할 분담을 예로 적은 것이며 회사마다 다릅니다.</p>
+  <div class="tw"><table>
+    <thead><tr><th>로그</th><th>적는 내용</th><th>남기는 곳</th><th>쌓이는 곳</th><th>읽는 곳</th></tr></thead>
+    <tbody>
+      <tr><td><b>이벤트 로그</b></td><td>재생, 멈춤, 클릭처럼 사용자가 한 일<br>누가, 무엇을, 언제</td><td>앱. 코드는 앱 개발이 씁니다</td><td>Kafka → 레이크</td><td>피처 계산, 학습 데이터의 라벨, 분석</td></tr>
+      <tr><td><b>노출 로그</b></td><td>어떤 광고나 영상을 누구에게 몇 번째 자리로 보여 줬는지<br>모델 버전과 bypass 값</td><td>최종 목록을 정한 서버<br>광고는 광고 서버, 광고가 없는 추천은 추천 서버</td><td>Kafka → 레이크</td><td>학습 데이터의 행, 클릭률 리포트, 광고 과금</td></tr>
+      <tr><td><b>후보 로그</b></td><td>추천 서버가 점수를 매긴 모든 후보와 그 점수, 모델 버전<br>화면에 나가지 않은 후보도 적습니다</td><td>추천 서버. 코드는 추천 서빙 개발이 씁니다</td><td>Kafka → 레이크</td><td>점수 분포 분석, 오프라인 평가, 학습 데이터의 피처</td></tr>
+      <tr><td><b>운영 로그와 지표</b></td><td>요청 한 건마다 상태 코드, 걸린 시간, 오류 내용<br>지표는 초당 요청 수나 지연 같은 숫자</td><td>모든 서버. 각 서버를 만든 팀이 씁니다</td><td>Elasticsearch, Loki 같은 로그 저장소<br>지표는 Prometheus</td><td>개발자, 대시보드, 알림</td></tr>
+    </tbody>
+  </table></div>
+  <p class="hint"><b>표 읽는 법</b>: 「남기는 곳」과 「읽는 곳」이 같은 줄이 없다는 점은 로그를 남기는 팀과 그 로그로 일하는 팀이 서로 다르다는 뜻이고, 그래서 어떤 칸을 남길지 미리 정해 둔 문서(로그 정의)가 두 팀 사이의 약속이 됩니다.</p>
+</section>
+
+<section class="panel" id="sec-lab">
+  <h2>이 랩의 로그 <span class="no">지금까지 페이지에 나온 로그와 쓰는 곳, 쌓이는 곳, 읽는 곳</span></h2>
+  <p class="sec-desc"><b>실무라면 여러 팀이 따로 남길 로그를 이 랩에서는 거의 cp-api 한 곳이 남깁니다</b></p>
+  <p>이 랩에는 앱이 따로 없어서 화면의 버튼이 앱 역할을 대신하고 그 버튼이 부르는 추천 API(cp-api)가 이벤트를 받아 Kafka로 보냅니다. 추천 서버와 광고 서버의 역할 역시 같은 cp-api 안의 <code>/model-api/v0/serve/show</code>가 함께 맡습니다(맨 위의 이 랩의 전제). 그래서 실무라면 앱 개발, 광고 서빙 개발, 추천 서빙 개발이 따로 남길 로그를 이 랩에서는 cp-api가 모두 남기며, 처리기와 Flink와 배치는 그 로그를 읽어 피처와 레이크 테이블을 만듭니다. 첫 표에서 로그 이름 아래에 달린 링크를 누르면 그 로그를 자세히 다룬 페이지로 갑니다.</p>
+  <div class="tw"><table>
+    <thead><tr><th>학습 데이터가 되는 로그</th><th>쓰는 곳</th><th>줄 하나에 든 값</th><th>쌓이는 곳</th><th>읽는 곳</th></tr></thead>
+    <tbody>
+      <tr><td><b>재생 이벤트</b><br><a href="lab-pipeline-trace.html">이벤트 추적</a>, <a href="lab-pipeline-inspect.html">저장소 조회</a></td><td>cp-api의 <code>POST /events</code><br>화면 버튼이 앱 역할을 합니다</td><td>event_id, user_id, video_id, action, ts, sent_at</td><td>Kafka <code>play_events</code>(7일 보관)<br>→ 레이크 <code>play_events</code></td><td>처리기와 Flink가 읽어 피처로 집계합니다<br>배치는 레이크로 내려 학습에 씁니다</td></tr>
+      <tr><td><b>노출 로그</b><br><a href="lab-pipeline-contract.html#sec-logs">모델 API 스펙</a>, <a href="lab-pipeline-bypass.html#lab">API Bypass</a></td><td>cp-api의 <code>POST /model-api/v0/serve/show</code><br>추천 서버 역할과 광고 서버 역할을 같이 맡습니다</td><td>impression_id, request_id, 사용자, 영상, position(맨 위가 0), 점수, 모델 버전, bypass, ts</td><td>Kafka <code>impressions</code>, Redis <code>contract:impressions</code>(최근 5000줄)<br>→ 레이크 <code>impressions</code></td><td>버킷별 성능(<code>/model-api/v0/serve/eval</code>)<br>배치의 model_eval 단계</td></tr>
+      <tr><td><b>클릭률 실험의<br>노출 로그와 클릭 로그</b><br><a href="lab-pipeline-features.html#sec-ctr-gate">피처와 학습 데이터</a>, <a href="lab-pipeline-batch.html#sec-ope">배치 파이프라인</a></td><td>cp-api의 <code>POST /ctr/simulate</code><br>실험에 쓸 노출과 클릭을 만들어 냅니다</td><td>노출: impression_id, 사용자, 영상, position(맨 위가 1), ts, 피처 6개<br>클릭: impression_id, ts</td><td>Kafka <code>ctr_impressions</code>, <code>ctr_clicks</code><br>→ 레이크 <code>ctr_trainset</code></td><td>배치가 impression_id를 기준으로 조인합니다<br>클릭률 모델 학습, 오프라인 평가</td></tr>
+    </tbody>
+  </table></div>
+  <p class="hint"><b>표 읽는 법</b>: 세 로그는 모두 Kafka에 먼저 쌓였다가 배치가 날짜별 레이크 폴더로 내립니다. Kafka는 7일이 지난 기록을 지우기 때문에 그보다 오래된 기록은 레이크에서 찾습니다. 다만 serve/show의 노출 로그는 Redis 사본(최근 5000줄, 만료 없음)에도 남아서 7일이 지난 줄도 최근 5000줄 안에 들면 볼 수 있습니다.</p>
+  <p class="hint"><b>두 노출 로그의 자리 기준</b>: 같은 맨 위 자리를 serve/show의 <code>position</code>은 0으로, 클릭률 실험의 <code>position</code>은 1로 적습니다. 두 로그를 만든 코드가 서로 달라 생긴 차이이며 로그 하나 안에서는 기준이 하나뿐이라 학습과 집계에는 문제가 되지 않습니다. 두 로그를 합쳐 자리별 클릭률을 내면 한 칸씩 밀리므로, 실무에서는 로그 스펙에 「맨 위가 0」처럼 기준을 한 줄 적어 두고 모든 서버가 그 기준대로 남깁니다.</p>
+  <div class="tw"><table>
+    <thead><tr><th>운영 로그, 지표, 처리 기록</th><th>쓰는 곳</th><th>담긴 값</th><th>쌓이는 곳</th><th>보는 곳</th></tr></thead>
+    <tbody>
+      <tr><td><b>접근 로그</b></td><td>컨테이너마다 웹 서버(uvicorn, BentoML)</td><td>메서드, 경로, 상태 코드<br>모델 서버가 남기는 줄에는 걸린 시간, trace, span도 들어 있습니다</td><td>컨테이너 표준 출력(<code>podman logs</code>)</td><td>사람이 직접 봅니다</td></tr>
+      <tr><td><b>API 요청 기록</b></td><td>cp-api의 지연 측정 미들웨어</td><td>시각, 메서드, 경로, 상태 코드, ms<br>응답마다 <code>X-Response-Time-ms</code> 머리글이 붙습니다</td><td>cp-api 메모리(최근 30건, 지연 5000건)<br>다시 뜨면 사라집니다</td><td><a href="lab-pipeline-index.html">개요</a>의 API 상자, <a href="lab-pipeline-console.html">API 테스트</a></td></tr>
+      <tr><td><b>지표</b></td><td>cp-api와 모델 서버의 <code>/metrics</code></td><td>요청 지연 분포, 추천 출처별 수, Kafka lag 같은 숫자</td><td>Prometheus(5초마다 수집, 2일 보관)</td><td><a href="lab-pipeline-monitor.html">모니터링</a>, Grafana, 알림 7개</td></tr>
+      <tr><td><b>DLQ</b></td><td>처리기</td><td>읽지 못한 메시지의 원문, 이유, 파티션, 오프셋</td><td>Kafka <code>play_events_dlq</code>, Redis 사본</td><td><a href="lab-pipeline-inspect.html">저장소 조회</a>, <a href="lab-pipeline-experiments.html">실험</a></td></tr>
+      <tr><td><b>카탈로그 변경 기록</b></td><td>Postgres 트리거, 인덱서가 Kafka로 중계</td><td>바뀐 영상 ID와 upsert 또는 delete</td><td>Postgres <code>catalog_outbox</code> → Kafka <code>catalog_changes</code></td><td><a href="lab-pipeline-serving.html#sec-ann">추천 서빙</a>의 ANN 후보 검색</td></tr>
+      <tr><td><b>처리 기록</b></td><td>처리기, Flink, 배치, 학습</td><td>방금 처리한 이벤트, 카운터, 단계별 진행 줄</td><td>피처 Redis(<code>recent:processed</code>, <code>stat</code>, <code>fl:*</code>, <code>batch:log</code>, <code>model:log</code>)</td><td>개요, Flink, 배치, 학습 화면</td></tr>
+    </tbody>
+  </table></div>
+  <p class="hint"><b>표 읽는 법</b>: 이 표의 기록은 학습이 아니라 장애를 찾거나 화면을 그리는 데 쓰며 보관 기간도 짧습니다.</p>
+  <p>아래는 세 로그에 실제로 남은 줄이며 칸이 많은 줄은 일부만 옮겼습니다. 유진의 재생 이벤트는 Kafka의 보관 기간 7일이 지나서 지금은 레이크에만 남아 있습니다.</p>
+<pre class="lg-code"><span class="lg-k">재생 이벤트</span>  레이크 play_events
+{"event_id": "f39-m09-1793261917-PAUSE-4f47", "user_id": "f39", "video_id": "m09", "action": "PAUSE", "ts": 1793261917}
+
+<span class="lg-k">노출 로그</span>  Kafka impressions, 파티션 2, 오프셋 0
+{"impression_id": "35eab2220e47-0", "request_id": "35eab2220e47", "user_id": "f39", "video_id": "v0050", "position": 0,
+ "p_play": 0.449083, "p_complete": 0.384734, "qi": 0.384734, "model_version": "two-tower-v3",
+ "bypass": "{\"exp\":\"rank-qi-01\",\"bucket\":\"B\",\"qi\":\"p_complete\",…}", "ts": 1794310972}
+
+<span class="lg-k">클릭 로그</span>  Kafka ctr_clicks
+{"impression_id": "s72370-1794372370-112-2", "user_id": "f39", "ts": 1794370500}</pre>
+  <p>재생 이벤트는 유진이 SNL(m09)을 멈춘 한 건이고 노출 로그는 유진에게 보여 준 3편 가운데 첫 자리에 놓인 v0050의 줄입니다. 클릭 로그에는 사용자를 빼면 노출 ID와 시각만 있으므로 어느 영상을 눌렀는지는 노출 로그에서 같은 노출 ID를 찾아봐야 알 수 있습니다. 이 노출 ID로 찾은 노출은 dra04였고 클릭은 노출 95초 뒤에 들어왔습니다.</p>
+
+  <h3>실무와 다른 점</h3>
+  <ul class="qf-list">
+    <li><b>광고 서버와 후보 로그</b>: 이 랩에는 광고 서버가 따로 없으므로 <code>/model-api/v0/serve/show</code>가 최종 목록을 정하는 일까지 맡아 노출 로그를 남깁니다. 그래서 추천 서버가 남길 후보 로그가 따로 없으며 점수만 매기고 보여 주지 않은 후보의 점수는 어디에도 기록되지 않습니다.</li>
+    <li><b>노출 로그의 Redis 사본</b>: 실무의 로그 경로는 Kafka(또는 로그 수집기) 하나인데, 이 랩은 화면이 Kafka를 읽지 않고 최근 줄을 바로 꺼내 보게 하려고 같은 줄을 Redis 리스트에도 넣습니다. 여기에는 Kafka가 잠깐 멈춰도 노출 줄이 남게 하려는 목적도 있습니다(<a href="#sec-walk">serve/show 요청 하나</a>의 6번).</li>
+    <li><b>추천 결과의 로그</b>: <code>/recommend</code>가 보여 준 목록과 점수는 로그로 남지 않고 30초 동안 유지되는 캐시와 Prometheus 카운터(<code>recommend_total</code>)만 남습니다. 노출 로그를 쓰는 곳은 <code>/model-api/v0/serve/show</code> 하나뿐입니다.</li>
+    <li><b>노출 ID가 돌아오지 않음</b>: 모델 API 스펙 페이지의 재생 버튼이 <code>/events</code>에 보내는 값은 사용자, 영상, 행동뿐입니다. 그래서 노출에 라벨을 붙일 때는 노출 ID 대신 같은 사용자가 같은 영상을 노출 뒤에 재생한 기록을 찾고 배치는 노출 뒤 24시간을 봅니다. 노출 ID로 조인하는 곳은 클릭률 실험뿐입니다(아래 <a href="#sec-join">노출과 클릭의 조인</a>).</li>
+    <li><b>노출 로그에 없는 값</b>: 이 랩의 노출 로그에는 점수를 낼 때 쓴 피처, 요청의 컨텍스트, 보여 주지 않은 후보, 그 영상이 뽑힐 확률(노출 확률)이 적혀 있지 않습니다. 이 가운데 노출 확률이 없어서 <a href="lab-pipeline-batch.html#sec-ope">배치 페이지의 오프라인 평가</a>는 이 노출 로그를 IPS로 가중하지 못합니다. 클릭률 실험의 노출 로그만 피처를 같이 적습니다(아래 <a href="#sec-featlog">피처 로그</a>).</li>
+    <li><b>요청 ID와 trace ID</b>: 추천 API(cp-api)의 접근 로그에는 요청 ID와 걸린 시간이 적히지 않습니다. 모델 서버의 접근 로그에는 걸린 시간과 trace ID가 있지만 추천 API가 trace ID를 넘겨 주지 않아 두 서버의 로그가 한 요청으로 이어지지 않습니다(아래 <a href="#sec-api">API 요청과 응답의 로그</a>).</li>
+    <li><b>예측마다의 로그</b>: 모델 서버는 예측 한 건마다 로그를 남기지 않으며 메모리 통계와 지표, 접근 로그가 기록의 전부입니다.</li>
+  </ul>
+</section>
+
+<section class="panel" id="sec-api">
+  <h2>API 요청과 응답의 로그 <span class="no">응답 하나에서 남는 기록 3가지와 남기지 않는 값</span></h2>
+  <p class="sec-desc"><b>API 응답 하나를 로그로 남길 때는 본문을 통째로 넣지 않고 접근 로그, 노출 로그, 디버그 로그 3가지로 나눕니다</b></p>
+  <p>로그를 처음 설계할 때는 「API 응답을 그대로 로그에 넣으면 되지 않을까」라는 생각이 자주 나오지만, 응답 본문을 통째로 남기면 장애를 볼 때 필요한 값과 학습에 필요한 값, 어디에도 쓰지 않는 값이 한 줄에 뒤섞입니다. 장애를 볼 때는 상태 코드와 걸린 시간만 있으면 되고 학습에는 무엇을 몇 번째 자리에 어떤 점수로 보여 줬는지가 있어야 합니다. 영상 제목이나 썸네일 주소처럼 화면을 그리는 데만 쓰는 값은 그 어느 쪽에도 쓰이지 않습니다. 게다가 학습에 꼭 필요한 값 가운데 일부(점수를 낼 때 쓴 피처, 점수만 내고 보여 주지 않은 후보)는 응답 본문에 아예 들어 있지 않습니다. 그래서 응답 하나를 두고도 장애를 볼 때 쓰는 접근 로그, 학습에 쓰는 노출 로그, 오류를 조사할 때만 남기는 디버그 로그를 각각 따로 만듭니다.</p>
+  <div class="lg-fig" id="f2"></div>
+  <p class="lg-cap">유진(f39)의 요청 하나(요청 ID <code>35eab2220e47</code>)가 이 랩에 남긴 기록을 그렸습니다. 이 랩에서는 cp-api가 추천 서버와 광고 서버 역할을 함께 하므로 노출 로그도 cp-api가 남깁니다. 노출 로그 3줄에는 응답의 <code>shown</code> 목록과 같은 값이 들어가며 점수만 매기고 보여 주지 않은 47편과 그때 쓴 피처는 어디에도 남지 않습니다. 접근 로그 줄은 uvicorn의 기본 모양 그대로이고 IP와 포트는 줄여서 적었습니다.</p>
+  <div class="tw"><table>
+    <thead><tr><th>기록</th><th>만드는 곳</th><th>담는 값</th><th>담지 않는 값</th><th>가는 곳</th></tr></thead>
+    <tbody>
+      <tr><td><b>1. 접근 로그</b><br>access log</td><td>웹 서버나 게이트웨이가<br>요청이 끝날 때마다 자동으로</td><td>시각, 메서드와 경로, 상태 코드, 걸린 시간, 요청 ID</td><td>요청과 응답 본문</td><td>로그 저장소</td></tr>
+      <tr><td><b>2. 노출 로그</b></td><td>최종 목록을 정한 서버가<br>응답을 보내는 그 순간에</td><td>노출 ID, 사용자, 영상, 자리, 점수, 모델 버전<br>필요하면 점수를 낼 때 쓴 피처</td><td>화면을 그리는 데만 쓰는 값</td><td>Kafka → 레이크</td></tr>
+      <tr><td><b>3. 디버그 로그</b></td><td>서버 코드가 오류 난 요청이나<br>표본으로 뽑힌 요청에만</td><td>요청과 응답 본문<br>개인정보는 지우거나 마스킹한 값</td><td>세션 ID, 접근 토큰, 비밀번호</td><td>로그 저장소, 짧게 보관</td></tr>
+    </tbody>
+  </table></div>
+  <p class="hint"><b>표 읽는 법</b>: 본문을 담는 기록은 셋째 줄의 디버그 로그 하나뿐이며 그마저도 모든 요청이 아니라 일부 요청만 남깁니다. 학습에 쓰는 기록은 둘째 줄의 노출 로그로, 응답 본문에서 고른 값과 응답에 없던 값(점수를 낼 때 쓴 피처)을 함께 적습니다.</p>
+  <p>노출 로그는 게이트웨이가 오가는 응답 본문을 가로채 만드는 것이 아니라, 최종 목록을 정한 바로 그 서버가 응답을 보내기 직전이나 직후에 만듭니다. 응답을 만든 서버가 그 값을 아직 메모리에 들고 있을 때 필요한 칸만 골라 적는다는 점에서 「응답을 바로 로그로 넣는다」와 다릅니다. 다음 절(<a href="#sec-walk">serve/show 요청 하나</a>)에서는 이 과정을 유진의 요청 하나로 한 단계씩 따라갑니다.</p>
+
+  <h3>운영 로그는 표준 출력으로</h3>
+  <p>접근 로그와 오류 로그 같은 운영 로그는 서버가 로그 파일을 직접 관리하지 않고 표준 출력(stdout)에 쓰는 경우가 흔합니다. Twelve-Factor App의 로그 항목에는 앱이 로그 파일을 쓰거나 관리하지 말고 이벤트 스트림을 표준 출력에 쓰기만 하라는 지침이 있습니다. 로그를 모아 저장소로 보내는 일은 실행 환경이 맡으므로 서버 코드를 바꾸지 않고도 로그가 가는 저장소를 바꿀 수 있습니다.</p>
+  <p>이 랩의 컨테이너도 운영 로그를 표준 출력에 씁니다. 원본 랩의 터미널에서 <code>podman logs cp-api</code>로 보는 줄은 uvicorn의 접근 로그이며 <code>INFO: (IP:포트) - "GET /metrics HTTP/1.1" 200 OK</code> 모양으로 찍힙니다. 이 줄에는 걸린 시간도 요청 ID도 없고, 걸린 시간은 cp-api가 응답마다 붙이는 <code>X-Response-Time-ms</code> 머리글과 메모리에 있는 최근 요청 기록(<a href="lab-pipeline-index.html">개요</a> 페이지의 API 상자)에서 봅니다. 처리기, 인덱서, 배치도 진행 상황을 알리는 줄을 표준 출력에 찍습니다.</p>
+
+  <h3>요청 ID와 trace ID</h3>
+  <p>요청 ID는 요청 한 번에 하나씩 붙이는 고유 번호로, 같은 요청을 여러 로그에서 찾을 수 있게 해 줍니다. 같은 요청 ID를 접근 로그, 노출 로그, 오류 로그에 적어 두면 「유진의 그 요청이 왜 느렸나」를 세 저장소에서 같은 값 하나로 찾아볼 수 있습니다. 요청이 서버 여러 대를 거쳐 갈 때는 OpenTelemetry처럼 로그 한 건마다 trace ID와 span ID를 함께 적어 로그와 분산 추적을 연결합니다. trace ID는 요청 하나가 지나가는 모든 서버에서 같은 값이고 span ID는 그 가운데 서버 한 곳에서 일어난 작업 하나를 가리킵니다.</p>
+  <p>이 랩에서 요청 ID를 만드는 곳은 <code>/model-api/v0/serve/show</code> 하나뿐이고 trace ID는 모델 서버(BentoML)의 접근 로그에만 있습니다. 모델 서버는 요청마다 trace와 span을 새로 만들어 줄 끝에 <code>trace=c85d649d…, span=d0d69958…, sampled=0</code>처럼 적습니다. 그런데 추천 API는 trace ID를 머리글(<code>traceparent</code>)로 넘겨 주지 않기 때문에 이 trace가 추천 API 쪽 요청과 이어지지 않습니다. 여러 서버의 로그가 한 요청으로 이어지려면 요청을 처음 받은 서버가 trace ID를 만들고 다음 서버를 부를 때마다 그 값을 머리글로 넘겨야 합니다.</p>
+
+  <h3>본문은 표본만, 개인정보는 빼고</h3>
+  <p>응답 본문을 통째로 봐야 하는 때는 오류를 조사할 때입니다. 이때도 모든 요청이 아니라 오류가 난 요청이나 일정 비율의 표본만 골라 남기고 보관 기간도 짧게 둡니다. OWASP의 로깅 지침은 세션 ID, 접근 토큰, 비밀번호, 민감한 개인정보를 로그에 그대로 남기지 말라고 적고 있으며, 이런 값은 지우거나 마스킹하거나 해시나 암호화로 바꿔서 남깁니다. 학습용 노출 로그도 마찬가지라서 사용자 ID는 내부 ID나 해시로 적습니다.</p>
+  <p>이 랩은 본문을 로그로 남기지 않으며, 필요할 때 모델 API에 <code>?debug=1</code>을 붙여 부르면 모델이 받은 사용자 입력(컨텍스트와 시청 히스토리)이 응답에 같이 담겨 돌아옵니다. <a href="lab-pipeline-console.html#sec-debug">API 테스트 페이지의 디버그 모드</a>가 이 방식을 씁니다. 이렇게 받은 값은 로그가 아니라 그 순간의 응답이라서 지난 요청의 값은 다시 볼 수 없습니다.</p>
+</section>
+
+<section class="panel" id="sec-walk">
+  <h2>serve/show 요청 하나 <span class="no">요청, 점수, bypass, 응답, 노출 로그, Kafka와 Redis</span></h2>
+  <p class="sec-desc"><b>유진(f39)의 실제 요청 하나를 단계별로 따라가며 무엇을 적고 무엇을 적지 않는지 봅니다</b></p>
+  <p>예시로 따라갈 요청은 11월 10일 20시 42분에 유진에게 영상 3편을 보여 준 <code>35eab2220e47</code>이고, 아래 JSON과 숫자는 이 랩의 Kafka와 Redis에 실제로 남은 값입니다. 맨 위의 전제대로 이 랩에서는 <code>/model-api/v0/serve/show</code> 하나가 모델 API, 추천 서버, 광고 서버의 일을 차례로 다 하며 실무라면 세 서버 사이를 오갈 값을 이 엔드포인트 안에서 넘깁니다. 코드에도 「여기까지가 모델 API의 응답」, 「여기부터 추천 서버의 일」이라는 주석을 달아 구간을 나눠 두었습니다.</p>
+  <div class="tw"><table>
+    <thead><tr><th>역할</th><th>실무에서 하는 일</th><th>이 랩</th></tr></thead>
+    <tbody>
+      <tr><td><b>앱</b></td><td>화면을 그리고 사용자 행동을 보냅니다</td><td>모델 API 스펙 페이지의 버튼</td></tr>
+      <tr><td><b>광고 서버</b></td><td>최종 랭킹 수식과 노출 제한, 과금을 적용해 화면에 나갈 목록을 확정하고 노출 로그를 남깁니다</td><td>serve/show의 뒷부분이 추천 서버의 일과 함께 맡습니다</td></tr>
+      <tr><td><b>추천 서버</b></td><td>후보를 모아 모델 API에 점수를 묻고 후보 로그를 남깁니다</td><td>serve/show의 뒷부분이 맡으며 후보 로그는 남기지 않습니다</td></tr>
+      <tr><td><b>모델 API</b></td><td>후보마다 점수를 계산하고 로그에 남길 값(bypass)을 응답에 담습니다</td><td>serve/show의 앞부분이 맡습니다. 따로 호출할 때는 <code>/model-api/v0/ranking</code></td></tr>
+    </tbody>
+  </table></div>
+
+  <h3>1. 요청</h3>
+  <p>아래는 모델 API 스펙 페이지의 버튼이 보내는 요청 본문입니다.</p>
+<pre class="lg-code">POST /model-api/v0/serve/show
+{"user_id": "f39", "user_id_type": "ID", "k": 3}</pre>
+  <p><code>k</code>는 화면에 보여 줄 영상의 편 수입니다. 후보는 요청에 넣지 않았으므로 서버가 캐시에 있는 영상 가운데 50편을 무작위로 뽑아 후보로 씁니다. 연령대, 기기, 요청 시각 같은 컨텍스트도 보내지 않았기 때문에 요청 시각은 서버 시각으로 채워집니다. 이 점은 아래 9번에서 다시 다룹니다.</p>
+
+  <h3>2. 모델 API의 점수와 bypass</h3>
+  <p>모델 API가 후보마다 내는 점수는 3개로, 재생할 확률인 <code>p_play</code>와 재생했을 때 끝까지 볼 확률인 <code>p_complete_given_play</code>, 그리고 둘을 곱한 값인 <code>p_complete</code>입니다. v0050을 예로 들면 <code>p_play</code>가 0.449083, <code>p_complete_given_play</code>가 0.856709, 둘을 곱한 <code>p_complete</code>가 0.384734입니다. 세 값은 소수점 아래 6자리로 따로 반올림해 적으므로 적힌 두 값을 그대로 곱하면 0.384733이 나오고 0.384734는 반올림하기 전의 두 값으로 계산한 값입니다.</p>
+  <p>점수를 낸 다음에는 A/B 버킷을 정하는데, 실험 이름과 사용자 ID를 이어 붙인 <code>rank-qi-01:f39</code>를 해시하면 유진은 버킷 B로 나옵니다. 버킷 A는 <code>p_play</code>를, 버킷 B는 <code>p_complete</code>를 정렬 점수 <code>qi</code>로 쓰므로 버킷 B인 유진의 <code>qi</code>는 <code>p_complete</code>와 값이 같습니다. 마지막으로 이렇게 정한 내용을 문자열 하나에 담아 응답의 <code>bypass</code> 칸에 넣습니다.</p>
+<pre class="lg-code">"bypass": "{\"exp\":\"rank-qi-01\",\"bucket\":\"B\",\"qi\":\"p_complete\",\"model\":\"two-tower-v3\",\"trained_ymd\":\"20261104\"}"</pre>
+  <p>bypass는 모델 API가 만든 문자열로, 추천 서버와 광고 서버를 거쳐 노출 로그까지 그대로 전달됩니다. 노출 로그를 남기는 광고 서버는 버킷도 모델 버전도 모르기 때문에 모델 API가 로그에 적을 값을 미리 담아 보냅니다(아래 8번, <a href="lab-pipeline-bypass.html#pass">API Bypass</a>).</p>
+
+  <h3>3. 정렬, 요청 ID, 노출 ID</h3>
+  <p>정렬하는 쪽은 버킷을 모르는 채 <code>qi</code> 하나만 보고 정렬해 위 3편을 고릅니다.</p>
+  <div class="tw"><table>
+    <thead><tr><th>자리</th><th>영상</th><th>qi</th></tr></thead>
+    <tbody>
+      <tr><td>0</td><td><code>v0050</code></td><td>0.384734</td></tr>
+      <tr><td>1</td><td><code>v0023</code></td><td>0.366382</td></tr>
+      <tr><td>2</td><td><code>v0103</code></td><td>0.352755</td></tr>
+    </tbody>
+  </table></div>
+  <p>정렬이 끝나면 ID를 2개 만듭니다. 요청 ID는 요청 한 번에 하나씩 붙는 무작위 12자리 값(<code>uuid4</code>의 앞 12자리)이며 이 요청에는 <code>35eab2220e47</code>이 붙었습니다. 노출 ID는 영상 한 편마다 하나씩이고 요청 ID 뒤에 자리를 붙여 <code>35eab2220e47-0</code>, <code>-1</code>, <code>-2</code>로 만듭니다. 이 세 줄을 담은 목록이 <code>shown</code>이며 응답과 로그가 모두 이 목록 하나를 씁니다.</p>
+
+  <h3>4. 응답</h3>
+<pre class="lg-code">{
+  "request_id": "35eab2220e47",
+  "user_id": "f39",
+  "shown": [ 아래 5번의 노출 로그와 같은 3줄 ],
+  "candidates_scored": …,
+  "skipped_unknown": …,
+  "model_version": "two-tower-v3",
+  "model_trained_ymd": "20261104",
+  "bypass": "{\"exp\":\"rank-qi-01\",\"bucket\":\"B\",…}",
+  "note": "노출 로그를 남겼습니다 …"
+}</pre>
+  <p><code>candidates_scored</code>(점수를 매긴 후보 수)와 <code>skipped_unknown</code>(모르는 영상 목록)은 응답에만 들어 있고 어디에도 저장되지 않으므로, 이 요청의 두 값은 이제 찾을 방법이 없습니다. 이처럼 응답에만 있는 값은 응답이 나가고 나면 사라집니다.</p>
+
+  <h3>5. 노출 로그 한 줄</h3>
+  <p>아래는 Kafka에 실제로 남은 노출 로그의 첫 줄입니다.</p>
+<pre class="lg-code">{"impression_id": "35eab2220e47-0", "request_id": "35eab2220e47",
+ "user_id": "f39", "user_id_type": "ID", "video_id": "v0050", "position": 0,
+ "p_play": 0.449083, "p_complete": 0.384734, "p_complete_given_play": 0.856709, "qi": 0.384734,
+ "model_version": "two-tower-v3", "model_trained_ymd": "20261104",
+ "bypass": "{\"exp\":\"rank-qi-01\",\"bucket\":\"B\",\"qi\":\"p_complete\",…}", "ts": 1794310972}</pre>
+  <div class="tw"><table>
+    <thead><tr><th>값이 온 곳</th><th>노출 로그에 적는 칸</th><th>적지 않는 칸</th></tr></thead>
+    <tbody>
+      <tr><td><b>요청</b></td><td>user_id, user_id_type</td><td>k, 컨텍스트(연령대, 기기, 요청 시각)</td></tr>
+      <tr><td><b>모델 API 응답</b></td><td>점수 3개, qi, 모델 버전, 학습 날짜, bypass</td><td>보여 주지 않은 47편의 점수</td></tr>
+      <tr><td><b>정렬하며 만든 값</b></td><td>request_id, impression_id, position, ts</td><td>candidates_scored, skipped_unknown, note</td></tr>
+      <tr><td><b>모델 입력</b></td><td>없음</td><td>점수를 낼 때 쓴 사용자 입력과 피처</td></tr>
+    </tbody>
+  </table></div>
+  <p class="hint"><b>표 읽는 법</b>: 요청 로그와 응답 로그를 따로 두지 않고 두 쪽에서 고른 값을 노출 한 건에 한 줄로 함께 적습니다. 컨텍스트와 피처를 적지 않는 부분은 이 랩의 빈칸이며 실무에서는 컨텍스트를 노출 로그에 같이 적습니다. 그 이유는 9번에서 다룹니다.</p>
+
+  <h3>6. Kafka와 Redis에 저장되는 모양</h3>
+  <p>serve/show는 노출 3줄을 Redis 리스트에 먼저 넣은 다음 Kafka로 보냅니다.</p>
+  <div class="tw"><table>
+    <thead><tr><th>저장소</th><th>이름</th><th>저장하는 모양</th><th>보관</th><th>읽는 곳</th></tr></thead>
+    <tbody>
+      <tr><td><b>Kafka</b></td><td>토픽 <code>impressions</code><br>파티션 4개</td><td>노출 한 건이 메시지 하나. 키가 user_id이므로 유진의 메시지는 늘 파티션 2에 들어갑니다</td><td>7일</td><td>배치가 날짜별 레이크 Parquet으로 내립니다</td></tr>
+      <tr><td><b>Redis</b></td><td>리스트 <code>contract:impressions</code></td><td>노출 한 건마다 LPUSH로 넣어 가장 최근 줄이 맨 앞에 옵니다. LTRIM으로 최근 5000줄만 남깁니다</td><td>만료 없음</td><td>노출 목록 화면과 버킷별 실시간 성능 표</td></tr>
+    </tbody>
+  </table></div>
+<pre class="lg-code">Partition:2  Offset:0  key f39  CreateTime 1794310972765  35eab2220e47-0  v0050
+Partition:2  Offset:1  key f39  CreateTime 1794310972765  35eab2220e47-1  v0023
+Partition:2  Offset:2  key f39  CreateTime 1794310972765  35eab2220e47-2  v0103</pre>
+  <p>Kafka 메시지의 키가 user_id이므로 한 사용자의 노출은 같은 파티션에 시각 순서대로 쌓입니다. 배치는 이 토픽에서 그날의 줄만 골라 <code>/lake/impressions/dt=2026-11-10/</code>에 쓰면서 <code>user_id_type</code>, <code>p_complete_given_play</code>, <code>qi</code> 칸은 버립니다.</p>
+  <p class="hint"><b>Redis 사본은 이 랩만의 것</b>: 실무의 로그 경로는 Kafka(또는 로그 수집기) 하나인데, 이 랩이 같은 줄을 Redis에도 넣는 이유는 2가지입니다. 모델 API 스펙 페이지의 노출 목록과 버킷별 실시간 성능 표는 Kafka를 읽지 않고 Redis에서 최근 줄을 바로 꺼내 쓰며, Kafka가 잠깐 멈추더라도 Redis에는 노출 줄이 남습니다. 실무에서는 Kafka를 읽는 컨슈머를 따로 두어 실시간 표를 만들고 전송에 실패한 줄은 로컬 파일에 쌓아 두었다가 다시 보냅니다.</p>
+
+  <h3>7. 응답이 기다리는 것과 Kafka의 5초</h3>
+  <p>이 랩에서도 로그는 곧바로 Kafka로 갑니다. 실무에서 흔한 방식과 다른 점은 앱에 응답하기 전에 「로그가 Kafka에 들어갔다」는 확인을 기다리느냐이고, 5초는 이 랩이 그 확인을 기다리는 최대 시간입니다.</p>
+  <div class="tw"><table class="lg-w2">
+    <thead><tr><th>순서</th><th>이 랩</th><th>실무에서 흔한 방식</th></tr></thead>
+    <tbody>
+      <tr><td>1</td><td>점수를 계산하고 위 3편을 정합니다</td><td>같습니다</td></tr>
+      <tr><td>2</td><td>Redis 리스트에 3줄을 넣습니다</td><td>없습니다</td></tr>
+      <tr><td>3</td><td>Kafka로 3줄을 보냅니다(<code>send</code>). 이때는 프로듀서 메모리의 대기열에 넣기만 하고 곧장 다음 단계로 넘어갑니다</td><td>같습니다</td></tr>
+      <tr><td>4</td><td><code>flush</code>를 불러 Kafka가 3줄을 받았다는 답(ack)을 기다립니다. Kafka가 정상이면 답이 곧바로 오고 5초 안에 오지 않으면 기다리기를 포기합니다</td><td>기다리지 않습니다</td></tr>
+      <tr><td>5</td><td>앱에 응답합니다</td><td>3번 바로 뒤에 앱에 응답합니다</td></tr>
+      <tr><td>6</td><td>없습니다</td><td>백그라운드 스레드가 대기열의 줄을 5ms 동안 모았다가 Kafka로 보냅니다. 성공했는지 실패했는지는 콜백으로 확인합니다</td></tr>
+    </tbody>
+  </table></div>
+  <p class="hint"><b>표 읽는 법</b>: 두 방식에서 응답 시간을 바꾸는 차이는 Kafka의 확인을 기다리는 4번 줄 하나입니다. 2번 줄의 Redis 사본은 이 랩에만 있는 단계이고 5번과 6번 줄은 4번 줄의 차이 때문에 응답과 전송의 순서가 바뀐 것입니다. 이 랩에서는 Kafka가 느려지면 응답도 함께 느려지고 가장 늦을 때는 5초가 더해집니다. 실무 방식에서는 로그 때문에 응답이 늦어지는 일이 없습니다. 그 대신 전송에 실패하더라도 응답은 이미 나간 뒤이므로 실패한 줄은 콜백으로 확인해 세고 다시 보냅니다.</p>
+  <p class="hint">노출과 클릭 조인 절에 나오는 「기다리는 시간 5분」은 이 5초와는 다른 이야기로, 클릭이 올 때까지 기다렸다가 라벨을 확정하는 시간을 가리킵니다(<a href="#sec-join">노출과 클릭의 조인</a>).</p>
+
+  <h3>8. bypass를 쓰는 법</h3>
+  <ul class="qf-list">
+    <li><b>만드는 곳</b>: 모델 API가 버킷, 정렬 점수 이름, 모델 버전을 문자열 하나로 만들어 응답에 담습니다.</li>
+    <li><b>지나가는 곳</b>: 추천 서버와 광고 서버이며 두 서버 모두 문자열을 열어 보지 않고 받은 글자 그대로 넘깁니다.</li>
+    <li><b>적는 곳</b>: 노출 로그를 남기는 광고 서버가 받은 문자열을 노출 로그의 <code>bypass</code> 칸에 그대로 씁니다. 이 랩에서는 serve/show가 이 일까지 맡습니다.</li>
+    <li><b>푸는 곳</b>: 분석 쪽에서 실시간 성능 표(<code>/model-api/v0/serve/eval</code>)와 배치의 성능 집계가 이 문자열을 풀어 버킷별로 셉니다.</li>
+  </ul>
+  <p>지금 Redis에 있는 노출 15줄의 bypass를 풀어 보면 아래와 같이 나옵니다.</p>
+<pre class="lg-code">bucket B (qi = p_complete)   노출 6   재생 0
+bucket A (qi = p_play)       노출 3   재생 0
+bucket ?                     노출 6   재생 2    bypass 칸이 생기기 전(11월 4일)의 노출</pre>
+  <p>가운데 서버를 고치지 않으려고 bypass를 문자열로 넘깁니다. 모델 API가 칸을 하나 추가하더라도 추천 서버와 광고 서버는 글자를 복사할 뿐이라서 두 서버의 코드는 그대로입니다.</p>
+
+  <h3>9. 다시 계산하면 달라지는 점수</h3>
+  <p>11월 12일에 같은 사용자와 같은 세 영상으로 모델 API(<code>/model-api/v0/ranking</code>)를 다시 불러 보니 모델 버전도 학습 날짜도 그대로였는데 점수는 달라져 있었습니다.</p>
+  <div class="tw"><table>
+    <thead><tr><th>영상</th><th>11월 10일 노출 로그의 qi</th><th>11월 12일에 다시 계산한 qi</th></tr></thead>
+    <tbody>
+      <tr><td><code>v0050</code></td><td>0.384734</td><td>0.368873</td></tr>
+      <tr><td><code>v0023</code></td><td>0.366382</td><td>0.340788</td></tr>
+      <tr><td><code>v0103</code></td><td>0.352755</td><td>0.340829</td></tr>
+    </tbody>
+  </table></div>
+  <p class="hint"><b>표 읽는 법</b>: 다시 계산한 값에서는 v0103이 v0023보다 높게 나와 2위와 3위의 순서가 뒤바뀝니다.</p>
+  <p>요청에 시각을 보내지 않으면 서버는 자기 시각으로 시간대와 요일을 정하고 시청 기록이 몇 초 전인지도 그 시각을 기준으로 다시 셉니다. 모델은 이 값들을 입력으로 쓰므로 같은 요청이라도 이틀 뒤에 계산하면 점수가 바뀝니다. 다시 계산해서는 「그때 모델이 무엇을 보고 그 순위를 정했나」를 알 수 없고 그때 남겨 둔 값만 믿을 수 있습니다. 노출 로그에 점수를 적는 이유가 바로 이것이며 학습에 쓸 피처를 그때 같이 적는 피처 로그도 같은 이유로 둡니다.</p>
+  <p>응답에는 없고 로그에만 넣는 값은 클릭률 실험의 노출 로그에서 찾아볼 수 있습니다. 아래 유진의 dra04 노출 한 줄에는 응답 어디에도 없는 피처 6개가 함께 들어 있으며 학습은 이 값을 그대로 읽어 씁니다.</p>
+<pre class="lg-code">{"impression_id": "s72370-1794372370-112-2", "user_id": "f39", "video_id": "dra04", "position": 2,
+ "user_n": 9, "user_cr": 0.5556, "user_pt": 675.4,
+ "video_viewers": 6, "video_pt": 261, "video_cr": 0.6667, "ts": 1794370405}</pre>
+  <p>피처가 몇 개뿐이면 이처럼 노출 로그에 칸을 추가하고, 피처가 많거나 보여 주지 않은 후보까지 남겨야 하면 피처 로그를 따로 두고 요청 ID로 조인합니다(<a href="#sec-featlog">피처 로그</a>).</p>
+</section>
+
+<section class="panel" id="sec-join">
+  <h2>노출과 클릭의 조인 <span class="no">노출 ID, 기다리는 시간, 늦은 클릭</span></h2>
+  <p class="sec-desc"><b>노출과 클릭은 남기는 곳도 시각도 다르므로 두 로그를 이어 줄 값과 기다리는 시간이 필요합니다</b></p>
+  <p>학습 데이터의 한 줄은 「이 노출에 클릭이 붙었나」를 나타냅니다. 그런데 노출 로그는 최종 목록을 정한 서버가 응답을 보내는 순간에 남기고 클릭 로그는 사용자가 누른 뒤에 앱이 보내기 때문에, 두 줄이 들어오는 시각은 서로 다릅니다. 그래서 노출 로그를 남기는 서버가 노출마다 고유한 노출 ID를 만들어 응답에 담으면, 앱은 사용자가 누를 때 그 노출 ID를 클릭 로그에 같이 적어 보냅니다. 조인하는 쪽은 노출 ID가 같은 두 줄을 이어 붙이고 노출 뒤 정해 둔 시간 안에 클릭이 오지 않으면 라벨 0으로 확정합니다.</p>
+  <div class="lg-fig" id="f3"></div>
+  <p class="lg-cap">그림은 <a href="lab-pipeline-features.html#sec-ctr-gate">피처와 학습 데이터</a> 페이지의 「노출 로그 학습과 검증 관문」에서 만든 유진의 요청 하나로, 영상 5편을 보여 줬고 기다리는 시간은 5분(300초)으로 두었습니다.</p>
+  <p>기다리는 시간을 얼마로 잡을지는 트레이드오프입니다. Facebook의 광고 클릭 예측 논문(ADKDD 2014)은 노출 스트림과 클릭 스트림을 요청 ID로 조인하는 온라인 조인 시스템을 설명하면서 이 트레이드오프도 다룹니다. 논문에 따르면 기다리는 시간을 길게 잡으면 학습 데이터가 늦어지고 클릭을 기다리는 노출을 담아 둘 메모리도 늘어나며, 반대로 짧게 잡으면 늦게 온 클릭을 놓쳐 클릭한 노출이 라벨 0으로 나갑니다. 이 랩의 예에서는 348초에 온 v1_2의 클릭이 5분을 넘겼기 때문에 늦은 클릭으로 따로 세어지고 라벨은 0이 됩니다. 이 랩에서 한 번 돌려 보니 클릭 로그 212줄 중 56줄이 늦은 클릭이었으므로, 기다리는 시간을 늘리면 라벨 1이 그만큼 늘어나는 대신 학습 데이터가 만들어지는 때는 더 늦어집니다.</p>
+  <div class="tw"><table>
+    <thead><tr><th>ID</th><th>붙는 단위</th><th>만드는 곳</th><th>쓰는 곳</th></tr></thead>
+    <tbody>
+      <tr><td><b>요청 ID</b></td><td>추천 요청 한 번. 응답에 담은 영상 전체</td><td>노출 로그를 남기는 서버</td><td>접근 로그, 오류 로그, 노출 로그에서 같은 요청 찾기</td></tr>
+      <tr><td><b>노출 ID</b></td><td>응답 안의 영상 한 편. 자리 하나</td><td>노출 로그를 남기는 서버</td><td>노출과 클릭, 전환을 잇는 조인</td></tr>
+      <tr><td><b>클릭 ID</b></td><td>클릭 한 번</td><td>클릭을 받은 서버</td><td>같은 클릭을 두 번 세지 않게 하는 중복 제거</td></tr>
+      <tr><td><b>이벤트 ID</b></td><td>앱이 보낸 이벤트 한 건</td><td>앱</td><td>네트워크 재시도로 두 번 온 이벤트의 중복 제거</td></tr>
+    </tbody>
+  </table></div>
+  <p class="hint"><b>표 읽는 법</b>: 요청 ID 하나에는 보여 준 영상 수만큼 노출 ID가 붙으며, 이 랩의 <code>/model-api/v0/serve/show</code>도 요청 ID <code>35eab2220e47</code> 하나에 노출 ID <code>35eab2220e47-0</code>부터 <code>-2</code>까지 3개를 붙였습니다. 이벤트 ID는 앱이 이벤트를 만드는 시점에 붙여야 앱이 네트워크 재시도로 같은 이벤트를 두 번 보내도 두 이벤트가 같은 ID를 갖게 됩니다. 이 랩에서는 API가 이벤트를 받을 때 event_id를 붙이기 때문에, 중복 제거가 걸러 내는 대상은 API가 Kafka로 다시 보냈거나 처리기가 다시 읽은 같은 메시지입니다(<a href="lab-pipeline-experiments.html#exp-duplicate">실험 페이지의 중복 전송</a>).</p>
+
+  <h3>서버의 노출과 화면의 노출</h3>
+  <p>이 랩의 노출 로그는 serve/show가 응답을 정한 그 순간에 남기기 때문에 「내보낸 목록」에 해당합니다. 실제 앱에서는 유진이 화면을 내리지 않으면 3편 가운데 3번째 자리(position 2)의 v0103이 화면에 나오지 않을 수 있는데, 그러면 유진이 보지도 못한 영상이 라벨 0으로 학습에 들어갑니다. 영상이 화면에 실제로 그려졌을 때 앱이 노출 이벤트를 따로 보내면, 이를 서버의 노출 로그와 노출 ID로 이어 화면에 나온 노출만 골라 학습에 쓸 수 있습니다. 광고에서는 이처럼 클라이언트 쪽에서 노출을 세는 방식이 업계 측정 기준입니다(아래 <a href="#sec-ads">광고 시스템의 로그</a>).</p>
+</section>
+
+<section class="panel" id="sec-featlog">
+  <h2>피처 로그 <span class="no">서빙 때 쓴 피처를 적어 두는 곳과 나중에 다시 계산하는 방식</span></h2>
+  <p class="sec-desc"><b>로그 설계에서 가장 큰 결정은 학습 데이터의 피처를 어디서 가져올지입니다</b></p>
+  <p>학습 데이터의 피처는 서빙 때 적어 둔 값을 그대로 읽거나 이벤트 기록에서 다시 계산하는 2가지 방법으로 얻습니다. 피처 로그는 서빙이 점수를 낼 때 쓴 피처를 로그에 같이 적어 두고 학습이 그 값을 그대로 읽는 방식이며, <a href="lab-pipeline-features.html#sec-skew">point-in-time 조인</a>은 이벤트 기록을 남겨 두었다가 학습 때 레이블 시각 이전 값만으로 다시 계산하는 방식입니다. 이 랩에는 두 방식이 다 있습니다. 클릭률 모델의 노출 로그에는 그때 서빙이 쓴 피처 6개가 같이 적혀 있고 완주 모델의 학습 데이터는 레이크의 이벤트 기록에서 asof 열로 다시 계산합니다.</p>
+  <p><a href="#sec-walk">serve/show 요청 하나</a>의 9번에서 본 것처럼 다시 계산한 값은 그때 값과 달라질 수 있으므로, Google의 「Rules of Machine Learning」 29번 규칙은 서빙 때 쓴 피처를 로그로 남겨 학습에 쓰는 방식을 학습과 서빙을 같게 만드는 가장 좋은 방법으로 꼽습니다. 이 규칙은 모든 요청의 피처를 남기지 못하더라도 일부라도 남겨서 두 값이 같은지 확인하라고 권합니다. 같은 글에 따르면 YouTube 홈 화면은 서빙 때 피처를 로그로 남기는 방식으로 바꾼 뒤 품질이 크게 오르고 코드도 단순해졌습니다.</p>
+
+  <h3>피처를 적는 로그 2가지</h3>
+  <p>29번 규칙은 「로그로 남겨라」까지만 말할 뿐 피처를 어느 로그에 넣을지는 정하지 않는데, 공개된 사례를 보면 아래 2가지 모양으로 나뉩니다.</p>
+  <div class="lg-fig" id="f5"></div>
+  <p class="lg-cap">A는 이 랩의 클릭률 실험 노출 로그이고 같은 요청을 노출 로그와 피처 로그로 나눠 적은 B 모양은 이 랩에 없습니다.</p>
+  <ul class="qf-list">
+    <li><b>노출 로그에 같이 적기</b>: Facebook의 광고 클릭 예측 논문(ADKDD 2014)은 랭킹에 쓴 피처를 광고마다 노출 스트림에 함께 넣어 두었다가 클릭 스트림과 요청 ID로 조인하며, 이 랩의 클릭률 실험 노출 로그(<code>ctr_impressions</code>)도 같은 모양입니다.</li>
+    <li><b>피처 로그를 따로 두기</b>: ByteDance의 Monolith는 사용자 행동용 Kafka 큐와 피처용 Kafka 큐를 따로 두고, Flink 조인 작업이 요청마다 붙여 둔 고유 키로 두 큐의 기록을 짝지어 학습 예시를 만듭니다. Meta의 추천 학습 데이터 논문(ISCA 2022)에서도 피처와 이벤트를 서빙 시점에 각각 로그로 남긴 뒤 스트리밍 작업과 배치 작업이 둘을 조인하고 라벨을 붙여 학습 데이터로 만듭니다.</li>
+  </ul>
+  <p>피처가 몇 개뿐이라면 노출 로그에 칸을 추가하는 쪽이 간단하지만, 피처가 많거나 보여 주지 않은 후보까지 남겨야 한다면 노출 로그가 너무 커지므로 피처 로그를 따로 둡니다. 광고에서는 노출 로그를 과금과 리포트에도 쓰기 때문에 칸을 마음대로 늘리기도 어렵습니다. 광고 시스템에서는 추천 서버가 남기는 후보 로그가 이렇게 따로 둔 로그에 해당합니다(<a href="#sec-ads">광고 시스템의 로그</a>).</p>
+  <div class="tw"><table class="lg-w2">
+    <thead><tr><th>방식과 학습 피처를 얻는 곳</th><th>장점과 단점</th><th>이 랩</th></tr></thead>
+    <tbody>
+      <tr><td><b>피처 로그</b><br>노출 로그나 따로 둔 피처 로그에 적힌 값</td><td>장점: 학습 때 보는 값이 서빙 때 본 값과 같습니다<br>단점: 새 피처는 로그에 남기기 시작한 날부터만 쌓이므로 학습할 만큼 모일 때까지 기다려야 합니다(log and wait). 그만큼 로그도 커집니다</td><td>클릭률 모델의 노출 로그(<code>ctr_impressions</code>, 피처 6개)</td></tr>
+      <tr><td><b>point-in-time 조인</b><br>이벤트 기록에서 레이블 시각 이전 값만 다시 계산</td><td>장점: 새 피처도 지난 기록 전체를 써서 바로 계산합니다<br>단점: 서빙과 학습이 같은 정의로 계산하게 코드를 맞춰 두어야 하고 정의가 다르면 다른 값이 오류 없이 나옵니다</td><td>완주 모델의 학습 데이터(asof 열)</td></tr>
+    </tbody>
+  </table></div>
+  <p class="hint"><b>표 읽는 법</b>: 두 방식은 한쪽의 장점이 곧 다른 쪽의 단점입니다. Airbnb의 피처 플랫폼인 Chronon의 문서 역시 log and wait를 두고 「서빙 때 쓸 수 있는 피처로 학습한다는 것이 보장되지만 학습할 데이터가 쌓이는 데 오래 걸릴 수 있다」고 정리합니다.</p>
+  <p>실무에서는 두 방식을 섞어 쓰는데, 앞의 Meta 논문에 따르면 실험 중인 피처(beta feature)는 로그로 남기지 않고 실험 학습 잡마다 지난 기록에서 채워 넣습니다(back-fill). 즉 운영에 쓰는 피처는 서빙 때 적어 두고 아직 쓸지 모르는 피처는 기록에서 다시 계산해 실험합니다. 요청마다 피처를 전부 적으면 로그가 커지기 때문에 모델 API 스펙 페이지의 <a href="lab-pipeline-contract.html#sec-logs">피처 로그 줄</a>처럼 표본만 남기거나 평가 기간에만 켜 두기도 합니다.</p>
+</section>
+
+<section class="panel" id="sec-ads">
+  <h2>광고 시스템의 로그 <span class="no">경매, 노출, 클릭, 전환과 과금</span></h2>
+  <p class="sec-desc"><b>광고 로그는 학습 데이터인 동시에 광고주에게 돈을 받는 근거이므로 세는 방법과 정확도에 기준이 정해져 있습니다</b></p>
+  <p>노출 로그가 조금 빠지거나 두 번 들어가도 추천에서는 학습 데이터가 조금 흐려지지만, 노출과 클릭이 곧 과금인 광고에서는 클릭 한 번이 두 줄로 남으면 광고주에게 두 번 청구됩니다. 그래서 광고 로그는 중복을 걸러 같은 클릭을 한 번만 세고 사람의 관심이 아닌 트래픽은 과금 집계에서 빼며, 노출도 업계 측정 기준에 맞춰 셉니다. 광고 요청 하나에서 로그가 생기는 곳은 시간 순서대로 4곳입니다.</p>
+  <div class="lg-fig" id="f4"></div>
+  <p class="lg-cap">번호는 로그가 생기는 순서를 나타냅니다. 이웃한 두 로그는 둘 다 적은 ID로 이어지는데, 1번과 2번은 요청 ID와 광고 ID로, 2번과 3번은 노출 ID로, 4번 전환 로그는 클릭 ID나 노출 ID로 앞의 로그와 이어집니다.</p>
+  <div class="tw"><table>
+    <thead><tr><th>로그</th><th>남기는 곳</th><th>남기는 때</th><th>적는 값</th></tr></thead>
+    <tbody>
+      <tr><td><b>1. 경매 로그</b></td><td>광고 서버</td><td>요청마다 후보를 고른 직후</td><td>요청 ID, 후보 광고마다 pCTR과 입찰가, 이긴 광고, 모델 버전</td></tr>
+      <tr><td><b>2. 노출 로그</b></td><td>노출 추적 서버<br>앱이나 웹의 광고 코드가 추적 요청을 보냄</td><td>광고가 화면에 그려지기 시작한 뒤</td><td>노출 ID, 요청 ID, 광고, 자리, 시각</td></tr>
+      <tr><td><b>3. 클릭 로그</b></td><td>클릭 서버</td><td>사용자가 누른 순간</td><td>노출 ID, 클릭 ID, 시각</td></tr>
+      <tr><td><b>4. 전환 로그</b></td><td>전환 수집 서버<br>광고주 페이지의 픽셀, 앱 SDK, 광고주 서버가 보냄</td><td>클릭 뒤 몇 분에서 며칠 뒤</td><td>클릭 ID나 노출 ID, 전환 종류, 금액</td></tr>
+    </tbody>
+  </table></div>
+  <p class="hint"><b>표 읽는 법</b>: 경매 로그에는 이기지 못한 후보까지 들어가고 나머지 세 로그에는 사용자에게 실제로 일어난 일만 적힙니다. pCTR 모델의 라벨은 2번 노출 로그에 3번 클릭 로그를 붙여 만듭니다. 경매 로그보다 앞에는 추천 서버가 남기는 후보 로그가 있습니다(아래 「후보 로그와 노출 로그」).</p>
+
+  <h3>후보 로그와 노출 로그</h3>
+  <p>화면에 나간 순서는 모델이 매긴 순서와 다를 수 있습니다. 광고 서버가 모델의 pCTR에 입찰가를 곱해 경매를 하는 과정에서 자동입찰이 입찰가를 바꾸고 노출 제한과 예산이 일부 광고를 뺍니다. 그래서 추천 서버가 점수를 매기는 시점에는 최종 목록을 아직 모르며 이 과정을 모두 끝낸 광고 서버만 최종 목록을 압니다. 이런 이유로 추천 서버는 자기가 아는 것(후보 전부와 점수)을 후보 로그로 남기고 최종 결과는 광고 서버가 노출 로그로 남깁니다.</p>
+  <div class="lg-fig" id="f7"></div>
+  <p class="lg-cap">값은 예시이며 모델이 1위로 매긴 ad-11이 경매를 거친 뒤 화면에서는 2번째 자리로 나갔습니다.</p>
+  <div class="tw"><table>
+    <thead><tr><th>로그</th><th>남기는 곳</th><th>담는 것</th><th>남기는 때</th></tr></thead>
+    <tbody>
+      <tr><td><b>후보 로그</b></td><td>추천 서버</td><td>요청 ID, 후보마다 점수(나가지 않을 후보 포함), 모델 버전, bypass</td><td>광고 서버에 응답할 때</td></tr>
+      <tr><td><b>경매 로그</b></td><td>광고 서버</td><td>후보마다 pCTR, 입찰가(자동입찰이 바꾼 값), 경매 순위, 이긴 광고</td><td>경매를 마친 직후</td></tr>
+      <tr><td><b>노출 로그</b></td><td>광고 서버</td><td>노출 ID, 최종 자리, 광고, 과금 정보, 받은 bypass</td><td>자동입찰과 노출 제한까지 다 적용한 뒤</td></tr>
+      <tr><td><b>클라이언트 노출</b></td><td>앱이 보낸 추적 요청을 받은 서버</td><td>화면에 실제로 그려졌는지</td><td>앱이 광고를 그린 뒤</td></tr>
+    </tbody>
+  </table></div>
+  <p class="hint"><b>표 읽는 법</b>: 위의 두 줄인 후보 로그와 경매 로그에는 나가지 않은 후보까지 들어 있고 아래의 두 줄인 노출 로그와 클라이언트 노출에는 실제로 나간 것만 들어 있습니다. 이 표의 노출 로그는 광고 서버가 최종 목록을 정한 뒤 남기는 서버 쪽 기록이고 앞 표의 2번 노출 로그(노출 추적 서버)는 이 표의 클라이언트 노출에 해당합니다.</p>
+  <p>학습 데이터는 이 로그들을 요청 ID와 광고 ID로 조인해 만들며 최종 자리는 노출 로그에서, 라벨은 노출 로그에 붙인 클릭 로그에서, 모델이 본 점수와 피처는 후보 로그에서 가져옵니다. 위 예에서 ad-11은 후보 로그의 모델 순위로는 1위이지만 노출 로그의 자리로는 2입니다. 클릭 확률은 실제로 보인 자리에 따라 달라지기 때문에, 학습할 때는 후보 로그의 모델 순위 대신 노출 로그의 자리를 피처로 넣고 서빙할 때는 모든 후보에 같은 자리 값을 줍니다. 이렇게 해야 모델이 자리의 효과와 광고의 효과를 따로 배웁니다. 이 랩의 클릭 모델에는 자리를 피처로 넣지 않았습니다. 클릭률 실험이 영상을 무작위 순서로 보여 주므로 자리와 피처가 서로 상관이 없고 자리의 효과는 클릭을 만드는 규칙에만 들어 있습니다.</p>
+  <p class="hint">이 랩에는 광고 서버가 따로 없기 때문에 <code>/model-api/v0/serve/show</code>가 남기는 로그가 노출 로그가 되고 후보 로그는 남지 않습니다(맨 위의 이 랩의 전제).</p>
+
+  <h3>노출은 클라이언트가 보낸 신호로</h3>
+  <p>IAB와 MRC의 디스플레이 노출 측정 지침은 광고 노출을 서버가 응답을 보낸 순간이 아니라 클라이언트가 보낸 추적 요청으로 세도록 정한 업계 기준입니다. 같은 지침은 페이지를 내보낼 때 노출을 같이 세는 서버 쪽 방식을 사용자가 광고를 실제로 보는 순간에서 가장 멀다고 보고 인정하지 않습니다. 이 지침에서는 광고를 불러와 그리기 시작한 때(begin to render)를 노출로 세기 때문에 화면에 보였는지까지는 묻지 않으며, 보였는지는 가시 노출(viewable impression)로 따로 셉니다. MRC의 가시 노출 지침이 정한 조건을 보면 디스플레이 광고는 픽셀의 50% 이상이 연속 1초 이상 화면에 있어야 하고 동영상 광고는 같은 면적 조건에서 연속 2초 이상 재생돼야 합니다.</p>
+
+  <h3>클릭은 클릭 서버를 거쳐서</h3>
+  <p>클릭을 셀 때는 광고 링크가 광고주 페이지로 바로 가지 않고 클릭 서버를 먼저 거치게 합니다. 오래 쓰인 방식에서는 클릭 서버가 클릭을 기록한 뒤 HTTP 302 리다이렉트로 브라우저를 광고주 페이지로 보내고(IAB 클릭 측정 지침), 지금 Google Ads는 사용자를 광고주 페이지로 바로 보내면서 기록 요청은 브라우저가 뒤에서 따로 보내는 병렬 추적(parallel tracking)을 씁니다. 어느 방식을 쓰든 클릭 서버가 받은 요청에 노출 ID가 들어 있어야 클릭이 노출과 이어집니다.</p>
+
+  <h3>한 번만, 무효 트래픽은 빼고</h3>
+  <p>Google의 Photon은 검색 쿼리 로그와 광고 클릭 로그를 query id로 조인하는 시스템으로, 그 결과는 광고주 과금과 매출 보고에 쓰는 로그가 됩니다. Photon은 클릭마다 click id를 붙이고 최근 며칠 동안 이미 조인한 click id 목록을 갖고 있다가 같은 클릭이 두 번 처리돼 광고주에게 두 번 청구되는 일을 막습니다. 조인 결과는 어느 순간에 보더라도 중복이 없습니다(at-most-once). 대부분의 클릭은 실시간으로 조인되고 시간이 지나면 모든 클릭이 정확히 한 번씩 들어갑니다(exactly-once).</p>
+  <p>봇이나 반복 클릭처럼 사람의 관심에서 나오지 않은 노출과 클릭을 무효 트래픽(invalid traffic)이라고 부릅니다. MRC의 무효 트래픽 지침에 따르면 이미 알려진 일반 무효 트래픽(GIVT)은 과금 집계에서 빼야 하고, 찾아내는 데 시간이 걸리는 정교한 무효 트래픽(SIVT)은 나중에 빼는 경우가 있습니다. Google Ads 역시 걸러낸 클릭에는 과금하지 않고 필터링은 사후에 한다고 밝힙니다. 이렇게 무효 트래픽을 나중에 빼기도 하므로 같은 날의 클릭 수가 실시간 집계와 나중의 정산에서 다를 수 있고, 학습 데이터를 만들 때도 어느 시점의 어느 테이블을 읽는지 확인해야 합니다. 무효 트래픽이 섞인 클릭을 라벨 1로 학습하면 모델은 봇의 클릭까지 배우게 됩니다.</p>
+  <div class="tw"><table>
+    <thead><tr><th>항목</th><th>추천</th><th>광고</th></tr></thead>
+    <tbody>
+      <tr><td><b>노출을 세는 곳</b></td><td>서버가 응답할 때(이 랩) 또는 앱이 화면에 그렸을 때</td><td>클라이언트가 보낸 추적 요청(업계 지침)</td></tr>
+      <tr><td><b>한 줄이 두 번 들어가면</b></td><td>학습 데이터의 클릭률이 실제보다 높아집니다</td><td>광고주에게 두 번 청구되므로 클릭 ID로 중복을 제거합니다</td></tr>
+      <tr><td><b>라벨이 정해지는 때</b></td><td>재생과 클릭은 몇 초에서 몇 분 뒤</td><td>클릭은 몇 초, 전환은 며칠 뒤</td></tr>
+      <tr><td><b>무효 트래픽</b></td><td>학습 데이터의 품질 문제</td><td>과금 집계에서 빼야 하는 항목(MRC 지침)</td></tr>
+    </tbody>
+  </table></div>
+  <p class="hint"><b>표 읽는 법</b>: 추천 열과 광고 열이 다른 점은 대부분 「광고 로그는 과금 근거」라는 한 가지에서 비롯됩니다.</p>
+  <p>광고 로그는 양이 많기 때문에 학습 데이터를 만들 때 표본을 뽑아 쓰기도 합니다. Google의 광고 클릭 예측 논문(KDD 2013)에 따르면 광고가 하나라도 클릭된 쿼리는 모두 넣고 클릭이 없는 쿼리는 비율 r만큼만 넣은 뒤, 이렇게 표본을 뽑아서 생긴 편향은 클릭 없는 쿼리의 이벤트에 가중치 1/r을 주어 바로잡습니다. 논문은 r을 꽤 작게 잡아도 정확도에 주는 영향이 작았다고 적습니다.</p>
+</section>
+
+<section class="panel" id="sec-role">
+  <h2>ML 엔지니어의 몫 <span class="no">맡는 로그, 요청하는 칸, 읽기만 하는 테이블</span></h2>
+  <p class="sec-desc"><b>로그를 남기는 코드는 대부분 다른 팀 몫이지만 로그에 어떤 칸이 있어야 하는지는 ML 엔지니어가 정합니다</b></p>
+  <p>학습 데이터가 로그에서 나오므로 노출 로그에 어떤 칸이 있어야 하는지는 ML 엔지니어가 정해서 요청합니다. 사용자 행동 이벤트는 앱을 만드는 쪽이 남기고 노출 로그는 최종 목록을 정한 광고 서버(광고가 없으면 추천 서버)를 만드는 쪽이 남깁니다. 후보 로그는 추천 서버를 만드는 쪽이 남기며 수집과 적재는 데이터 플랫폼이 운영합니다. 모델이 계산한 값(점수, 모델 버전, 실험 버킷)을 응답에 담아 노출 로그까지 가게 하는 일도 같은 이유로 ML 엔지니어가 맡으며, <a href="lab-pipeline-bypass.html#pass">API Bypass</a> 페이지의 통과형 bypass가 이 일입니다.</p>
+  <div class="tw"><table>
+    <thead><tr><th>일</th><th>ML 엔지니어</th><th>다른 팀</th></tr></thead>
+    <tbody>
+      <tr><td><b>모델 API 응답에 점수, 모델 버전, 버킷 담기</b></td><td>맡습니다</td><td>추천 서버는 받은 값을 광고 서버로 넘기고 광고 서버는 그 값을 노출 로그에 그대로 씁니다</td></tr>
+      <tr><td><b>노출 로그의 칸 정하기</b><br>자리, 후보 출처, 피처</td><td>정해서 요청합니다</td><td>광고 서버 개발이 구현하며 광고가 없으면 추천 서빙 개발이 대신합니다</td></tr>
+      <tr><td><b>후보 로그의 칸 정하기</b><br>후보마다 점수, 모델 버전, 피처</td><td>정해서 요청하고 분석에 씁니다</td><td>추천 서빙 개발이 구현합니다</td></tr>
+      <tr><td><b>이벤트 로그</b><br>재생, 클릭, 전환</td><td>필요한 이벤트와 칸을 요청합니다</td><td>앱 개발이 구현하며 어떤 이벤트를 어떤 칸으로 남길지는 로그 정의 문서에 미리 정해 둡니다</td></tr>
+      <tr><td><b>수집과 적재</b><br>Kafka, 레이크 테이블</td><td>읽습니다</td><td>데이터 플랫폼이 운영합니다</td></tr>
+      <tr><td><b>학습 데이터 만들기</b><br>조인, 기다리는 시간, 표본 추출</td><td>맡습니다</td><td></td></tr>
+      <tr><td><b>모델 서버의 운영 로그와 지표</b></td><td>자기 서버의 것은 맡습니다</td><td>수집하는 시스템은 인프라가 운영합니다</td></tr>
+      <tr><td><b>로그 품질 확인</b><br>빈 칸 비율, 짝 없는 클릭, 늦은 클릭</td><td>학습 전에 확인합니다</td><td>문제가 있으면 로그를 남기는 팀에 알립니다</td></tr>
+      <tr><td><b>예측 로그로 모니터링</b></td><td>맡습니다</td><td></td></tr>
+    </tbody>
+  </table></div>
+  <p class="hint"><b>표 읽는 법</b>: 표의 「맡습니다」는 ML 엔지니어가 코드를 쓰고 그 결과를 책임진다는 뜻이며, 「요청합니다」는 칸과 뜻은 ML 엔지니어가 정하되 구현은 다른 팀에 부탁한다는 뜻입니다. Uber의 ML 플랫폼 Michelangelo는 모델이 낸 예측의 일부를 로그로 남겼다가 나중에 데이터 파이프라인이 만든 실제 결과와 조인해서 모델 정확도를 계속 측정하며, 표의 마지막 줄에 나오는 예측 로그가 이렇게 남기는 로그입니다.</p>
+  <h3>광고 시스템에서는</h3>
+  <p>광고 시스템에서도 학습 데이터가 되는 노출, 클릭, 전환 로그는 대개 모델 API 서버가 아니라 광고를 실제로 내보내는 서버와 전환 수집 쪽이 남기고, 모델 API는 로그에 적을 값(점수, 모델 버전)을 응답에 담아 보냅니다. 모델 팀이 로그를 찍는 코드를 쓰지는 않아도 아래 일들은 모델 팀의 몫으로 남습니다.</p>
+  <ul class="qf-list">
+    <li><b>칸의 뜻과 지연</b>: 로그 칸의 뜻과 들어오는 지연을 파악하고 모델 API 스펙에 로그 테이블의 칸 이름과 변환 규칙까지 적어 두어야 학습과 서빙이 같은 값을 보는지 판단할 수 있습니다.</li>
+    <li><b>로그를 찍는 팀과 맞추기</b>: 테이블의 뜻과 값의 표기, 들어오는 지연을 서로 맞추는데, 이런 논의는 기술 문제라기보다는 누구의 로그를 정본으로 삼고 누구의 코드가 그 값을 만드는지를 정하는 일입니다.</li>
+    <li><b>학습 데이터</b>: 노출과 클릭의 조인, 라벨, 클릭 없는 노출의 표본 추출, 지난 날짜를 다시 만드는 백필은 모델 팀의 일이며, 로그 원천이 다른 형식으로 바뀔 때 학습 파이프라인을 새 원천으로 옮기고 지난 데이터를 다시 만드는 일도 모델 팀이 맡습니다.</li>
+    <li><b>모델 서버의 운영 로그</b>: 운영 로그와 지표, 로그 샘플링은 모델 팀이 정하며 알림과 로그 보관까지 ML 플랫폼이 해 주지 않는 곳이 많습니다.</li>
+    <li><b>남지 않는 로그</b>: 후보 로그나 입찰 로그가 남지 않으면 점수 분포나 순위 변화가 미친 영향은 분석할 수 없습니다. 그런 분석이 필요하다면 로그를 남기는 팀에 미리 요청해 두어야 합니다.</li>
+  </ul>
+</section>
+
+<section class="panel" id="sec-trouble">
+  <h2>실무에서 자주 생기는 문제 <span class="no">오류 없이 지나가 학습 데이터에서 드러나는 문제</span></h2>
+  <div class="tw"><table class="lg-w2">
+    <thead><tr><th>문제</th><th>생기는 일</th><th>막는 법</th></tr></thead>
+    <tbody>
+      <tr><td><b>노출 ID가 빠지거나 돌아오지 않음</b></td><td>클릭이 붙을 노출을 찾지 못해 짝 없는 클릭으로 남고 라벨 1이 줄어듭니다. 노출 ID 대신 같은 사용자와 영상의 노출 뒤 시각으로 찾으면 같은 영상을 두 번 보여 줬을 때 어느 노출에서 나온 클릭인지 알 수 없습니다</td><td>응답에 노출 ID를 담아 보내고 앱이 그 값을 클릭 로그에 그대로 적게 합니다<br>짝 없는 클릭의 비율은 지표로 지켜봅니다</td></tr>
+      <tr><td><b>같은 이벤트가 두 번 들어옴</b></td><td>재전송이나 다시 읽기 때문에 같은 클릭이 두 줄로 남으면 클릭률이 실제보다 높아지고 광고에서는 두 번 청구됩니다. 클릭률이 1을 넘는 날이 나오기도 합니다</td><td>이벤트 ID나 클릭 ID를 기준으로 한 번만 셉니다<br>이 랩의 처리기는 300초 동안 event_id가 같은 이벤트를 중복으로 거릅니다</td></tr>
+      <tr><td><b>클릭이 늦게 옴</b></td><td>기다리는 시간을 넘긴 클릭은 라벨 0으로 남습니다</td><td>늦은 클릭의 비율을 보고 기다리는 시간을 정하며 늦은 클릭은 그 수를 따로 셉니다</td></tr>
+      <tr><td><b>모델 버전을 남기지 않음</b></td><td>배포 뒤 지표가 바뀌어도 어느 모델의 점수였는지 알 수 없습니다</td><td>모델 버전을 응답에 담아 보내 노출 로그에 함께 적습니다(<a href="lab-pipeline-bypass.html#pass">API Bypass</a>)</td></tr>
+      <tr><td><b>보정 전 점수인지 후 점수인지 모름</b></td><td>로그에 남은 점수가 모델이 낸 값이라고 생각하고 분석하면 보정한 만큼 결론이 틀어집니다</td><td>칸 이름에 보정 전후를 밝히거나 두 값을 다 적습니다</td></tr>
+      <tr><td><b>로그 원천이나 형식이 바뀜</b></td><td>옛 형식의 칸으로 거르던 조건이 남아 있어 학습 데이터가 0건이 되거나 이름이 바뀐 칸이 오류 없이 NULL로 읽힙니다</td><td>칸은 추가하기만 하고 지우거나 이름을 바꾸지 않습니다<br>학습 전에 행 수와 빈 칸 비율을 검사해서 기준에 못 미치면 학습을 멈춥니다</td></tr>
+      <tr><td><b>로그 크기를 줄이려고 칸을 뺌</b></td><td>뺀 칸을 피처로 쓰던 모델이 있으면 그 칸의 지난 값을 따로 다시 만들어야 합니다</td><td>칸을 빼기 전에 그 칸을 읽는 곳을 확인합니다</td></tr>
+      <tr><td><b>개인정보가 로그에 남음</b></td><td>로그 저장소에 세션 ID, 접근 토큰, 민감한 개인정보가 그대로 쌓입니다</td><td>지우거나 마스킹, 해시 처리를 한 뒤 남깁니다(OWASP 로깅 지침)</td></tr>
+      <tr><td><b>로그 전송이 응답을 막음</b></td><td>로그를 받는 쪽이 느려지면 응답도 같이 느려집니다</td><td>비동기로 보내고 보내지 못한 줄은 로컬에 쌓았다가 다시 보냅니다</td></tr>
+      <tr><td><b>보관 기간이 지난 원천으로 백필</b></td><td>Kafka처럼 보관 기간이 정해진 원천에서 지난 날짜를 다시 만들면 그 날짜의 데이터가 비거나 줄어듭니다. 이 랩의 배치는 다시 읽어 온 줄이 레이크에 있는 줄보다 적으면 그 날짜를 덮어쓰지 않습니다</td><td>원천 로그는 보관 기간이 긴 레이크에 먼저 내려 두고 백필은 그 레이크에서 합니다(<a href="lab-pipeline-platform.html#p-batch">ML 플랫폼 구성</a>)</td></tr>
+    </tbody>
+  </table></div>
+</section>
+
+<section class="panel ask">
+  <h2>설계 이유 <span class="no">예상 질문</span></h2>
+  <p class="sec-desc">답을 펼치기 전에 먼저 소리 내어 설명해 본 뒤 펼쳐서 빠진 근거와 숫자를 확인합니다.</p>
+  <details class="qa"><summary>API 응답을 그대로 로그로 남기면 안 됩니까?</summary><div>
+    <p><b>결론</b>: 노출 로그에는 응답 본문을 통째로 남기지 않고 학습과 분석에 쓸 칸만 골라 남깁니다. 응답 본문에는 필요 없는 값이 많은 데다 정작 필요한 값 가운데 일부는 들어 있지도 않습니다.</p>
+    <p><b>원리</b>: 유진(f39)이 보낸 <code>/model-api/v0/serve/show</code> 요청 하나를 보면 cp-api는 후보 50편에 점수를 매긴 뒤 qi로 정렬해 위 3편을 응답합니다. 노출 로그는 이 3편을 한 줄씩 Kafka에 쓰며 한 줄에는 impression_id(<code>35eab2220e47-0</code>부터 <code>-2</code>까지), position, 점수, 모델 버전, bypass가 함께 들어갑니다. 응답에 들어 있는 candidates_scored나 안내 글은 학습에 쓰지 않으므로 남기지 않습니다. 반대로 점수만 매기고 보여 주지 않은 47편과 점수를 낼 때 쓴 피처는 응답에 없어서 응답을 통째로 남기더라도 얻을 수 없습니다. 접근 로그와 지표는 장애를 볼 때 필요한 상태 코드와 걸린 시간을 따로 맡습니다.</p>
+    <p><b>트레이드오프</b>: 칸을 골라서 남기면 나중에 필요해진 값은 그 칸을 추가한 날부터만 쌓입니다. 그래서 오류를 조사할 때 볼 본문은 표본이나 오류가 난 요청만 짧게 보관하고, 피처처럼 학습에 다시 쓸 값은 일부 요청에서라도 노출 로그에 같이 적어 둡니다.</p>
+  </div></details>
+  <details class="qa"><summary>노출 로그는 서버에서 남깁니까, 앱에서 남깁니까?</summary><div>
+    <p><b>결론</b>: 서버 로그와 앱 로그를 둘 다 쓰는데 두 로그의 뜻은 서로 다릅니다. 서버 로그에는 무엇을 내보냈는지가 남고 앱 로그에는 무엇이 화면에 나왔는지가 남습니다. 광고의 노출은 업계 측정 지침에 따라 클라이언트가 보낸 신호로 셉니다.</p>
+    <p><b>원리</b>: 이 랩은 serve/show가 응답을 정하는 순간에 노출 로그를 남기기 때문에 유진에게 보낸 3편이 모두 노출로 기록됩니다. 실제 앱에서 유진이 화면을 내리지 않아 셋째 영상이 보이지 않았다면 그 줄은 보지 못한 영상에 붙은 라벨 0이 됩니다. 앱이 영상을 화면에 그렸을 때 노출 이벤트를 보내게 하고 같은 노출 ID로 서버 로그와 이어 주면 화면에 나온 노출만 골라 학습에 쓸 수 있습니다. 광고에서는 IAB와 MRC의 디스플레이 노출 지침이 서버가 응답할 때 노출을 세는 방식을 인정하지 않고 클라이언트의 추적 요청으로 세게 합니다.</p>
+    <p><b>트레이드오프</b>: 서버 로그는 빠짐없이 남는 대신 보였는지는 알 수 없고, 앱 로그는 보인 것만 남기는 대신 네트워크 사정에 따라 늦게 오거나 빠질 수 있습니다. 그래서 두 로그를 노출 ID로 잇고 서버 노출 가운데 앱 노출이 붙은 비율도 함께 지켜봅니다.</p>
+  </div></details>
+  <details class="qa"><summary>로그에서 ML 엔지니어가 맡는 일은 무엇입니까?</summary><div>
+    <p><b>결론</b>: 로그를 찍는 코드를 쓰는 일보다는 로그에 어떤 칸이 있어야 하는지 정하고 모델이 계산한 값을 응답에 담아 보내며 그 로그로 학습 데이터를 만드는 일이 ML 엔지니어의 몫입니다.</p>
+    <p><b>원리</b>: 이 랩의 모델 API가 응답에 bypass 문자열(<code>{"exp":"rank-qi-01","bucket":"B","qi":"p_complete","model":"two-tower-v3",…}</code>)을 담아 보내면 추천 서버와 광고 서버 역할은 그 문자열을 열어 보지 않고 노출 로그에 그대로 씁니다. 이어서 배치가 그 노출 로그를 레이크로 내리면 model_eval 단계가 bypass를 풀어 버킷별 재생률을 셉니다. 이처럼 노출 로그를 쓰는 코드는 광고 서버 쪽에 있어도 bypass에 무엇을 담을지와 버킷별 성능을 어떻게 셀지는 모델 쪽이 정합니다. 학습 데이터를 만들 때도 기다리는 시간(클릭률 실험에서는 5분), 늦은 클릭과 짝 없는 클릭의 처리, 클릭 없는 노출의 표본 비율을 정하는 일은 모델 쪽이 맡습니다.</p>
+    <p><b>트레이드오프</b>: 칸을 많이 요청할수록 로그가 커지고 로그를 남기는 팀이 할 일도 늘어납니다. 그래서 칸을 요청할 때는 칸마다 어디에 쓰는지 적어 보내고 피처 전체처럼 큰 값은 표본만 남기거나 기간을 정해 켭니다.</p>
+  </div></details>
+</section>
+
+<section class="panel" id="sec-src">
+  <h2>참고 자료 <span class="no">이 페이지가 인용한 공개 문서</span></h2>
+  <ul class="lg-src">
+    <li>Martin Zinkevich, <a href="https://developers.google.com/machine-learning/guides/rules-of-ml">Rules of Machine Learning</a>. 29번(서빙 때 쓴 피처를 로그로 남겨 학습에 씀), 31번, 32번, 37번(학습과 서빙의 차이 측정)</li>
+    <li>He 외, <a href="https://quinonero.net/Publications/predicting-clicks-facebook.pdf">Practical Lessons from Predicting Clicks on Ads at Facebook</a>, ADKDD 2014. 온라인 조인 시스템(요청 ID, 기다리는 시간, 라벨 0 확정)</li>
+    <li>Ananthanarayanan 외, <a href="https://static.googleusercontent.com/media/research.google.com/en//pubs/archive/41318.pdf">Photon: Fault-tolerant and Scalable Joining of Continuous Data Streams</a>, SIGMOD 2013. 쿼리와 클릭의 조인, click id로 중복 제거, 과금</li>
+    <li>McMahan 외, <a href="https://static.googleusercontent.com/media/research.google.com/en//pubs/archive/41159.pdf">Ad Click Prediction: a View from the Trenches</a>, KDD 2013. 클릭 없는 쿼리의 표본 추출과 가중치</li>
+    <li>Liu 외, <a href="https://arxiv.org/abs/2209.07663">Monolith: Real Time Recommendation System With Collisionless Embedding Table</a>, ORSUM@RecSys 2022. 행동 로그와 피처를 Kafka 두 토픽에 두고 Flink로 조인</li>
+    <li>Zhao 외, <a href="https://arxiv.org/abs/2108.09373">Understanding Data Storage and Ingestion for Large-Scale Deep Recommendation Model Training</a>, ISCA 2022. 서빙 시점의 피처와 이벤트 로그, 실험 피처의 back-fill</li>
+    <li>Uber, <a href="https://www.uber.com/blog/michelangelo-machine-learning-platform/">Meet Michelangelo: Uber's Machine Learning Platform</a>, 2017. 예측 로그와 실제 결과의 조인</li>
+    <li>Airbnb, <a href="https://github.com/airbnb/chronon">Chronon</a> README. log and wait와 그 장점, 단점</li>
+    <li><a href="https://12factor.net/ko/logs">The Twelve-Factor App, XI. 로그</a>. 표준 출력에 쓰는 이벤트 스트림</li>
+    <li>OpenTelemetry, <a href="https://opentelemetry.io/docs/specs/otel/logs/">Logs</a>와 <a href="https://opentelemetry.io/docs/specs/otel/compatibility/logging_trace_context/">Trace Context in non-OTLP Log Formats</a>. 로그 줄의 trace_id, span_id</li>
+    <li>OWASP, <a href="https://cheatsheetseries.owasp.org/cheatsheets/Logging_Cheat_Sheet.html">Logging Cheat Sheet</a>. 로그에 그대로 남기지 않을 값</li>
+    <li>IAB, MRC, <a href="https://www.iab.com/wp-content/uploads/2017/11/Desktop-Display-Impression-Measurement-Guidelines-US-MMTF-Final-v1.1.pdf">Desktop Display Impression Measurement Guidelines</a>, 2017. 클라이언트 쪽 노출 측정, begin to render</li>
+    <li>MRC, <a href="https://mediaratingcouncil.org/sites/default/files/Standards/081815%20Viewable%20Ad%20Impression%20Guideline_v2.0_Final.pdf">Viewable Ad Impression Measurement Guidelines</a>, 2015. 가시 노출의 50%, 1초, 동영상 2초</li>
+    <li>IAB, <a href="https://www.iab.com/wp-content/uploads/2015/06/click-measurement-guidelines2009.pdf">Click Measurement Guidelines</a>, 2009. 302 리다이렉트로 세는 클릭. Google Ads의 <a href="https://support.google.com/google-ads/answer/2616016?hl=en">클릭 측정 설명</a>(병렬 추적)</li>
+    <li>MRC, <a href="https://www.mediaratingcouncil.org/sites/default/files/Standards/IVT%20Addendum%20Update%20062520.pdf">Invalid Traffic Detection and Filtration Standards Addendum</a>, 2020. GIVT와 SIVT</li>
+  </ul>
+</section>
+
+<nav class="pn-nav" aria-label="이전 다음"><a href="lab-pipeline-trace.html">← 이전: 이벤트 추적</a><a href="lab-pipeline-experiments.html">다음: 실험 →</a></nav>
+<script>
+(function () {
+  const D = 12;
+  const esc = (s) => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+  const textW = (t, size) => { let w = 0; for (const ch of t) w += ch.charCodeAt(0) > 0x2e80 ? size : size * 0.62; return w; };
+  const R = (b) => b.x + b.w + D;   // 옆면까지 포함한 오른쪽 끝
+  const CX = (b) => b.x + b.w / 2;
+  const BOT = (b) => b.y + b.h;
+
+  function chip(x, y, t, cls) {
+    const w = Math.round(textW(t, 11.5) + 18);
+    return `<g class="lg-chip ${cls || ""}"><rect x="${x}" y="${y}" width="${w}" height="22"/><text x="${x + 9}" y="${y + 15}">${esc(t)}</text></g>`;
+  }
+  function cube(b) {
+    const { x, y, w, h } = b;
+    let s = `<g class="lg-cube ${b.role || ""}">` +
+      `<polygon class="lg-cb-t" points="${x},${y} ${x + D},${y - D} ${x + w + D},${y - D} ${x + w},${y}"/>` +
+      `<polygon class="lg-cb-s" points="${x + w},${y} ${x + w + D},${y - D} ${x + w + D},${y + h - D} ${x + w},${y + h}"/>` +
+      `<rect class="lg-cb-f" x="${x}" y="${y}" width="${w}" height="${h}"/>`;
+    let ty = y + 27;
+    for (const ln of b.lines) {
+      if (ln.chip) { s += chip(x + 13, ty - 12, ln.chip, ln.cls); ty += 30; continue; }
+      s += `<text class="lg-${ln.k}" x="${x + 14}" y="${ty}">${esc(ln.t)}</text>`;
+      ty += ln.k === "tt" ? 25 : 21;
+    }
+    return s + "</g>";
+  }
+  const markers = (id) => "<defs>" + ["n", "a", "b", "c"].map((k) =>
+    `<marker id="lg-mk-${id}-${k}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path class="lg-mk-${k}" d="M0,0 L10,5 L0,10 z"/></marker>`).join("") + "</defs>";
+  const arrow = (id, d, k) => `<path class="lg-ln ${k || ""}" d="${d}" marker-end="url(#lg-mk-${id}-${k || "n"})"/>`;
+  const label = (x, y, t, cls, anchor) => `<text class="lg-lbl ${cls || ""}" x="${x}" y="${y}"${anchor ? ` text-anchor="${anchor}"` : ""}>${esc(t)}</text>`;
+  function dots(pathId, d, n, dur) {
+    let s = `<path id="${pathId}" d="${d}" fill="none" stroke="none"/>`;
+    for (let i = 0; i < n; i++) {
+      // begin을 음수로 두어 처음부터 모든 점이 길 위에 있게 한다(양수면 시작 전까지 그림 왼쪽 위 원점에 보인다)
+      s += `<circle class="lg-dot" r="5.5"><animateMotion dur="${dur}s" begin="-${(i * dur / n).toFixed(2)}s" repeatCount="indefinite"><mpath href="#${pathId}"/></animateMotion></circle>`;
+    }
+    return s;
+  }
+  // 한 주기(cyc 초) 가운데 [t0, t1] 구간에서만 길을 따라 움직이고 나머지 시간에는 숨는 점. 번호 순서가 있는 흐름에 쓴다
+  function seqDot(pathId, d, t0, t1, cyc) {
+    const kt = `0;${t0};${t1};1`;
+    return `<path id="${pathId}" d="${d}" fill="none" stroke="none"/>` +
+      `<circle class="lg-dot" r="5.5" opacity="0"><animateMotion dur="${cyc}s" repeatCount="indefinite" calcMode="linear" keyPoints="0;0;1;1" keyTimes="${kt}"><mpath href="#${pathId}"/></animateMotion>` +
+      `<animate attributeName="opacity" dur="${cyc}s" repeatCount="indefinite" calcMode="discrete" values="0;1;0;0" keyTimes="${kt}"/></circle>`;
+  }
+  const badge = (x, y, n) => `<g class="lg-badge"><circle cx="${x}" cy="${y}" r="12"/><text x="${x}" y="${y + 4.5}" text-anchor="middle">${n}</text></g>`;
+  // 기록 한 장 — 머리 줄(이름과 가는 곳)과 고정폭 글 줄
+  function rec(x, y, w, h, o) {
+    let s = `<g><rect class="lg-rec ${o.cls || ""}" x="${x}" y="${y}" width="${w}" height="${h}"/>` +
+      `<rect class="lg-rec-h ${o.cls === "b" ? "b" : ""}" x="${x + 1}" y="${y + 1}" width="${w - 2}" height="31"/>` +
+      `<text class="lg-tt" x="${x + 14}" y="${y + 22}">${esc(o.title)}</text>`;
+    if (o.where) s += `<text class="lg-lbl ${o.cls === "b" ? "b" : ""}" x="${x + w - 14}" y="${y + 22}" text-anchor="end">${esc(o.where)}</text>`;
+    let ty = y + 56;
+    for (const ln of o.lines) { s += `<text class="lg-${ln.k || "tk"}" x="${x + 14}" y="${ty}">${esc(ln.t)}</text>`; ty += 20; }
+    return s + "</g>";
+  }
+
+  // ── 그림 1. 로그 4가지가 생기는 곳과 쌓이는 곳 ──
+  {
+    const id = "f1";
+    const ty = 70, th = 120;
+    const app = { x: 20, y: ty, w: 150, h: th, lines: [{ t: "앱", k: "tt" }, { t: "유진(f39)의 휴대폰", k: "ts" }, { t: "재생, 클릭", k: "ts" }, { chip: "앱 개발", cls: "own" }] };
+    const ads = { x: 282, y: ty, w: 230, h: th, lines: [{ t: "광고 서버", k: "tt" }, { t: "경매, 자동입찰, 노출 제한", k: "ts" }, { t: "최종 목록을 정함", k: "ts" }, { chip: "광고 서빙 개발", cls: "own" }] };
+    const rcm = { x: 624, y: ty, w: 206, h: th, lines: [{ t: "추천 서버", k: "tt" }, { t: "후보를 모아", k: "ts" }, { t: "모델에 점수를 물음", k: "ts" }, { chip: "추천 서빙 개발", cls: "own" }] };
+    const mdl = { x: 942, y: ty, w: 206, h: th, lines: [{ t: "모델 API", k: "tt" }, { t: "후보마다 점수", k: "ts" }, { t: "bypass를 만듦", k: "ts" }, { chip: "ML 엔지니어", cls: "own" }] };
+    const by = 380, bh = 104, bw = 190;
+    const bot = [
+      ["Kafka", "이벤트, 노출, 후보 로그", "데이터 플랫폼"], ["레이크", "날짜별 테이블", "데이터 플랫폼"], ["학습 데이터", "노출 + 클릭 조인", "ML 엔지니어"],
+      ["로그 저장소", "접근 로그, 오류 로그", "인프라"], ["Prometheus", "초당 요청 수, 지연", "인프라"],
+    ].map(([t, sub, own], i) => ({ x: 20 + i * 235, y: by, w: bw, h: bh, lines: [{ t, k: "tt" }, { t: sub, k: "ts" }, { chip: own, cls: "own" }] }));
+    const [kafka, lake, train, logs, prom] = bot;
+    let s = `<svg viewBox="0 0 1180 506" role="img" aria-label="로그 4가지가 생기는 곳과 쌓이는 곳입니다. 위 줄은 앱, 광고 서버, 추천 서버, 모델 API이고 파랑 화살표로 요청과 응답이 오갑니다. 앱의 재생과 클릭 이벤트, 광고 서버의 노출 로그, 추천 서버의 후보 로그는 빨간 길로 Kafka에 쌓이고 레이크를 거쳐 학습 데이터가 됩니다. 추천 서버의 접근 로그와 오류 로그는 로그 저장소로, 모델 API의 지표는 Prometheus로 회색 점선을 따라 갑니다. 광고가 없는 추천 서비스는 광고 서버 자리가 비고 추천 서버가 노출 로그를 남깁니다.">` + markers(id);
+    for (const b of [app, ads, rcm, mdl, ...bot]) s += cube(b);
+    const pair = (a, b, up, down) => {
+      const mid = (R(a) + b.x) / 2;
+      return arrow(id, `M${R(a) + 3},${ty + 40} L${b.x - 4},${ty + 40}`, "a") + label(mid, ty + 30, up, "", "middle") +
+        arrow(id, `M${b.x - 3},${ty + 88} L${R(a) + 4},${ty + 88}`, "a") + label(mid, ty + 108, down, "", "middle");
+    };
+    s += pair(app, ads, "광고 요청", "광고 + 노출 ID") + pair(ads, rcm, "후보 요청", "점수와 bypass") + pair(rcm, mdl, "후보", "점수, bypass");
+    // 학습 데이터가 되는 로그
+    const pApp = `M100,${BOT(app) + 4} L100,${by - D - 5}`;
+    const pAds = `M330,${BOT(ads) + 4} L330,316 L150,316 L150,${by - D - 5}`;
+    const pRcm = `M670,${BOT(rcm) + 4} L670,338 L182,338 L182,${by - D - 5}`;
+    s += arrow(id, pApp, "b") + label(110, 290, "재생, 클릭 이벤트", "b");
+    s += arrow(id, pAds, "b") + label(342, 262, "노출 로그", "b");
+    s += arrow(id, pRcm, "b") + label(682, 262, "후보 로그", "b");
+    s += arrow(id, `M${R(kafka) + 3},${by + 62} L${lake.x - 4},${by + 62}`, "b");
+    s += arrow(id, `M${R(lake) + 3},${by + 62} L${train.x - 4},${by + 62}`, "b");
+    s += dots("p-f1a", pApp, 2, 3.4) + dots("p-f1b", pAds, 2, 4.2) + dots("p-f1c", pRcm, 2, 4.6);
+    // 운영 로그와 지표
+    s += arrow(id, `M790,${BOT(rcm) + 4} L790,${by - D - 5}`, "c") + label(802, 290, "접근 로그, 오류", "");
+    s += arrow(id, `M1050,${BOT(mdl) + 4} L1050,${by - D - 5}`, "c") + label(1062, 290, "지표", "");
+    document.getElementById(id).innerHTML = s + "</svg>";
+  }
+
+  // ── 그림 3. 노출 뒤 기다리는 시간 안에 온 클릭만 라벨 1 ──
+  {
+    const id = "f3";
+    const X0 = 250, S = 2;              // 0초의 x, 1초에 2px
+    const X = (t) => X0 + t * S;        // X(300) = 850, X(400) = 1050
+    const rows = [
+      { pos: 1, v: "dra03", c: null, lab: "0", note: "클릭 없음" },
+      { pos: 2, v: "dra04", c: 95, lab: "1", note: "5분 안" },
+      { pos: 3, v: "v1_2", c: 348, lab: "0", note: "늦은 클릭" },
+      { pos: 4, v: "v1", c: null, lab: "0", note: "클릭 없음" },
+      { pos: 5, v: "v1_f9", c: 58, lab: "1", note: "5분 안" },
+    ];
+    const top = 76, gap = 52, last = top + gap * (rows.length - 1), axisY = last + 40;
+    let s = `<svg viewBox="0 0 1180 ${axisY + 46}" role="img" aria-label="유진에게 보여 준 영상 5편의 노출과 클릭 시각입니다. 0초에 5편이 함께 노출되고 기다리는 시간은 5분(300초)입니다. 자리 5의 v1_f9는 58초, 자리 2의 dra04는 95초에 클릭되어 5분 안에 왔으므로 라벨 1입니다. 자리 3의 v1_2는 348초에 클릭되어 5분을 넘긴 늦은 클릭이라 라벨 0이고 자리 1의 dra03과 자리 4의 v1은 클릭이 없어 라벨 0입니다.">` + markers(id);
+    s += `<rect class="lg-band" x="${X(0)}" y="${top - 34}" width="${X(300) - X(0)}" height="${axisY - top + 34}"/>`;
+    s += label(X(150), top - 16, "기다리는 시간 5분(300초)", "a", "middle");
+    s += label(X(350), top - 16, "늦은 클릭", "b", "middle");
+    s += label(20, top - 16, "자리와 영상", "big");
+    s += label(1095, top - 16, "라벨", "big", "middle");
+    rows.forEach((r, i) => {
+      const y = top + 8 + i * gap;
+      if (i) s += `<line class="lg-row" x1="20" y1="${y - gap / 2}" x2="1160" y2="${y - gap / 2}"/>`;
+      s += `<text class="lg-tt" x="20" y="${y + 5}">자리 ${r.pos}</text><text class="lg-tk" x="92" y="${y + 5}">${r.v}</text>`;
+      if (r.c != null) {
+        const late = r.c > 300;
+        s += `<line class="lg-ln b${late ? " dash" : ""}" x1="${X(0) + 9}" y1="${y}" x2="${X(r.c) - 9}" y2="${y}"/>`;
+        s += `<circle class="lg-clk${late ? " late" : ""}" cx="${X(r.c)}" cy="${y}" r="7"/>`;
+        s += label(X(r.c), y - 13, `${r.c}초에 클릭`, late ? "b" : "", "middle");
+      }
+      s += `<rect class="lg-imp" x="${X(0) - 7}" y="${y - 7}" width="14" height="14"/>`;
+      s += `<text class="lg-tt" x="1080" y="${y + 5}" text-anchor="middle">${r.lab}</text>`;
+      s += label(1098, y + 5, r.note, r.note === "늦은 클릭" ? "b" : "");
+    });
+    s += `<line class="lg-axis" x1="${X(0)}" y1="${axisY}" x2="${X(400)}" y2="${axisY}"/>`;
+    for (const t of [0, 60, 120, 180, 240, 300, 360]) {
+      s += `<line class="lg-tick" x1="${X(t)}" y1="${axisY}" x2="${X(t)}" y2="${axisY + 6}"/>` + label(X(t), axisY + 22, `${t}초`, t === 300 ? "a" : "", "middle");
+    }
+    s += label(X(0) - 16, axisY + 22, "노출", "", "end");
+    document.getElementById(id).innerHTML = s + "</svg>";
+  }
+
+  // ── 그림 4. 광고 요청 하나에 로그가 생기는 4곳 ──
+  {
+    const id = "f4";
+    const y = 76, h = 120, w = 252;
+    const when = ["요청 순간", "광고를 그리기 시작한 뒤", "누른 순간", "몇 분에서 며칠 뒤"];
+    const st = [
+      [["광고 서버", "tt"], ["후보마다 pCTR × 입찰가", "ts"], ["이긴 광고를 응답", "ts"], "경매 로그"],
+      [["노출 추적 서버", "tt"], ["앱의 광고 코드가", "ts"], ["추적 요청을 보냄", "ts"], "노출 로그"],
+      [["클릭 서버", "tt"], ["기록한 뒤 302로", "ts"], ["광고주 페이지로 보냄", "ts"], "클릭 로그"],
+      [["전환 수집 서버", "tt"], ["광고주 페이지의 픽셀이나", "ts"], ["광고주 서버가 보냄", "ts"], "전환 로그"],
+    ].map((a, i) => ({ x: 20 + i * 290, y, w, h, lines: [{ t: a[0][0], k: "tt" }, { t: a[1][0], k: "ts" }, { t: a[2][0], k: "ts" }, { chip: a[3] }] }));
+    const join = { x: 20, y: 310, w: 1130, h: 70, lines: [{ t: "로그 조인과 정리", k: "tt" }, { t: "로그마다 다른 ID로 네 로그를 잇기, 클릭 ID로 중복 제거, 무효 트래픽 제외", k: "ts" }] };
+    const out = [["과금", "광고주에게 청구할 노출과 클릭 수"], ["리포트", "광고주와 내부 집계"], ["학습 데이터", "pCTR의 라벨: 노출에 클릭을 붙임"]]
+      .map(([t, sub], i) => ({ x: 20 + i * 390, y: 438, w: 350, h: 58, lines: [{ t, k: "tt" }, { t: sub, k: "ts" }] }));
+    let s = `<svg viewBox="0 0 1180 516" role="img" aria-label="광고 요청 하나에서 로그가 생기는 4곳을 시간 순서로 보입니다. 1 요청 순간 광고 서버가 경매 로그를, 2 광고를 그리기 시작한 뒤 노출 추적 서버가 노출 로그를, 3 누른 순간 클릭 서버가 클릭 로그를, 4 몇 분에서 며칠 뒤 전환 수집 서버가 전환 로그를 남깁니다. 네 로그는 요청 ID, 노출 ID, 클릭 ID로 차례로 이어지고 클릭 ID로 중복을 걸러 무효 트래픽을 뺀 뒤 과금, 리포트, 학습 데이터로 갑니다.">` + markers(id);
+    s += arrow(id, `M20,34 L1150,34`, "") + label(1150, 22, "시간", "", "end");
+    st.forEach((b, i) => { s += `<line class="lg-tick" x1="${CX(b)}" y1="30" x2="${CX(b)}" y2="38"/>` + label(CX(b), 56, when[i], "big", "middle"); });
+    for (const b of [...st, join, ...out]) s += cube(b);
+    const cyc = 8;
+    st.forEach((b, i) => {
+      const d = `M${CX(b)},${BOT(b) + 4} L${CX(b)},${join.y - D - 5}`;
+      s += arrow(id, d, "b") + badge(CX(b) - 26, BOT(b) + 30, i + 1);
+      s += seqDot(`p-f4-${i}`, d, (i * 0.16).toFixed(2), (i * 0.16 + 0.12).toFixed(2), cyc);
+    });
+    out.forEach((b, i) => {
+      const d = `M${CX(b)},${BOT(join) + 4} L${CX(b)},${b.y - D - 5}`;
+      s += arrow(id, d, "b") + seqDot(`p-f4-o${i}`, d, "0.70", "0.84", cyc);
+    });
+    document.getElementById(id).innerHTML = s + "</svg>";
+  }
+
+  // ── 그림 2. 요청 하나에서 남는 기록 — 유진의 serve/show 한 번 ──
+  {
+    const id = "f2";
+    const req = { x: 20, y: 34, w: 330, h: 96 };
+    const res = { x: 20, y: 200, w: 330, h: 176 };
+    const srv = { x: 420, y: 170, w: 250, h: 146, lines: [{ t: "cp-api", k: "tt" }, { t: "추천 서버 + 광고 서버 역할", k: "ts" }, { t: "후보 50편에 점수", k: "ts" }, { t: "qi로 정렬해 위 3편", k: "ts" }, { chip: "shown을 응답과 로그에" }] };
+    const acc = { x: 760, y: 24, w: 400, h: 100 };
+    const imp = { x: 760, y: 156, w: 400, h: 156 };
+    const no = { x: 760, y: 342, w: 400, h: 116 };
+    let s = `<svg viewBox="0 0 1180 472" role="img" aria-label="유진의 serve/show 요청 하나가 남긴 기록입니다. 왼쪽은 요청과 응답, 가운데는 cp-api가 맡은 추천 서버와 광고 서버 역할입니다. cp-api는 후보 50편에 점수를 매기고 qi로 정렬해 위 3편을 응답의 shown 목록으로 돌려주고 같은 shown 목록을 노출 로그 3줄로 Kafka와 Redis에 씁니다. 웹 서버는 접근 로그 1줄을 표준 출력에 남깁니다. 점수만 매기고 보여 주지 않은 47편, 점수를 낼 때 쓴 피처, 응답의 나머지 칸은 남기지 않습니다.">` + markers(id);
+    s += rec(req.x, req.y, req.w, req.h, { title: "요청", lines: [{ t: "POST /model-api/v0/serve/show" }, { t: '{"user_id": "f39", "k": 3}' }] });
+    s += rec(res.x, res.y, res.w, res.h, { title: "응답", lines: [{ t: "request_id  35eab2220e47" }, { t: "shown[0]  v0050  qi 0.384734" }, { t: "shown[1]  v0023  qi 0.366382" }, { t: "shown[2]  v0103  qi 0.352755" }, { t: "candidates_scored, bypass, note" }] });
+    s += cube(srv);
+    s += rec(acc.x, acc.y, acc.w, acc.h, { title: "1. 접근 로그 1줄", where: "표준 출력", lines: [{ t: '"POST /model-api/v0/serve/show HTTP/1.1" 200 OK' }, { t: "경로와 상태 코드만 남습니다", k: "ts" }] });
+    s += rec(imp.x, imp.y, imp.w, imp.h, { title: "2. 노출 로그 3줄", where: "Kafka, Redis", cls: "b", lines: [{ t: "35eab2220e47-0  v0050  자리 0  qi 0.384734" }, { t: "35eab2220e47-1  v0023  자리 1  qi 0.366382" }, { t: "35eab2220e47-2  v0103  자리 2  qi 0.352755" }, { t: "+ 점수 2개, 모델 버전, bypass, 시각", k: "ts" }] });
+    s += rec(no.x, no.y, no.w, no.h, { title: "남기지 않는 것", cls: "c", lines: [{ t: "점수만 매기고 보여 주지 않은 47편", k: "ts" }, { t: "점수를 낼 때 쓴 피처", k: "ts" }, { t: "응답의 candidates_scored와 note", k: "ts" }] });
+    s += arrow(id, `M${req.x + req.w + 4},82 L388,82 L388,206 L${srv.x - 4},206`, "a") + label(396, 150, "요청", "a");
+    s += arrow(id, `M${srv.x - 4},286 L${res.x + res.w + 4},286`, "a") + label(385, 278, "응답", "a", "middle");
+    s += arrow(id, `M${R(srv) + 4},196 L716,196 L716,74 L${acc.x - 4},74`, "c");
+    const pImp = `M${R(srv) + 4},236 L${imp.x - 4},236`;
+    s += arrow(id, pImp, "b") + dots("p-f2", pImp, 2, 2.4);
+    document.getElementById(id).innerHTML = s + "</svg>";
+  }
+
+  // ── 그림 5. 피처를 적는 로그 2가지 ──
+  {
+    const id = "f5";
+    let s = `<svg viewBox="0 0 1180 392" role="img" aria-label="피처를 적는 로그 2가지입니다. 왼쪽 A는 추천 서버가 노출 로그 한 줄에 피처를 같이 적고 학습 데이터는 그 줄에 클릭 로그만 붙입니다. 이 랩의 클릭률 실험 노출 로그가 이 모양이고 유진의 dra04 노출에 피처 6개가 들어 있습니다. 오른쪽 B는 노출 로그와 피처 로그를 따로 적고 학습 데이터를 만들 때 요청 ID와 영상으로 두 로그를 조인합니다.">` + markers(id);
+    s += label(20, 24, "A. 노출 로그에 피처를 같이 적기", "big") + label(620, 24, "B. 피처 로그를 따로 두기", "big");
+    const sA = { x: 20, y: 100, w: 160, h: 96, lines: [{ t: "추천 서버", k: "tt" }, { t: "노출 한 건마다", k: "ts" }, { t: "한 줄", k: "ts" }] };
+    s += cube(sA);
+    s += rec(240, 48, 330, 176, { title: "노출 로그 한 줄", where: "ctr_impressions", cls: "b", lines: [
+      { t: "s72370-…-112-2  dra04  자리 2" }, { t: "user_n 9   user_cr 0.5556" }, { t: "user_pt 675.4   video_viewers 6" },
+      { t: "video_pt 261   video_cr 0.6667" }, { t: "+ 사용자, 시각", k: "ts" }] });
+    const tA = { x: 240, y: 300, w: 330, h: 74, lines: [{ t: "학습 데이터", k: "tt" }, { t: "클릭 로그만 붙이면 끝", k: "ts" }] };
+    s += cube(tA);
+    s += arrow(id, `M${R(sA) + 3},148 L236,148`, "b");
+    s += arrow(id, `M405,228 L405,${tA.y - D - 5}`, "b");
+    const sB = { x: 620, y: 100, w: 150, h: 96, lines: [{ t: "추천 서버", k: "tt" }, { t: "로그를 둘로", k: "ts" }, { t: "나눠 적음", k: "ts" }] };
+    s += cube(sB);
+    s += rec(830, 36, 330, 96, { title: "노출 로그", cls: "b", lines: [{ t: "노출 ID, 영상, 자리, 시각" }, { t: "피처 없음", k: "ts" }] });
+    s += rec(830, 146, 330, 96, { title: "피처 로그", cls: "b", lines: [{ t: "요청 ID, 영상마다 피처" }, { t: "보여 주지 않은 후보도 적을 수 있음", k: "ts" }] });
+    const jB = { x: 830, y: 300, w: 330, h: 74, lines: [{ t: "학습 데이터", k: "tt" }, { t: "요청 ID와 영상으로 두 로그를 조인", k: "ts" }] };
+    s += cube(jB);
+    s += arrow(id, `M${R(sB) + 3},132 L800,132 L800,84 L826,84`, "b");
+    s += arrow(id, `M${R(sB) + 3},164 L800,164 L800,194 L826,194`, "b");
+    s += arrow(id, `M995,246 L995,${jB.y - D - 5}`, "b");
+    document.getElementById(id).innerHTML = s + "</svg>";
+  }
+
+  // ── 그림 7. 모델이 매긴 순서와 화면에 나간 순서 — 값은 예시 ──
+  {
+    const id = "f7";
+    let s = `<svg viewBox="0 0 1180 300" role="img" aria-label="값은 예시입니다. 추천 서버가 받은 모델 점수 순서는 ad-11 0.042, ad-12 0.031, ad-13 0.020이고 이 순서가 후보 로그에 남습니다. 광고 서버가 pCTR에 입찰가를 곱해 경매를 하면 ad-12 6.20, ad-11 5.04, ad-13 3.00 순서가 되고 경매 로그에 남습니다. 화면의 두 자리에는 ad-12와 ad-11이 나가고 노출 로그에 남습니다. 모델이 1위로 매긴 ad-11이 화면에서는 2번째 자리입니다.">` + markers(id);
+    const cols = [
+      { x: 20, title: "1. 추천 서버: 모델 점수 순서", where: "후보 로그", lines: ["1위  ad-11  pCTR 0.042", "2위  ad-12  pCTR 0.031", "3위  ad-13  pCTR 0.020"] },
+      { x: 410, title: "2. 광고 서버: 경매", where: "경매 로그", lines: ["ad-12  0.031 × 입찰가 200 = 6.20", "ad-11  0.042 × 입찰가 120 = 5.04", "ad-13  0.020 × 입찰가 150 = 3.00"] },
+      { x: 800, title: "3. 화면: 2자리", where: "노출 로그", lines: ["자리 1  ad-12", "자리 2  ad-11", "나가지 않음  ad-13"] },
+    ];
+    cols.forEach((c, i) => {
+      s += rec(c.x, 40, 360, 140, { title: c.title, where: c.where, cls: "b", lines: c.lines.map((t) => ({ t })) });
+      if (i < 2) s += arrow(id, `M${c.x + 364},110 L${cols[i + 1].x - 4},110`, "b");
+    });
+    s += label(20, 226, "모델이 1위로 매긴 ad-11이 경매를 거쳐 화면의 2번째 자리로 나갔습니다.", "big");
+    s += label(20, 254, "후보 로그의 모델 순위는 1, 노출 로그의 자리는 2입니다. 학습에 쓰는 자리 값은 노출 로그에서 가져옵니다.", "");
+    document.getElementById(id).innerHTML = s + "</svg>";
+  }
+
+})();
+</script>
+  </main>
+
+  <footer>
+    <div class="footer-content">
+      <p class="footer-text">&copy; 2026 Ad Tech Blog. 한국어로 읽는 애드테크 기술 블로그.</p>
+    </div>
+  </footer>
+
+  <script src="js/main.js"></script>
+  <script src="js/lab-seed-pipeline.js"></script>
+  <script src="js/lab-model-pipeline.js"></script>
+  <script src="js/lab-rec-pipeline.js"></script>
+  <script src="js/lab-sim-pipeline.js"></script>
+  <script src="js/lab-backend.js"></script>
+  <script src="js/lab-guide-data.js"></script>
+  <script src="js/lab-shell.js"></script>
+  <script src="js/lab-pipeline-ui.js"></script>
+  <script src="js/lab-pipeline-depth.js"></script>
+</body>
+
+</html>

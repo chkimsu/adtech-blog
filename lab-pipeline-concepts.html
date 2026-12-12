@@ -1,0 +1,288 @@
+<!DOCTYPE html>
+<html lang="ko" data-theme="light" data-lab="pipeline" data-lab-page="concepts">
+
+<head><script>(function(){try{var d=document.documentElement,t=localStorage.getItem('theme')||'light';d.setAttribute('data-theme',t);}catch(e){}if(location.search.indexOf('embed=1')>-1)document.documentElement.classList.add('is-embed');})();</script>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>개념도 — 파이프라인 랩 — Ad Tech Blog</title>
+  <meta name="description" content="Kafka에 쌓아 순서대로 처리하기, Redis에서 피처 읽기, 여러 건을 한 번에 부르기, 느린 곳을 끝까지 기다리지 않기를 움직이는 그림 4장으로 보여 줍니다.">
+  <link rel="icon" type="image/svg+xml" href="favicon.svg">
+  <link rel="stylesheet" href="css/style.css">
+  <link rel="stylesheet" href="css/lab-shell.css">
+  <link rel="stylesheet" href="css/lab-pipeline.css">
+<style>
+/* 그림 칸은 그림 최소 폭(460px)과 여백 때문에 480px 아래로 줄지 않는다. 화면 폭(1000px)으로 한 칸을 정하면
+   왼쪽 차례(240px)가 열린 1024px 화면에서 두 칸이 본문(약 740px)을 넘어 페이지가 가로로 밀렸다.
+   그래서 칸 폭을 기준으로, 480px 칸이 2개 들어가면 두 칸, 아니면 한 칸으로 둔다. 칸 최소 폭을 절반 폭 이상으로 잡아
+   넓은 화면에서도 세 칸이 되지 않는다(그림 4장이 두 줄 두 칸) */
+.lab-doc .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,max(480px,calc((100% - 20px) / 2))),1fr));gap:20px}
+.lab-doc .fig{overflow-x:auto;margin:10px 0 12px;background:var(--sunk);padding:10px}
+.lab-doc .fig svg{display:block;width:100%;min-width:460px;height:auto}
+.lab-doc .cap{font-size:15.5px;line-height:1.65;color:var(--ink2);margin:0}
+.lab-doc .cap b{color:var(--ink)}
+.lab-doc .panel h2{margin-top:0}
+.lab-doc .nums{font-family:var(--font-mono);font-size:13.5px;color:var(--ink3);margin:6px 0 0}
+/* SVG 부품 — 색은 토큰만 */
+.lab-doc .fig .bx{fill:var(--card);stroke:var(--ink);stroke-width:1.5}
+.lab-doc .fig .fig .bx.a{stroke:var(--a)} .lab-doc .fig .bx.b{stroke:var(--b)}
+.lab-doc .fig .top{fill:var(--sunk);stroke:var(--ink);stroke-width:1.5}
+.lab-doc .fig .side{fill:var(--hair);stroke:var(--ink);stroke-width:1.5}
+.lab-doc .fig .lane{fill:var(--card);stroke:var(--hair)}
+.lab-doc .fig .msg{fill:var(--a-bg);stroke:var(--a)}
+.lab-doc .fig .msg.done{fill:var(--a)}
+.lab-doc .fig .ln{stroke:var(--uk);stroke-width:1.6;fill:none}
+.lab-doc .fig .ln.thick{stroke-width:4;stroke:var(--a)}
+.lab-doc .fig .ln.dash{stroke-dasharray:4 4}
+.lab-doc .fig .ah{fill:var(--uk)}
+.lab-doc .fig .ah.a{fill:var(--a)}
+.lab-doc .fig .t{font-family:var(--font-sans);font-size:12.5px;fill:var(--ink);font-weight:700}
+.lab-doc .fig .t.s{font-size:11px;font-weight:600;fill:var(--ink3)}
+.lab-doc .fig .t.m{font-family:var(--font-mono);font-weight:600;font-size:11.5px;fill:var(--ink2)}
+.lab-doc .fig .fig .t.a{fill:var(--a)} .lab-doc .fig .t.b{fill:var(--b)} .lab-doc .fig .t.on{fill:var(--card)}
+.lab-doc .fig .dot{fill:var(--a);stroke:var(--card);stroke-width:1.5}
+.lab-doc .fig .dot.b{fill:var(--b)}
+.lab-doc .fig .bar{fill:var(--b)} .lab-doc .fig .bar.a{fill:var(--a)}
+.lab-doc .fig .barbg{fill:var(--card);stroke:var(--hair)}
+.lab-doc .fig .mark{fill:var(--ink)}
+.lab-doc .fig .clock{fill:none;stroke:var(--b);stroke-width:2}
+@media (prefers-reduced-motion: reduce){ .lab-doc .dot,.lab-doc .mv{display:none} }
+</style>
+</head>
+
+<body>
+  <header>
+    <nav>
+      <a href="index.html" class="logo">AdTech Blog</a>
+      <div class="nav-content">
+        <div class="nav-actions">
+          <a href="posts-browse.html" class="btn-demo">Posts</a>
+          <a href="topics.html" class="btn-demo">주제별</a>
+          <a href="ecosystem.html" class="btn-demo">Ecosystem</a>
+          <a href="demos.html" class="btn-demo">데모</a>
+          <a href="ml-track.html" class="btn-demo btn-ml">▸ ML 트랙</a>
+          <a href="labs.html" class="btn-demo btn-ml btn-demo-active">▸ 랩</a>
+          <button id="theme-toggle" class="theme-toggle" aria-label="테마 선택"></button>
+        </div>
+      </div>
+    </nav>
+  </header>
+  <div id="lab-strip"></div>
+
+  <main class="lab-doc wrap plain">
+
+  <section class="panel hero">
+    <h1>개념도</h1>
+    <p class="sub"><b>실시간 추천 시스템은 이벤트를 Kafka에 쌓아 순서대로 처리하고, 피처를 메모리 저장소 Redis에서 읽고, 여러 건을 묶어서 부르고, 느린 곳을 끝까지 기다리지 않는 4가지 방식으로 응답 시간을 지킵니다.</b> 이 개념들은 랩의 다른 페이지에서 계속 쓰이는데, 이 페이지에서는 움직이는 그림 4장으로 보여 주고 실시간으로 바뀌는 실제 값은 <a href="lab-pipeline-index.html">개요 페이지</a>에 있습니다.</p>
+    <div class="legend">
+      <span class="chip"><span style="width:14px;height:11px;border:2px solid var(--ink);display:inline-block"></span>입체 상자 = 서버나 클라이언트 하나</span>
+      <span class="chip"><span class="dot a"></span>파랑 = 메시지, 요청, 남은 TTL</span>
+      <span class="chip"><span class="dot b"></span>빨강 = 저장된 값과 폴백 응답</span>
+      <span class="chip"><span style="width:16px;border-top:2px dashed var(--uk);display:inline-block"></span>점선 = 컨슈머 연결과 폴백 경로</span>
+    </div>
+    <p class="hint"><b>그림 읽는 법</b>: 점 하나는 메시지나 요청 하나를 뜻하며 같은 움직임을 5초마다 되풀이합니다. Kafka와 Redis 그림에 나오는 키와 숫자(a1, c1, 390초)는 1번 실험의 표본 데이터 모양을 따른 것이고 단건과 배치에 걸린 시간은 원본 랩을 돌린 맥에서 측정한 값입니다.</p>
+  </section>
+
+  <div class="grid">
+    <section class="panel">
+      <h2>Kafka <span class="no">파티션과 커밋 오프셋</span></h2>
+      <div class="fig" id="f-kafka"></div>
+      <p class="cap"><b>재생 이벤트가 많아지더라도 같은 사용자의 이벤트는 순서대로 처리해야 하므로, Kafka는 토픽을 파티션 여러 개로 나누고 어느 파티션에 넣을지는 메시지 키로 정합니다.</b> 프로듀서가 user_id를 메시지 키로 넣어 보내면 같은 사용자의 이벤트는 늘 같은 파티션에 쌓이며 순서는 그 파티션 안에서만 지켜집니다. 컨슈머는 파티션마다 어디까지 처리했는지(커밋 오프셋)만 기억하는데, 끝 오프셋과 이 커밋 오프셋의 차이가 아직 처리하지 않은 메시지 수인 lag입니다.</p>
+      <p class="hint"><b>그림 읽는 법</b>: 줄 하나가 파티션 하나이며 파랑으로 채운 네모는 커밋까지 처리한 메시지를, 테두리만 있는 네모는 아직 처리하지 않은 메시지를 나타냅니다. p3은 8개 가운데 5개를 커밋한 상태라 lag가 3입니다. 화살표 2개는 키가 파티션을 정한다는 것을 보여 주는데, 이 랩의 실제 해시(murmur2)로는 그림의 a5가 p0으로, a1이 p3으로 가고 유진(f39)은 p2로 갑니다.</p>
+      <details class="more why" open><summary>설명 — 파티션을 나누는 이유와 재처리</summary><div><ul>
+        <li><b>파티션을 나누는 이유</b>: 한 컨슈머 그룹 안에서는 파티션 하나를 컨슈머 하나만 읽기 때문에 파티션 수가 동시에 일하는 컨슈머 수의 한도가 됩니다. 이 랩의 play_events는 파티션이 4개여서 처리기를 4개까지 늘릴 수 있고 5개째 처리기는 파티션을 받지 못합니다(12번 실험).</li>
+        <li><b>읽어도 지우지 않는 로그</b>: Kafka는 컨슈머가 읽은 메시지라도 보관 기간 동안에는 지우지 않으므로, 커밋 오프셋을 뒤로 돌리면 같은 메시지를 다시 읽어 집계를 다시 만들 수 있습니다(7번 실험). 이 랩은 보관 기간이 7일이어서 그보다 오래된 이벤트는 Kafka에서 지워지고 레이크에만 남습니다.</li>
+        <li><b>컨슈머 그룹</b>: 커밋 오프셋은 그룹마다 따로 기록되는데, 처리기는 그룹 playtime-agg로, Flink 작업은 그룹 flink-agg로 같은 토픽을 각자 읽습니다.</li>
+      </ul></div></details>
+    </section>
+
+    <section class="panel">
+      <h2>Redis <span class="no">Hash, ZSet, TTL</span></h2>
+      <div class="fig" id="f-redis"></div>
+      <p class="cap"><b>추천 요청 한 번에 피처를 여러 번 읽더라도 몇 ms 안에 답해야 하므로, 피처와 순위와 캐시는 메모리 저장소인 Redis에 둡니다.</b> Redis는 전부 메모리에서 처리하기 때문에 추천 한 번에 피처 Redis를 4번 왕복해도 합쳐서 1 ms 안팎이 걸립니다. Hash는 키 하나 안에 필드를 여러 개 두는 자료형이어서 그중 필드 하나만 읽거나 고칠 수 있습니다(HGET, HINCRBY).</p>
+      <p class="hint"><b>그림 읽는 법</b>: ZSet은 늘 점수 순으로 정렬되어 있어서 점수를 더하면(ZINCRBY) 순위가 바로 바뀝니다. 오른쪽의 파란 막대는 String 키에 붙인 TTL이 30초에서 0으로 줄어드는 모습이며 TTL이 0이 되면 그 키는 저절로 지워집니다.</p>
+      <details class="more why" open><summary>설명 — 자료형 3가지가 이 랩에서 맡는 일</summary><div><ul>
+        <li><b>Hash</b>: 유진(f39)이 SNL(m09)을 본 시청 기록은 <code>feat:user:f39:video:m09</code>에 저장되며 그 안에 playtime_sec 346, completed 0, events 5 같은 필드가 들어 있습니다. 처리기는 이벤트를 적용할 때마다 이 Hash의 상태 필드를 HSET으로 써넣고, 영상 Hash(<code>feat:video:m09</code>)에서는 total_playtime을 더할 초만큼 HINCRBY로 늘립니다.</li>
+        <li><b>ZSet</b>: <code>rank:videos</code>는 영상마다 총 재생 시간을 점수로 두는데, 따로 정렬하지 않아도 ZREVRANGE rank:videos 0 9가 상위 10개를 돌려줍니다. API는 이 10개를 5초마다 메모리에 복사해 두고 폴백 인기순으로 씁니다.</li>
+        <li><b>String과 TTL</b>: 추천 결과는 캐시 Redis(cp-redis-cache)의 <code>cache:recommend:{user}</code> 키에 TTL 30초를 걸어 저장하므로, 같은 사용자가 30초 안에 다시 부르면 HIT가 되고 그 시간이 지나면 MISS가 되어 다시 계산합니다(9번 실험). 사용자가 영상을 처음 끝까지 본 경우에는 처리기가 그 사용자의 캐시를 바로 지웁니다.</li>
+      </ul></div></details>
+    </section>
+
+    <section class="panel">
+      <h2>API <span class="no">단건 100번 vs 배치 1번</span></h2>
+      <div class="fig" id="f-batch"></div>
+      <p class="cap"><b>추천 한 번에는 후보 영상마다 피처와 점수가 필요하기 때문에, 한 건씩 부르는지 묶어서 부르는지에 따라 응답 시간이 크게 달라집니다.</b> 같은 100건이라도 한 건씩 100번 부르면 요청마다 따라오는 연결, 헤더, 왕복, 함수 호출 같은 고정 비용이 100번 붙고, 한 번에 보내면 1번만 붙습니다. 택배 상자 100개를 한 개씩 100번 나를 때와 트럭 한 대에 모두 담아 한 번에 나를 때가 다른 것처럼, 원본 랩을 돌린 맥에서 HTTP로 100건을 불렀을 때도 단건 100번은 222.6 ms가, 배치 1번은 8.7 ms가 걸렸습니다.</p>
+      <p class="nums">원본 랩을 돌린 맥에서 측정한 값(단건 100번 대 배치 1번) — HTTP 222.6ms 대 8.7ms, Redis 6.5ms 대 1.8ms, 모델 2.1ms 대 0.4ms</p>
+      <details class="more why" open><summary>설명 — 묶을수록 빨라지는 이유와 대가</summary><div><ul>
+        <li><b>Redis 파이프라인</b>: 명령 100개를 한꺼번에 보내고 답도 한꺼번에 받아서 왕복을 100번에서 1번으로 줄이며, 위 값에서는 6.5 ms가 1.8 ms로 짧아졌습니다(8번 실험).</li>
+        <li><b>모델의 행렬 곱</b>: 모델은 100행을 (100 × 200) 행렬 하나로 묶어 한 번에 곱하기 때문에 한 행씩 100번 계산할 때보다 빠르며, 위 값에서는 2.1 ms이던 시간이 0.4 ms가 되었습니다.</li>
+        <li><b>묶는 대가</b>: 요청을 묶으려면 모일 때까지 기다려야 하기 때문에 먼저 온 요청은 끝나는 시점이 늦어집니다. 이 랩에서는 모델 서버가 요청을 최대 30 ms 동안 모으고(적응형 배칭) API의 요청 합치기가 20 ms 윈도우를 씁니다(18번 실험).</li>
+      </ul></div></details>
+    </section>
+
+    <section class="panel">
+      <h2>타임아웃과 폴백 <span class="no">느린 한 구간이 전체 장애가 되지 않게 하는 장치</span></h2>
+      <div class="fig" id="f-fallback"></div>
+      <p class="cap"><b>추천 API가 느린 Redis를 끝까지 기다리면 그사이에 들어온 요청까지 쌓여 서버 전체가 막히므로, API는 정해 둔 시간까지만 기다립니다.</b> 이 랩의 추천은 계산 전체가 200 ms(타임아웃) 안에 끝나지 않으면 기다리기를 그만두고 API 메모리에 넣어 둔 인기순 목록으로 답합니다(폴백). 그림은 10번 실험처럼 Redis 응답을 300 ms 늦췄을 때의 모습입니다. 폴백 응답에는 개인화가 빠져 있어 덜 맞지만 늦지는 않습니다.</p>
+      <p class="hint"><b>그림 읽는 법</b>: 파란 점은 추천 요청이며 Redis 쪽으로 가다가 200 ms가 되면 멈춥니다. 빨간색 점은 점선을 따라 인기순 목록을 가져와 앱으로 돌아가는 폴백 응답인데, 여기서 인기순 상자는 서버가 아니라 API 프로세스의 메모리 안에 있는 목록입니다.</p>
+      <details class="more why" open><summary>설명 — 폴백 목록과 폴백을 지켜보는 지표</summary><div><ul>
+        <li><b>인기순 목록을 채우는 때</b>: API는 피처 Redis의 rank:videos에서 위 10개를 5초마다 메모리에 복사해 둡니다. 이 목록은 네트워크 너머가 아니라 API 프로세스 안에 있기 때문에 Redis가 느려지거나 멈추더라도 바로 꺼낼 수 있습니다.</li>
+        <li><b>폴백 2가지</b>: 계산 전체가 200 ms를 넘은 경우에는 인기순 목록으로 답합니다. 모델 서버를 부르지 못하거나 호출이 실패한 경우에는 후보를 평소대로 뽑고 점수만 API 안의 numpy로 계산합니다(15번과 17번 실험).</li>
+        <li><b>폴백 비율 알림</b>: 폴백은 조용히 늘어나면 가장 늦게 발견되는 장애가 되기 때문에 폴백 비율을 지표로 측정하며, 이 랩에서는 그 비율이 5%를 넘은 상태로 30초가 지나면 FallbackRatioHigh 알림이 울립니다.</li>
+      </ul></div></details>
+    </section>
+  </div>
+
+  <p class="source">그림의 프로듀서와 API 상자는 cp-api 컨테이너이고 컨슈머 상자는 cp-processor 컨테이너이며, Redis 그림의 Hash와 ZSet은 피처 Redis(cp-redis)에, 추천 결과 캐시는 캐시 Redis(cp-redis-cache)에 들어 있습니다. 실제 값은 <a href="lab-pipeline-index.html">개요 페이지</a>에서, 실험은 <a href="lab-pipeline-experiments.html">실험 페이지</a>에서 확인합니다.</p>
+<script>
+(function(){
+  "use strict";
+
+  // ── 부품 ──
+  const CYC = 5; // 한 주기(초). 점은 주기 안의 제 구간에만 움직인다
+  function cube(x, y, w, h, label, sub, cls) {
+    const d = 12;
+    return `<polygon class="top" points="${x},${y} ${x+d},${y-d} ${x+w+d},${y-d} ${x+w},${y}"/>` +
+      `<polygon class="side" points="${x+w},${y} ${x+w+d},${y-d} ${x+w+d},${y+h-d} ${x+w},${y+h}"/>` +
+      `<rect class="bx ${cls||""}" x="${x}" y="${y}" width="${w}" height="${h}"/>` +
+      `<text class="t" x="${x+w/2}" y="${y+h/2+(sub?-2:5)}" text-anchor="middle">${label}</text>` +
+      (sub ? `<text class="t s" x="${x+w/2}" y="${y+h/2+14}" text-anchor="middle">${sub}</text>` : "");
+  }
+  function arrow(id, d, cls) {
+    return `<path id="${id}" class="ln ${cls||""}" d="${d}" marker-end="url(#${cls&&cls.includes("thick")?"m-a":"m"})"/>`;
+  }
+  // 점 하나 — 주기 CYC 초 중 t0~t1 구간에만 경로를 따라 움직이고 나머지는 숨는다
+  function seqDot(pathId, t0, t1, cls, r) {
+    const k0 = (t0 / CYC).toFixed(3), k1 = (t1 / CYC).toFixed(3);
+    return `<circle class="dot ${cls||""} mv" r="${r||5}">` +
+      `<animateMotion dur="${CYC}s" repeatCount="indefinite" keyPoints="0;0;1;1" keyTimes="0;${k0};${k1};1" calcMode="linear"><mpath href="#${pathId}"/></animateMotion>` +
+      `<animate attributeName="opacity" dur="${CYC}s" repeatCount="indefinite" values="0;0;1;1;0;0" keyTimes="0;${k0};${(t0/CYC+0.01).toFixed(3)};${(t1/CYC-0.01).toFixed(3)};${k1};1"/></circle>`;
+  }
+  const defs = `<defs><marker id="m" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path class="ah" d="M0,0 L10,5 L0,10 z"/></marker>` +
+               `<marker id="m-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="4" markerHeight="4" orient="auto"><path class="ah a" d="M0,0 L10,5 L0,10 z"/></marker></defs>`;
+  const svg = (inner) => `<svg viewBox="0 0 520 330" xmlns="http://www.w3.org/2000/svg">${defs}${inner}</svg>`;
+
+  // ── 1. Kafka ──
+  (function(){
+    let s = cube(20, 130, 90, 60, "프로듀서", "키 = user_id");
+    const lanes = [0,1,2,3];
+    lanes.forEach((p, i) => {
+      const y = 56 + i*62;
+      s += `<rect class="lane" x="190" y="${y}" width="250" height="34"/>`;
+      s += `<text class="t m" x="196" y="${y+22}">p${p}</text>`;   // 이름은 줄 안쪽에. 바깥에 두면 화살표가 지나간다
+      const n = [7, 2, 5, 8][i], committed = [5, 2, 5, 5][i];
+      for (let j = 0; j < n; j++) s += `<rect class="msg ${j < committed ? "done" : ""}" x="${222 + j*24}" y="${y+8}" width="18" height="18"/>`;
+      // 커밋 위치 표시
+      const cx = 222 + committed*24 - 3;
+      s += `<polygon class="mark" points="${cx-5},${y-6} ${cx+5},${y-6} ${cx},${y+2}"/>`;
+      if (i === 0) s += `<text class="t s" x="${cx}" y="${y-11}" text-anchor="middle">커밋 오프셋</text>`;
+      if (i === 3) s += `<text class="t s" x="${222 + n*24 + 4}" y="${y+22}">끝</text><text class="t s b" x="${cx+14}" y="${y+46}">lag ${n-committed}</text>`;
+    });
+    s += `<text class="t s" x="315" y="22" text-anchor="middle">토픽 play_events — 파티션 4줄</text>`;
+    s += `<text class="t s" x="315" y="316" text-anchor="middle">파랑 채움 = 읽고 커밋한 메시지, 테두리만 = 아직 안 읽은 메시지</text>`;
+    // 사용자별 경로 — a5는 p0, a1은 p3 (이 랩의 murmur2 해시로 확인)
+    s += arrow("k-u1", "M110 150 C 150 150, 150 73, 188 73");
+    s += arrow("k-u2", "M110 170 C 150 170, 150 259, 188 259");
+    s += `<text class="t m a" x="124" y="142">a5</text><text class="t m a" x="124" y="186">a1</text>`;
+    s += seqDot("k-u1", 0.2, 1.0) + seqDot("k-u1", 1.0, 1.8) + seqDot("k-u2", 0.6, 1.4) + seqDot("k-u1", 2.4, 3.2) + seqDot("k-u2", 2.0, 2.8) + seqDot("k-u2", 3.4, 4.2);
+    // 읽는 쪽
+    s += cube(455, 130, 50, 60, "컨슈머", "");
+    lanes.forEach((p, i) => { const y = 56 + i*62 + 17; s += `<path class="ln dash" d="M442 ${y} H452"/>`; });
+    document.getElementById("f-kafka").innerHTML = svg(s);
+  })();
+
+  // ── 2. Redis ──
+  (function(){
+    let s = `<rect class="bx b" x="20" y="30" width="480" height="280"/>`;
+    s += `<text class="t b" x="30" y="52">Redis — 전부 메모리</text>`;
+    // Hash
+    s += `<rect class="lane" x="30" y="64" width="150" height="230"/><text class="t" x="38" y="84">Hash</text><text class="t m" x="38" y="100">feat:user:a1:video:c1</text>`;
+    const fields = [["playtime_sec","390"],["completed","1"],["open_play_ts",""],["last_ts","…440"],["events","7"]];
+    fields.forEach(([k,v], i) => {
+      const y = 118 + i*30;
+      s += `<rect class="barbg" x="38" y="${y}" width="134" height="24"/><text class="t m" x="44" y="${y+16}">${k}</text><text class="t m" x="166" y="${y+16}" text-anchor="end">${v}</text>`;
+      if (i === 0) s += `<rect class="bar" x="38" y="${y}" width="134" height="24" opacity="0"><animate attributeName="opacity" dur="${CYC}s" repeatCount="indefinite" values="0;0;.35;0;0" keyTimes="0;.3;.4;.6;1"/></rect>`;
+    });
+    s += `<text class="t s" x="38" y="282">HINCRBY로 필드 하나만</text>`;
+    // ZSet
+    s += `<rect class="lane" x="190" y="64" width="150" height="230"/><text class="t" x="198" y="84">ZSet</text><text class="t m" x="198" y="100">rank:videos</text>`;
+    const zs = [["c1", 570, 118],["c2", 340, 70],["c3", 30, 30]];
+    zs.forEach(([v, sc, w], i) => {
+      const y = 118 + i*34;
+      s += `<text class="t m" x="198" y="${y+15}">${v}</text><rect class="barbg" x="222" y="${y}" width="110" height="22"/><rect class="bar" x="222" y="${y}" width="${w}" height="22"/><text class="t s on" x="${222 + Math.max(w,30) - 4}" y="${y+15}" text-anchor="end">${sc}</text>`;
+    });
+    s += `<text class="t s" x="198" y="246">점수가 오르면 순위가 바뀜</text><text class="t s" x="198" y="262">ZREVRANGE 0 9 = 상위 10</text><text class="t s" x="198" y="282">ZINCRBY로 더함</text>`;
+    // String + TTL
+    s += `<rect class="lane" x="350" y="64" width="140" height="230"/><text class="t" x="358" y="84">String + TTL</text><text class="t m" x="358" y="100">cache:recommend:a1</text>`;
+    s += `<rect class="barbg" x="358" y="118" width="124" height="22"/><rect class="bar a" x="358" y="118" width="124" height="22"><animate attributeName="width" dur="${CYC}s" repeatCount="indefinite" values="124;124;0;0" keyTimes="0;.1;.9;1"/></rect>`;
+    s += `<text class="t s" x="358" y="158">TTL 30초 → 0</text>`;
+    s += `<text class="t m" x="358" y="186">[c2, c5, c1]</text><text class="t s" x="358" y="206">0이 되면 키가</text><text class="t s" x="358" y="222">자동으로 사라짐</text>`;
+    s += `<text class="t s" x="358" y="262">SET key value EX 30</text><text class="t s" x="358" y="282">키가 없으면 MISS</text>`;
+    document.getElementById("f-redis").innerHTML = svg(s);
+  })();
+
+  // ── 3. 단건 vs 배치 ──
+  (function(){
+    let s = cube(20, 60, 80, 54, "브라우저", "100건 필요") + cube(20, 210, 80, 54, "브라우저", "100건 필요");
+    s += cube(330, 60, 80, 54, "API", "Redis, 모델") + cube(330, 210, 80, 54, "API", "Redis, 모델");
+    s += `<text class="t" x="20" y="40">단건 — 한 건씩 100번</text><text class="t" x="20" y="190">배치 — 한 번에 100건</text>`;
+    // 위: 얇은 화살표 6개가 차례로
+    for (let i = 0; i < 6; i++) {
+      const y = 68 + i*8;
+      s += arrow(`b-s${i}`, `M100 ${y} H326`);
+      s += seqDot(`b-s${i}`, 0.2 + i*0.35, 0.5 + i*0.35, "", 4);
+    }
+    s += `<text class="t s" x="213" y="130" text-anchor="middle">… 100번 왕복. 요청마다 연결, 헤더, 응답</text>`;
+    // 아래: 굵은 화살표 하나에 점 여러 개
+    s += arrow("b-b", "M100 237 H326", "thick");
+    for (let i = 0; i < 10; i++) s += `<circle class="dot mv" r="4" cx="0" cy="${(i%2?6:-6)}"><animateMotion dur="${CYC}s" repeatCount="indefinite" keyPoints="0;0;1;1" keyTimes="0;${(0.2+i*0.012).toFixed(3)};${(0.55+i*0.012).toFixed(3)};1" calcMode="linear"><mpath href="#b-b"/></animateMotion><animate attributeName="opacity" dur="${CYC}s" repeatCount="indefinite" values="0;0;1;1;0;0" keyTimes="0;0.2;0.21;0.54;0.56;1"/></circle>`;
+    s += `<text class="t s" x="213" y="280" text-anchor="middle">1번 왕복. 본문에 100건</text>`;
+    // 오른쪽 시간 막대
+    s += `<text class="t s" x="430" y="40">걸린 시간 (HTTP)</text>`;
+    s += `<rect class="barbg" x="430" y="60" width="70" height="20"/><rect class="bar" x="430" y="60" width="70" height="20"/><text class="t s" x="430" y="96">222.6ms</text>`;
+    s += `<rect class="barbg" x="430" y="210" width="70" height="20"/><rect class="bar a" x="430" y="210" width="3" height="20"/><text class="t s" x="430" y="246">8.7ms (25배)</text>`;
+    document.getElementById("f-batch").innerHTML = svg(s);
+  })();
+
+  // ── 4. 타임아웃과 폴백 ──
+  (function(){
+    let s = cube(20, 130, 80, 54, "앱", "추천 요청") + cube(200, 130, 90, 54, "API", "타임아웃 200ms") + cube(400, 60, 90, 54, "Redis", "지금 300ms", "b") + cube(400, 220, 90, 54, "인기순", "API 메모리 사본");
+    s += arrow("f-in", "M100 150 H196");
+    s += arrow("f-redis-path", "M290 150 C 340 150, 340 87, 396 87");
+    s += arrow("f-pop", "M290 160 C 340 160, 340 247, 396 247", "dash");
+    s += arrow("f-back", "M396 258 C 340 258, 300 300, 230 300 C 160 300, 120 300, 100 170");
+    // 시계
+    s += `<circle class="clock" cx="245" cy="110" r="12"/><line class="clock" x1="245" y1="110" x2="245" y2="101"><animateTransform attributeName="transform" type="rotate" from="0 245 110" to="360 245 110" dur="${CYC}s" repeatCount="indefinite"/></line>`;
+    s += `<text class="t s b" x="262" y="114">200ms까지만 기다림</text>`;
+    s += `<text class="t s" x="330" y="40">느려진 Redis — 300ms</text>`;
+    s += `<text class="t s" x="300" y="326">폴백 응답 — 조금 덜 맞지만 늦지 않음</text>`;
+    // 점: 요청 → API → Redis로 가다 멈춤(타임아웃) → 인기순 → 되돌아감
+    s += seqDot("f-in", 0.2, 0.8);
+    s += `<circle class="dot mv" r="5"><animateMotion dur="${CYC}s" repeatCount="indefinite" keyPoints="0;0;0.65;0.65" keyTimes="0;0.16;0.5;1" calcMode="linear"><mpath href="#f-redis-path"/></animateMotion><animate attributeName="opacity" dur="${CYC}s" repeatCount="indefinite" values="0;0;1;1;0;0" keyTimes="0;0.16;0.17;0.5;0.56;1"/></circle>`;
+    s += `<text class="t s b" x="350" y="130" text-anchor="middle" opacity="0">기다리다 멈춤<animate attributeName="opacity" dur="${CYC}s" repeatCount="indefinite" values="0;0;1;1;0;0" keyTimes="0;0.5;0.52;0.7;0.75;1"/></text>`;
+    s += seqDot("f-pop", 2.6, 3.2, "b") + seqDot("f-back", 3.3, 4.3, "b");
+    document.getElementById("f-fallback").innerHTML = svg(s);
+  })();
+})();
+</script>
+<nav class="pn-nav" aria-label="이전 다음"><a href="lab-pipeline-system-design.html">← 이전: 설계 면접</a><a href="lab-pipeline-glossary.html">다음: 용어 →</a></nav>
+  </main>
+
+  <footer>
+    <div class="footer-content">
+      <p class="footer-text">&copy; 2026 Ad Tech Blog. 한국어로 읽는 애드테크 기술 블로그.</p>
+    </div>
+  </footer>
+
+  <script src="js/main.js"></script>
+  <script src="js/lab-seed-pipeline.js"></script>
+  <script src="js/lab-model-pipeline.js"></script>
+  <script src="js/lab-rec-pipeline.js"></script>
+  <script src="js/lab-sim-pipeline.js"></script>
+  <script src="js/lab-backend.js"></script>
+  <script src="js/lab-guide-data.js"></script>
+  <script src="js/lab-shell.js"></script>
+  <script src="js/lab-pipeline-ui.js"></script>
+  <script src="js/lab-pipeline-depth.js"></script>
+</body>
+
+</html>

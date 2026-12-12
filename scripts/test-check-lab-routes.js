@@ -61,11 +61,11 @@ eq('항목마다 method 와 path 를 모으고 쿼리를 뗀다',
 eq('본문 함수와 설명 글 안의 괄호, 따옴표, 이름은 항목을 나누지 않는다',
   presets('const PRESETS = [{ g: "모델", method: "POST", path: "/model/predict", body: () => ({ x: [Array.from({ length: 2 }, (_, i) => (i === 1 ? 0.7 : 0))] }),\n  what: "본문은 [숫자, 숫자] 꼴이며 path: \\"/no\\" 같은 글자도 설명일 뿐입니다, 끝" },\n  { method: "GET", path: "/health" }];').calls,
   [['POST /model/predict', 't.js:1'], ['GET /health', 't.js:3']]);
-eq('객체로 만든 PRESETS 는 콘솔 목록이 아니다', presets('const PRESETS = { daily: () => "SELECT 1", path: "/x" };'), { calls: [], fails: [] });
+eq('객체로 만든 PRESETS 는 콘솔 목록이 아니다', presets('const PRESETS = { daily: () => "SELECT 1", path: "/x" };'), { calls: [], reads: [], fails: [] });
 eq('path 가 따옴표 글자 하나가 아니면 실패', presets('const PRESETS = [{ method: "GET", path: `/features/${u}` }];').fails,
   ['t.js:1 — PRESETS 항목의 method 와 path 를 읽을 수 없습니다']);
 eq('method 가 없으면 실패', presets('const PRESETS = [\n  { path: "/state" },\n];').fails, ['t.js:2 — PRESETS 항목의 method 와 path 를 읽을 수 없습니다']);
-eq('PRESETS 가 없으면 모으는 것이 없다', presets('const PRESET = [{ method: "GET", path: "/state" }];'), { calls: [], fails: [] });
+eq('PRESETS 가 없으면 모으는 것이 없다', presets('const PRESET = [{ method: "GET", path: "/state" }];'), { calls: [], reads: [], fails: [] });
 // readPresets 는 쿼리를 떼지 않은 경로를 돌려준다. 예시 나눔 시험이 기록 항목과 쿼리까지 맞춰 볼 때 쓴다
 const items = (src) => C.readPresets('t.js', src);
 eq('항목마다 메서드, 쿼리를 떼지 않은 경로, 자리를 읽는다',
@@ -81,6 +81,27 @@ eq('틀의 {x} 는 기록한 경로의 아무 한 마디에 맞고 메서드와 
   ['GET /latency/block/{x}', 'POST /chaos/burst', 'POST /chaos/{x}', 'GET /monitor/alerts', 'GET /latency/{x}', 'POST /latency/block/{x}', 'GET /latency/block/{x}/{x}', 'GET /chaos/burst']
     .map((k) => C.recFits(k, RECS)), [true, true, true, true, false, false, false, false]);
 eq('틀의 글자 마디는 정규식 기호도 글자 그대로 본다', [C.recFits('GET /a.b', [['GET', '/aXb']]), C.recFits('GET /a.b', [['GET', '/a.b']])], [false, true]);
+
+console.log('기록 경로의 쿼리');
+// 경로 표에 없고 기록에만 있는 경로는 기록 항목의 쿼리까지 같아야 답한다. 화면 코드에서 쿼리 글자를 읽을 수 있으면 대조한다.
+// reads 는 호출마다 { key, at, query } 이고 query 는 쿼리 글자(없으면 빈 글자), 읽을 수 없으면 null 이다. 채워지는 값은 \u0000 이다.
+const HOLE = '\u0000';
+const reads = (src) => scan(src).reads.map((r) => r.query);
+eq('쿼리가 든 문자열 하나는 그 글자', reads('post("/experiment/single-vs-batch?n=100");'), ['n=100']);
+eq('쿼리가 없으면 빈 글자', reads('post("/model/reset-stats");'), ['']);
+eq('템플릿의 ${…} 는 채워지는 값', reads('post(`/chaos/redis-pause?store=${store}&sec=5`);'), [`store=${HOLE}&sec=5`]);
+eq('이어 붙인 쿼리도 읽는다', reads('get("/latency/block/" + n + "?ms=" + ms);'), [`ms=${HOLE}`]);
+eq('삼항식 두 갈래는 읽지 못한 쿼리', reads('post(a ? "/x?n=1" : "/y?n=2");'), [null, null]);
+eq('다른 함수에 넣은 경로는 읽지 못한 쿼리', reads('fetch(withQuery("/inspect/kafka/tail", q));'), [null]);
+eq('둘째 인자가 있어도 첫 인자 전체가 경로면 읽는다', reads('exchange("/chaos/burst?n=5", { method: "POST" });'), ['n=5']);
+eq('콘솔 예시의 쿼리도 읽는다', C.scanPresets('t.js', 'const PRESETS = [{ method: "POST", path: "/chaos/burst?n=200&client=noisy" }];').reads,
+  [{ key: 'POST /chaos/burst', at: 't.js:1', query: 'n=200&client=noisy' }]);
+const REC_Q = [{ m: 'POST', p: '/chaos/burst?n=200&client=noisy' }, { m: 'POST', p: '/chaos/redis-pause?store=cache&sec=5' }, { m: 'GET', p: '/latency/block/await?ms=1000' }];
+const qfit = (k, q) => C.queryInRec(k, q, REC_Q);
+eq('쿼리가 같으면 맞고 순서는 달라도 된다', [qfit('POST /chaos/burst', 'n=200&client=noisy'), qfit('POST /chaos/burst', 'client=noisy&n=200')], [true, true]);
+eq('쿼리 값이 다르거나 빠지면 맞지 않는다', [qfit('POST /chaos/burst', 'n=100&client=noisy'), qfit('POST /chaos/burst', ''), qfit('POST /chaos/burst', 'n=200')], [false, false, false]);
+eq('채워지는 값은 아무 글자에 맞는다', [qfit('POST /chaos/redis-pause', `store=${HOLE}&sec=5`), qfit('POST /chaos/redis-pause', `store=${HOLE}&sec=6`)], [true, false]);
+eq('경로 틀의 {x} 마디와 메서드도 같이 맞춘다', [qfit('GET /latency/block/{x}', `ms=1000`), qfit('POST /latency/block/{x}', 'ms=1000')], [true, false]);
 
 console.log('');
 console.log(`${pass} 통과, ${fail} 실패`);

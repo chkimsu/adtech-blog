@@ -20,7 +20,7 @@
     bypass: 'API Bypass', console: 'API 테스트', latency: '지연 분석', deploy: '코어와 배포', monitor: '모니터링',
     platform: 'ML 플랫폼 구성', interview: '면접 준비', 'system-design': '설계 면접', concepts: '개념도', glossary: '용어', depth: '요구 역량',
   };
-  const READY = { easy: 'sim', index: 'sim', trace: 'sim', experiments: 'sim', inspect: 'sim', console: 'sim', latency: 'rec', monitor: 'rec', glossary: null };
+  const READY = { easy: 'sim', index: 'sim', trace: 'sim', experiments: 'sim', inspect: 'sim', console: 'sim', latency: 'rec', monitor: 'rec', glossary: null, redis: null, bypass: null, concepts: null, depth: null, logs: null, interview: null, platform: null, 'system-design': null };
   // 준비된 페이지에서 아직 쓸 수 없는 조작부의 선택자다. 가상 랩이 아직 답하지 않는 경로를 부르거나
   // 누른 값을 엔진이 쓰지 않는 조작부이고, 틀이 그 조작부를 끈다. 그 경로가 준비되면 여기서 뺀다.
   const HOLD = {};

@@ -30,6 +30,9 @@
 :where(.lab-doc) .lbl{font-size:revert;font-weight:revert;fill:revert;paint-order:revert;stroke:revert;stroke-width:revert;stroke-linejoin:revert}
 :where(.lab-doc) .logo{font-family:revert;font-size:revert;font-weight:revert;letter-spacing:revert;color:revert}
 :where(.lab-doc) .mast-mid{display:revert}
+/* 문단 안의 긴 인라인 코드는 좁은 화면에서 줄을 바꾼다. pre 와 표 칸은 건드리지 않는다 */
+.lab-doc code{overflow-wrap:break-word}
+.lab-doc pre code{overflow-wrap:normal}
 
 /* ---- 원본 토큰 CSS의 기본 규칙 ---- */
 .lab-doc *{box-sizing:border-box}

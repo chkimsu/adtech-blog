@@ -39,6 +39,22 @@ function recFits(k, recs) {
   return recs.some(([m, p]) => m === km && re.test(p));
 }
 
+// 화면이 부르는 쿼리 글자(query)가 기록 항목 가운데 하나의 쿼리와 같은지 본다. k 는 화면 쪽 경로 틀이고 메서드와 경로를 recFits 와 같은 규칙으로 맞춘다.
+// 기록은 쿼리 쌍의 순서가 달라도 같은 요청으로 답하므로 순서는 보지 않는다. 채워지는 값(HOLE)이 든 쿼리는 쌍으로 나눌 수 없어
+// 쓴 순서 그대로 HOLE 을 아무 글자에 맞춰 본다.
+function queryInRec(k, query, items) {
+  const [km, kp] = k.split(' ');
+  const re = new RegExp('^' + kp.split('/').map((s) => (s === '{x}' ? '[^/]+' : s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))).join('/') + '$');
+  const hole = query.indexOf(HOLE) >= 0;
+  const want = hole ? null : query.split('&').filter(Boolean).sort().join('&');
+  const qre = hole ? new RegExp('^' + query.split(HOLE).map((t) => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('.*') + '$') : null;
+  return (items || []).some((it) => {
+    const [p, q = ''] = String(it.p).split(/\?(.*)/s);
+    if (String(it.m).toUpperCase() !== km || !re.test(p)) return false;
+    return hole ? qre.test(q) : q.split('&').filter(Boolean).sort().join('&') === want;
+  });
+}
+
 // ---- 자바스크립트 조각 읽기 -------------------------------------------------
 // 따옴표 하나로 시작하는 문자열의 끝 다음 자리를 돌려준다. 템플릿의 ${…} 안도 따라간다.
 function endOfQuoted(code, i) {
@@ -125,13 +141,16 @@ function operandAt(code, i) {
   return j > start ? { end: j, text: HOLE } : null;
 }
 
+// 쿼리 글자(? 뒤)다. 없으면 빈 글자이고 채워지는 값은 HOLE 로 남긴다.
+const queryOf = (text) => (text.indexOf('?') < 0 ? '' : text.slice(text.indexOf('?') + 1));
 const toPattern = (text) => text.split('?')[0].split('/').map((s) => (s.indexOf(HOLE) >= 0 ? '{x}' : s)).join('/');
 
 // 첫 인자 안의 경로를 모두 읽는다. / 로 시작하는 문자열이나 템플릿이 경로의 시작이고(앞이 + 이면 다른 값의 뒷부분이라
 // 시작이 아니다), 뒤에 + 로 이어 붙인 값까지 한 경로다. 경로 뒤에 . 이나 [ 같은 것이 더 붙어 있으면 경로를 다 읽을 수
-// 없으므로 bad 다.
+// 없으므로 bad 다. queries 는 paths 와 같은 순서이고, 첫 인자 전체가 경로 하나일 때만 그 쿼리 글자를 담는다.
+// 삼항식이나 다른 함수에 넣은 경로처럼 쿼리를 다 알 수 없으면 null 이다.
 function pathsIn(arg) {
-  const paths = [];
+  const paths = [], queries = [];
   let bad = false, i = 0;
   while (i < arg.length) {
     const c = arg[i];
@@ -151,10 +170,11 @@ function pathsIn(arg) {
     }
     const next = skipWs(arg, j);
     if (next < arg.length && !/[)\]},:?;|&]/.test(arg[next])) bad = true;
-    else paths.push(toPattern(text));
+    else { paths.push(toPattern(text)); queries.push({ text, from: i, to: j }); }
     i = j;
   }
-  return { paths, bad };
+  const whole = paths.length === 1 && skipWs(arg, 0) === queries[0].from && skipWs(arg, queries[0].to) === arg.length;
+  return { paths, queries: queries.map((q) => (whole ? queryOf(q.text) : null)), bad };
 }
 
 function methodOf(name, args) {
@@ -168,6 +188,7 @@ function methodOf(name, args) {
 // ---- 호출 자리 읽기 ----------------------------------------------------------
 // 코드 조각 하나(src 의 from~to)에서 호출을 모은다. 돌려주는 것은
 //   calls  — ['METHOD /경로 틀', '파일:줄'] 의 목록
+//   reads  — calls 와 같은 순서로 { key, at, query }. 쿼리 글자를 읽을 수 있으면 query 가 글자이고 아니면 null 이다
 //   fails  — 경로나 메서드를 다 읽을 수 없는 자리
 //   unread — 첫 인자에 경로가 없어 읽지 못한 자리 { at, name, arg }. 허용 목록과의 대조는 applyAllow 가 한다
 // 다음 셋은 랩 API 호출이 아니므로 처음부터 세지 않는다.
@@ -176,7 +197,7 @@ function methodOf(name, args) {
 //   - / 로 시작하지 않는 글자 하나: 첫 인자가 ${…} 없는 문자열 하나다. 가상 랩 백엔드는 / 로 시작하는 주소만
 //     맡으므로 이런 요청(페이지 파일, 헤더 이름)은 가상 랩에 닿지 않는다
 function scanCode(file, src, from, to) {
-  const out = { calls: [], fails: [], unread: [] };
+  const out = { calls: [], reads: [], fails: [], unread: [] };
   const code = src.slice(from === undefined ? 0 : from, to === undefined ? src.length : to);
   const base = from || 0;
   const lineOf = (i) => src.slice(0, base + i).split('\n').length;
@@ -197,7 +218,10 @@ function scanCode(file, src, from, to) {
     }
     const method = methodOf(name, args);
     if (!method) { out.fails.push(`${at} — ${name}( 의 method: 값을 읽을 수 없습니다`); continue; }
-    for (const p of found.paths) out.calls.push([key(method, p), at]);
+    found.paths.forEach((p, n) => {
+      out.calls.push([key(method, p), at]);
+      out.reads.push({ key: key(method, p), at, query: found.queries[n] });
+    });
   }
   return out;
 }
@@ -258,7 +282,11 @@ function readPresets(file, src) {
 // 경로 검사는 readPresets 가 읽은 항목마다 쿼리를 뗀 경로를 화면이 부르는 경로로 모은다. 돌려주는 모양은 scanCode 의 calls, fails 와 같다.
 function scanPresets(file, src) {
   const r = readPresets(file, src);
-  return { calls: r.items.map((x) => [key(x.method, toPattern(x.path)), x.at]), fails: r.fails };
+  return {
+    calls: r.items.map((x) => [key(x.method, toPattern(x.path)), x.at]),
+    reads: r.items.map((x) => ({ key: key(x.method, toPattern(x.path)), at: x.at, query: queryOf(x.path) })),
+    fails: r.fails,
+  };
 }
 
 // ---- 경로를 읽지 못해도 되는 자리 -------------------------------------------------
@@ -295,7 +323,7 @@ function applyAllow(unread, allow) {
 // ---- 화면이 부르는 경로 ------------------------------------------------------
 // 화면 코드 전체를 읽어 Map<'METHOD /경로 틀', ['파일:줄', …]> 과 실패 목록을 돌려준다.
 function called(dir, G) {
-  const seen = new Map(), fails = [], unread = [];
+  const seen = new Map(), fails = [], unread = [], reads = [];
   let sites = 0;
   const add = (r) => {
     for (const [k, at] of r.calls) {
@@ -304,6 +332,7 @@ function called(dir, G) {
       seen.get(k).push(at);
     }
     fails.push(...r.fails);
+    reads.push(...r.reads);
   };
   const scan = (file, src, from, to) => {
     const r = scanCode(file, src, from, to);
@@ -324,7 +353,7 @@ function called(dir, G) {
     }
   }
   fails.push(...applyAllow(unread, ALLOW));
-  return { seen, fails, sites };
+  return { seen, fails, sites, reads };
 }
 
 function main() {
@@ -333,18 +362,26 @@ function main() {
   const routes = (S.ROUTES || []).map(([m, p]) => key(m, p));
   const recs = recPaths(R.items);
   const pending = ((G.pending || {}).pipeline || []).map(([m, p]) => key(m, p));
-  const { seen, fails, sites } = called(root, G);
+  const { seen, fails, sites, reads } = called(root, G);
   for (const [k, at] of seen) {
     const inRoutes = routes.some((r) => fits(r, k)), inRec = recFits(k, recs), inPending = pending.some((r) => fits(r, k));
     if (inRoutes && inPending) fails.push(`${k} — 경로 표와 pending 둘 다에 있습니다`);
     else if (inRec && inPending) fails.push(`${k} — 기록 파일과 pending 둘 다에 있습니다`);
     else if (!inRoutes && !inRec && !inPending) fails.push(`${k} — 어디에도 없습니다 (${at[0]})`);
   }
+  // 기록에만 있는 경로는 쿼리까지 같아야 답한다. 쿼리 글자를 읽을 수 있는 자리는 기록 항목의 쿼리와 대조한다
+  let queryChecked = 0, queryUnread = 0;
+  for (const r of reads) {
+    if (routes.some((x) => fits(x, r.key)) || !recFits(r.key, recs) || pending.some((x) => fits(x, r.key))) continue;
+    if (r.query === null) { queryUnread += 1; continue; }
+    queryChecked += 1;
+    if (!queryInRec(r.key, r.query, R.items)) fails.push(`${r.key} — 기록 항목에 같은 쿼리가 없습니다: ${r.query.split(HOLE).join('{x}') || '(쿼리 없음)'} (${r.at})`);
+  }
   for (const k of pending) if (![...seen.keys()].some((s) => fits(k, s))) fails.push(`${k} — pending에 있지만 화면이 부르지 않습니다`);
   fails.forEach((f) => console.log('✗ ' + f));
-  console.log(fails.length ? `경로 대조 실패 ${fails.length}건` : `경로 대조 통과 — 화면이 부르는 경로 ${seen.size}개, 부르는 자리 ${sites}곳`);
+  console.log(fails.length ? `경로 대조 실패 ${fails.length}건` : `경로 대조 통과 — 화면이 부르는 경로 ${seen.size}개, 부르는 자리 ${sites}곳, 기록 쿼리 대조 ${queryChecked}곳(쿼리를 읽지 못해 건너뜀 ${queryUnread}곳)`);
   process.exit(fails.length ? 1 : 0);
 }
 
-module.exports = { scanCode, scanPresets, readPresets, applyAllow, pathsIn, recPaths, recFits, ALLOW };
+module.exports = { queryInRec, scanCode, scanPresets, readPresets, applyAllow, pathsIn, recPaths, recFits, ALLOW };
 if (require.main === module) main();

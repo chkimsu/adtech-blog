@@ -1,0 +1,182 @@
+<!DOCTYPE html>
+<html lang="ko" data-theme="light" data-lab="pipeline" data-lab-page="interview">
+
+<head><script>(function(){try{var d=document.documentElement,t=localStorage.getItem('theme')||'light';d.setAttribute('data-theme',t);}catch(e){}if(location.search.indexOf('embed=1')>-1)document.documentElement.classList.add('is-embed');})();</script>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>면접 답변 순서 — 파이프라인 랩 — Ad Tech Blog</title>
+  <meta name="description" content="ML 시스템 설계 면접의 6단계와 이 랩에서 배운 내용을 어느 단계에서 꺼낼지를 정리합니다.">
+  <link rel="icon" type="image/svg+xml" href="favicon.svg">
+  <link rel="stylesheet" href="css/style.css">
+  <link rel="stylesheet" href="css/lab-shell.css">
+  <link rel="stylesheet" href="css/lab-pipeline.css">
+<style>
+.lab-doc .panel h2{margin-top:0}
+.lab-doc .six td:first-child{white-space:nowrap;font-weight:700}
+.lab-doc .script{list-style:none;margin:0;padding:0;display:grid;gap:10px}
+.lab-doc .script li{background:var(--sunk);padding:12px 16px;font-size:15px;line-height:1.65;color:var(--ink2)}
+.lab-doc .script li b{display:block;font-size:12.5px;letter-spacing:.05em;color:var(--ink3);margin-bottom:4px}
+.lab-doc .script li q{quotes:"「" "」";font-weight:700;color:var(--ink)}
+.lab-doc .draw ol{margin:8px 0 0;padding-left:22px}
+.lab-doc .draw li{font-size:15px;line-height:1.65;margin:6px 0;color:var(--ink2)}
+.lab-doc .draw li b{color:var(--ink)}
+.lab-doc .no-l{margin:8px 0 0;padding-left:22px}
+.lab-doc .no-l li{font-size:15px;line-height:1.65;margin:6px 0;color:var(--ink2)}
+.lab-doc .no-l li b{color:var(--ink)}
+</style>
+</head>
+
+<body>
+  <header>
+    <nav>
+      <a href="index.html" class="logo">AdTech Blog</a>
+      <div class="nav-content">
+        <div class="nav-actions">
+          <a href="posts-browse.html" class="btn-demo">Posts</a>
+          <a href="topics.html" class="btn-demo">주제별</a>
+          <a href="ecosystem.html" class="btn-demo">Ecosystem</a>
+          <a href="demos.html" class="btn-demo">데모</a>
+          <a href="ml-track.html" class="btn-demo btn-ml">▸ ML 트랙</a>
+          <a href="labs.html" class="btn-demo btn-ml btn-demo-active">▸ 랩</a>
+          <button id="theme-toggle" class="theme-toggle" aria-label="테마 선택"></button>
+        </div>
+      </div>
+    </nav>
+  </header>
+  <div id="lab-strip"></div>
+
+  <main class="lab-doc wrap plain">
+
+  <section class="panel hero">
+    <h2>면접 답변 순서 <span class="no">ML 시스템 설계 면접의 6단계와 이 랩의 내용을 꺼내는 자리</span></h2>
+    <p class="say lead"><b>무엇을 늘릴지 정하기 전에 인프라를 꺼내면 목표 없이 상자를 그리는 사람으로 보이므로, 이 랩에서 배운 Kafka, Flink, Redis는 마지막 단계인 6단계에 가서 꺼냅니다.</b> ML 시스템 설계 면접에서는 추천 시스템 같은 넓은 문제를 받아 목표부터 서빙까지 혼자 설계하면서 말로 설명하는데, 그 순서는 목표와 지표, 데이터와 레이블, 피처, 모델, 평가, 서빙과 파이프라인의 6단계입니다.</p>
+    <details class="more src"><summary>자세히 — 이 페이지의 범위</summary><div><p class="sec-desc">이 랩으로 파이프라인과 서빙을 익힌 뒤에는 설계 문제를 받는 순간 그 부분부터 말하고 싶어집니다. 그런데 Kafka, Flink, Redis로 답을 시작하면 광고 문제의 목표인 bid × pCTR(광고 입찰가와 예측 클릭률의 곱)로 돌아오기까지 시간을 많이 쓰게 되므로, 이 페이지는 랩의 내용을 설계 답의 어느 단계에서 꺼낼지만 다룹니다.</p></div></details>
+    <p class="goal"><b>학습 목표</b> 설계 문제를 받았을 때 첫 2분 동안 무슨 말을 할지, 랩의 그림은 몇 번째 단계에서 그릴지, 숫자 3개는 어떻게 계산할지를 설명할 수 있습니다.</p>
+    <div class="qf-fig wide"><svg viewBox="0 0 1200 230" role="img" aria-label="ML 설계 면접의 순서 6단계. 목표와 지표, 데이터와 레이블, 피처, 모델, 평가, 서빙과 파이프라인. 이 랩의 내용은 주로 6단계에서 꺼냅니다"><defs><marker id="qf-mk-io-b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="qf-mk b" d="M0,0 L10,5 L0,10 z"/></marker><marker id="qf-mk-io-i" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="qf-mk i" d="M0,0 L10,5 L0,10 z"/></marker></defs><rect class="qf-cb qf-t rc" x="16.0" y="30.0" width="176.0" height="64.0"/><text class="qf-tt" x="26" y="53.5" font-size="13.5" text-anchor="start" font-weight="750">1 목표와 지표</text><text class="qf-ts" x="26" y="71.0" font-size="11.5" text-anchor="start">늘릴 지표와 지킬 지표</text><path id="io-o0" class="qf-ln i" d="M194,62 L210,62" marker-end="url(#qf-mk-io-i)"/><text class="qf-tm" x="104" y="118" font-size="12" text-anchor="middle">랩 없음. 첫 2분을 쓰는 단계</text><rect class="qf-cb qf-t rc" x="212.0" y="30.0" width="176.0" height="64.0"/><text class="qf-tt" x="222" y="53.5" font-size="13.5" text-anchor="start" font-weight="750">2 데이터와 레이블</text><text class="qf-ts" x="222" y="71.0" font-size="11.5" text-anchor="start">로그와 레이블 정의</text><path id="io-o1" class="qf-ln i" d="M390,62 L406,62" marker-end="url(#qf-mk-io-i)"/><text class="qf-ta" x="300" y="118" font-size="12" text-anchor="middle" font-weight="750">랩: 레이블 정의, leakage</text><rect class="qf-cb qf-t rc" x="408.0" y="30.0" width="176.0" height="64.0"/><text class="qf-tt" x="418" y="53.5" font-size="13.5" text-anchor="start" font-weight="750">3 피처</text><text class="qf-ts" x="418" y="71.0" font-size="11.5" text-anchor="start">계산하는 곳과 두는 곳</text><path id="io-o2" class="qf-ln i" d="M586,62 L602,62" marker-end="url(#qf-mk-io-i)"/><text class="qf-ta" x="496" y="118" font-size="12" text-anchor="middle" font-weight="750">랩: 피처 스토어, 불일치</text><rect class="qf-cb qf-t rc" x="604.0" y="30.0" width="176.0" height="64.0"/><text class="qf-tt" x="614" y="53.5" font-size="13.5" text-anchor="start" font-weight="750">4 모델</text><text class="qf-ts" x="614" y="71.0" font-size="11.5" text-anchor="start">후보 생성과 랭킹</text><path id="io-o3" class="qf-ln i" d="M782,62 L798,62" marker-end="url(#qf-mk-io-i)"/><text class="qf-ta" x="692" y="118" font-size="12" text-anchor="middle" font-weight="750">랩: 두 단계 구조, 투 타워</text><rect class="qf-cb qf-t rc" x="800.0" y="30.0" width="176.0" height="64.0"/><text class="qf-tt" x="810" y="53.5" font-size="13.5" text-anchor="start" font-weight="750">5 평가</text><text class="qf-ts" x="810" y="71.0" font-size="11.5" text-anchor="start">오프라인과 온라인 지표</text><path id="io-o4" class="qf-ln i" d="M978,62 L994,62" marker-end="url(#qf-mk-io-i)"/><text class="qf-ta" x="888" y="118" font-size="12" text-anchor="middle" font-weight="750">랩: 기준선, AUC</text><rect class="qf-cb qf-t ra" x="996.0" y="30.0" width="176.0" height="64.0"/><text class="qf-tt" x="1006" y="53.5" font-size="13.5" text-anchor="start" font-weight="750">6 서빙과 파이프라인</text><text class="qf-ts" x="1006" y="71.0" font-size="11.5" text-anchor="start">요청과 데이터의 두 경로</text><text class="qf-ta" x="1084" y="118" font-size="12" text-anchor="middle" font-weight="750">랩의 거의 전부</text><path id="io-late" class="qf-ln b" d="M104,150 L1084,150" marker-end="url(#qf-mk-io-b)"/><text class="qf-tb" x="594" y="174" font-size="13" text-anchor="middle" font-weight="750">Kafka, Flink, Redis는 6단계에서 처음 꺼냅니다</text><text class="qf-tm" x="594" y="200" font-size="12" text-anchor="middle">인프라부터 말하기 시작하면 한참 뒤에야 목표로 돌아오게 됩니다</text></svg></div>
+    <p class="qf-cap">파랑 글자로 적은 부분이 이 랩에서 꺼낼 수 있는 내용이고 1단계에는 랩 내용이 없으므로 그 단계는 본인 전공으로 채웁니다.</p>
+    <div class="tw stack"><table class="six read">
+      <thead><tr><th>단계</th><th>말할 내용</th><th>랩 내용이 들어가는 부분</th></tr></thead>
+      <tbody>
+        <tr><td>1 목표와 지표</td><td data-label="말할 내용">늘릴 지표(완주율, 클릭, 매출)와 지킬 지표(지연, 품질)를 한 문장으로 정합니다.</td><td data-label="랩 내용이 들어가는 부분">랩 내용 없이 본인 전공으로 채우는 단계이며 첫 2분을 여기에 씁니다.</td></tr>
+        <tr><td>2 데이터와 레이블</td><td data-label="말할 내용">어떤 로그가 있는지 밝히고 레이블(맞힐 정답)을 무엇으로 정할지 말합니다. 이 단계에서는 위치 편향과 데이터 leakage도 다루는데, 위치 편향(position bias)은 위쪽에 보인 영상이 내용과 상관없이 더 많이 눌리는 현상이고 데이터 leakage는 레이블보다 뒤에 생긴 값이 학습 데이터에 섞이는 문제입니다.</td><td data-label="랩 내용이 들어가는 부분">이 랩에서는 영상을 끝까지 봤는지를 나타내는 completed가 레이블이며 END 이벤트가 들어오면 값이 1로 바뀝니다. 재생 시간(playtime_sec)은 시청이 끝나야 정해지는 값이어서 피처로 넣으면 정답을 미리 보고 맞히게 되므로 피처에서 뺍니다. <a href="lab-pipeline-training.html">모델 학습과 배포</a></td></tr>
+        <tr><td>3 피처</td><td data-label="말할 내용">피처를 사용자 피처, 아이템 피처, 맥락 피처(요청 시각, 기기처럼 요청 순간에 정해지는 값)로 나누고 종류마다 계산하는 곳과 두는 곳을 말합니다.</td><td data-label="랩 내용이 들어가는 부분">피처 스토어(feature store)는 학습에 쓰는 오프라인 스토어(이 랩은 Parquet 레이크)와 서빙에 쓰는 온라인 스토어(이 랩은 Redis)로 나뉘는데, 같은 피처를 학습과 서빙이 서로 다르게 계산하면 학습-서빙 불일치(training-serving skew)가 생깁니다. 서빙이 요청 순간까지의 값만 쓰기 때문에 학습 데이터에도 point-in-time 조인으로 레이블 시각 전의 값만 붙입니다. <a href="lab-pipeline-platform.html#p-feature">ML 플랫폼 구성의 피처 스토어 절</a></td></tr>
+        <tr><td>4 모델</td><td data-label="말할 내용">모든 영상에 모델을 돌릴 수는 없기 때문에 가벼운 방법으로 후보부터 모으는 후보 생성(retrieval)과 모은 후보에만 모델 점수를 매기는 랭킹(ranking)의 두 단계로 나눈 다음 모델의 종류와 크기를 고릅니다.</td><td data-label="랩 내용이 들어가는 부분">이 랩은 두 단계 구조와 투 타워 모델을 갖추고 있습니다. 기본 설정에서는 인기 순위 상위 15개를 후보로 뽑은 다음 그 사용자가 이미 끝까지 본 영상을 빼고 모델 점수가 높은 5개를 내보내는데, 유진(f39)의 요청에서는 15개 중 5개가 빠지므로 10개에 점수를 매깁니다. 요청에 <code>retrieval=ann</code>을 붙이면 후보 검색 모델 <code>retrieval_tt</code>가 만든 사용자 벡터로 벡터 DB에서 내적이 큰 영상 30개를 찾아 후보로 삼습니다. 투 타워의 입력, 레이블, 학습, 색인은 <a href="lab-pipeline-two-tower.html">투 타워</a> 페이지에서, 요청이 지나는 구조는 <a href="lab-pipeline-platform.html#p-serve">ML 플랫폼 구성의 서빙 절</a>에서 다루며 랭킹 모델의 종류와 크기를 고르는 근거는 본인 전공으로 채웁니다.</td></tr>
+        <tr><td>5 평가</td><td data-label="말할 내용">지표는 학습에 쓰지 않은 데이터로 측정하는 오프라인 지표와 서비스에서 측정하는 온라인 지표(완주율, 시청 시간)로 나눠서 말합니다. 오프라인 지표인 AUC는 완주할 시청 기록 행에 완주하지 않을 행보다 높은 점수를 주는 정도를 나타내며 0.5면 무작위, 1.0이면 완벽입니다. 온라인 지표는 사용자를 두 군으로 나눠 두 버전을 비교하는 A/B 테스트로 측정하며, 가드레일(guardrail)은 응답 지연이나 오류율처럼 주 지표가 올라도 나빠지면 배포하지 않는 지표를 가리킵니다.</td><td data-label="랩 내용이 들어가는 부분">majority 클래스 기준선은 아무것도 배우지 않은 채 많은 쪽 답만 내놓아도 나오는 정확도를 말합니다. 모델 학습과 배포 페이지의 레이크 학습을 보면 정확도 0.644가 기준선 0.614보다 3%p 높을 뿐이어서 정확도만 가지고는 판단할 수 없으므로, 오프라인 지표는 걸러 내는 기준으로 쓰고 최종 판단은 온라인 A/B 테스트로 내립니다. 온라인 지표와 가드레일은 <a href="lab-pipeline-platform.html#p-train">ML 플랫폼 구성의 학습과 실험 추적 절</a>과 <a href="lab-pipeline-platform.html#p-ab">실험 플랫폼 절</a>에서 다룹니다.</td></tr>
+        <tr><td>6 서빙과 파이프라인</td><td data-label="말할 내용">요청이 답이 되는 경로와 데이터가 모델이 되는 경로를 그림 한 장에 함께 그리는데, 어떤 순서로 그리는지는 아래 「그림 한 장」 절에서 다룹니다.</td><td data-label="랩 내용이 들어가는 부분">랩에서 다룬 내용의 거의 전부가 이 단계에 들어가며 Kafka, Flink, Redis는 이 단계에서 처음 꺼냅니다.</td></tr>
+      </tbody>
+    </table></div>
+    <p class="hint">이 6단계 순서에 맞춰 추천 문제와 광고 문제를 각각 45분 동안 끝까지 답해 보는 연습은 <a href="lab-pipeline-system-design.html">설계 면접</a> 페이지에서 하며, 그 페이지에는 단계마다 말할 문장, 화이트보드에 그리는 순서, 그 단계에서 나오는 질문과 답이 정리되어 있습니다.</p>
+  </section>
+
+  <section class="panel">
+    <h2>첫 2분 <span class="no">그림을 그리기 전에 미리 외울 세 문장</span></h2>
+    <p class="sec-desc"><b>문제를 받고 나면 첫마디가 막히기 쉬우므로 처음에 말할 세 문장은 미리 정해 둡니다.</b> 세 문장은 면접관에게 하는 질문이거나 답을 어떤 순서로 이어 갈지 알리는 선언이며 그림은 아직 그리지 않습니다.</p>
+    <ol class="script">
+      <li><b>범위</b><q>그리기 전에 범위를 먼저 정하겠습니다.</q> 면접관은 지원자가 범위를 스스로 좁히는지 보려고 문제를 일부러 모호하게 내는데, 이 한마디 뒤에 어느 지면(추천 목록이 놓이는 화면의 자리)인지, 누가 쓰는지, 실시간이어야 하는지(방금 본 영상을 몇 초 안에 추천에 반영해야 하는지)를 묻습니다.</li>
+      <li><b>목표</b><q>성공은 무엇으로 측정하면 됩니까? 저는 완주율을 주 지표로, 지연 p99를 가드레일로 두겠습니다.</q> 이 문장처럼 늘릴 주 지표를 하나 고르고 지킬 가드레일도 하나 함께 제시하는데, 여기서 p99는 요청 100건의 응답 시간을 짧은 순서로 늘어놓았을 때 99번째에 오는 값이므로 평균만 봐서는 드러나지 않는 느린 요청을 보여 줍니다.</li>
+      <li><b>순서 선언</b><q>목표와 데이터를 정하고 모델을 고른 다음, 마지막에 서빙 그림을 그리겠습니다.</q> 답의 순서를 이렇게 먼저 밝혀 두면 지원자 스스로 인프라부터 꺼내지 않게 되고 면접관도 답이 어떤 순서로 이어질지 미리 알게 됩니다.</li>
+    </ol>
+    <p class="hint">규모를 나타내는 숫자도 면접관이 묻기 전에 먼저 꺼내는데, 예를 들면 「사용자 1,000만이 하루 다섯 번이면 평균 580 QPS, 피크는 3~5배로 잡겠습니다」처럼 말합니다. 여기서 QPS는 1초 동안 받는 요청 수를 뜻하며 계산하는 법은 아래 「숫자 3개」 절에서 다룹니다.</p>
+  </section>
+
+  <section class="panel draw">
+    <h2>그림 한 장 <span class="no">6단계에서 그리는 순서. 개요 페이지의 아키텍처와 같은 구성</span></h2>
+    <p class="sec-desc"><b>6단계에서는 시스템 그림 한 장을 그리면서 설명하는데, 왼쪽에서 오른쪽으로 요청이 답이 되는 경로를 먼저 그린 다음 그 위에 데이터가 모델이 되는 경로를 추가합니다.</b> 뒤에 붙일 지키는 장치와 지연 예산(응답 시간 목표를 구간마다 나눈 몫)이 요청 경로의 상자에 달리므로 그림은 요청 경로에서 시작합니다. 화살표마다 무엇이 오가는지와 실제 값을 적어 두면 면접관의 질문이 그 값으로 이어지므로, 상자만 그리고 끝내지 말고 화살표 글자까지 적습니다.</p>
+    <p class="hint">이 그림은 <a href="lab-pipeline-index.html#sec-arch">개요 페이지의 「빈 그림」</a>으로 연습하는데, 「빈 그림」 버튼이 아키텍처 그림의 화살표 옆 글자를 숨겨 주므로 종이에 다시 그려 본 다음 「답 보기」를 눌러 맞춰 봅니다.</p>
+    <div class="qf-fig wide"><svg viewBox="0 0 1200 440" role="img" aria-label="면접에서 그리는 순서. 1 요청 경로를 먼저, 2 데이터 경로를 위에, 두 경로는 피처 스토어와 모델 저장소에서 만납니다. 3 지키는 장치, 4 보는 장치, 5 바꾸는 장치를 덧붙입니다. 요청 경로 상자 안의 작은 글자는 유진의 추천 요청 한 건에서 나온 값입니다"><defs><marker id="qf-mk-iv-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="qf-mk a" d="M0,0 L10,5 L0,10 z"/></marker><marker id="qf-mk-iv-i" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="qf-mk i" d="M0,0 L10,5 L0,10 z"/></marker></defs><rect class="qf-num" x="16.0" y="14.0" width="22.0" height="22.0"/><text class="qf-num-t" x="27" y="30" font-size="13" text-anchor="middle">2</text><text class="qf-tt" x="46" y="31" font-size="13.5" text-anchor="start" font-weight="800">데이터 경로 — 그다음 위에</text><rect class="qf-cb qf-t rc" x="16.0" y="48.0" width="120.0" height="58.0"/><text class="qf-tt" x="26" y="71" font-size="13" text-anchor="start" font-weight="750">앱 로그</text><text class="qf-ts" x="26" y="88" font-size="11" text-anchor="start">재생 이벤트</text><path id="iv-d0" class="qf-ln i" d="M138,77 L158,77" marker-end="url(#qf-mk-iv-i)"/><rect class="qf-cb qf-t ra" x="162.0" y="48.0" width="120.0" height="58.0"/><text class="qf-tt" x="172" y="71" font-size="13" text-anchor="start" font-weight="750">Kafka</text><text class="qf-ts" x="172" y="88" font-size="11" text-anchor="start">play_events</text><path id="iv-d1" class="qf-ln i" d="M284,77 L304,77" marker-end="url(#qf-mk-iv-i)"/><rect class="qf-cb qf-t rb" x="308.0" y="48.0" width="120.0" height="58.0"/><text class="qf-tt" x="318" y="71" font-size="13" text-anchor="start" font-weight="750">스트림과 배치</text><text class="qf-ts" x="318" y="88" font-size="11" text-anchor="start">초 단위, 하루</text><path id="iv-d2" class="qf-ln i" d="M430,77 L450,77" marker-end="url(#qf-mk-iv-i)"/><rect class="qf-cb qf-t ra" x="454.0" y="48.0" width="120.0" height="58.0"/><text class="qf-tt" x="464" y="71" font-size="13" text-anchor="start" font-weight="750">피처 스토어</text><text class="qf-ts" x="464" y="88" font-size="11" text-anchor="start">Redis, 레이크</text><path id="iv-d3" class="qf-ln i" d="M576,77 L596,77" marker-end="url(#qf-mk-iv-i)"/><rect class="qf-cb qf-t rb" x="600.0" y="48.0" width="120.0" height="58.0"/><text class="qf-tt" x="610" y="71" font-size="13" text-anchor="start" font-weight="750">학습</text><text class="qf-ts" x="610" y="88" font-size="11" text-anchor="start">하루 한 번</text><path id="iv-d4" class="qf-ln i" d="M722,77 L742,77" marker-end="url(#qf-mk-iv-i)"/><rect class="qf-cb qf-t ra" x="746.0" y="48.0" width="120.0" height="58.0"/><text class="qf-tt" x="756" y="71" font-size="13" text-anchor="start" font-weight="750">모델 저장소</text><text class="qf-ts" x="756" y="88" font-size="11" text-anchor="start">버전 20개</text><rect class="qf-num" x="16.0" y="236.0" width="22.0" height="22.0"/><text class="qf-num-t" x="27" y="252" font-size="13" text-anchor="middle">1</text><text class="qf-tt" x="46" y="253" font-size="13.5" text-anchor="start" font-weight="800">요청 경로 — 먼저 그림</text><rect class="qf-cb qf-t rc" x="16.0" y="270.0" width="120.0" height="58.0"/><text class="qf-tt" x="26" y="293" font-size="13" text-anchor="start" font-weight="750">앱</text><text class="qf-ts" x="26" y="310" font-size="11" text-anchor="start">유진이 앱을 엶</text><path id="iv-r0" class="qf-ln i" d="M138,299 L158,299" marker-end="url(#qf-mk-iv-i)"/><circle class="qf-dot" r="4.5"><animateMotion dur="1.2s" begin="-0.00s" repeatCount="indefinite"><mpath href="#iv-r0"/></animateMotion></circle><rect class="qf-cb qf-t rb" x="162.0" y="270.0" width="120.0" height="58.0"/><text class="qf-tt" x="172" y="293" font-size="13" text-anchor="start" font-weight="750">게이트웨이</text><text class="qf-ts" x="172" y="310" font-size="11" text-anchor="start">인증, 레이트 리밋</text><path id="iv-r1" class="qf-ln i" d="M284,299 L304,299" marker-end="url(#qf-mk-iv-i)"/><circle class="qf-dot" r="4.5"><animateMotion dur="1.2s" begin="-0.00s" repeatCount="indefinite"><mpath href="#iv-r1"/></animateMotion></circle><rect class="qf-cb qf-t rb" x="308.0" y="270.0" width="120.0" height="58.0"/><text class="qf-tt" x="318" y="293" font-size="13" text-anchor="start" font-weight="750">앞단 API</text><text class="qf-ts" x="318" y="310" font-size="11" text-anchor="start">캐시 확인</text><path id="iv-r2" class="qf-ln i" d="M430,299 L450,299" marker-end="url(#qf-mk-iv-i)"/><circle class="qf-dot" r="4.5"><animateMotion dur="1.2s" begin="-0.00s" repeatCount="indefinite"><mpath href="#iv-r2"/></animateMotion></circle><rect class="qf-cb qf-t ra" x="454.0" y="270.0" width="120.0" height="58.0"/><text class="qf-tt" x="464" y="293" font-size="13" text-anchor="start" font-weight="750">피처 조회</text><text class="qf-ts" x="464" y="310" font-size="11" text-anchor="start">Redis 5번 1.1 ms</text><path id="iv-r3" class="qf-ln i" d="M576,299 L596,299" marker-end="url(#qf-mk-iv-i)"/><circle class="qf-dot" r="4.5"><animateMotion dur="1.2s" begin="-0.00s" repeatCount="indefinite"><mpath href="#iv-r3"/></animateMotion></circle><rect class="qf-cb qf-t rb" x="600.0" y="270.0" width="120.0" height="58.0"/><text class="qf-tt" x="610" y="293" font-size="13" text-anchor="start" font-weight="750">후보 생성</text><text class="qf-ts" x="610" y="310" font-size="11" text-anchor="start">15개 → 10개</text><path id="iv-r4" class="qf-ln i" d="M722,299 L742,299" marker-end="url(#qf-mk-iv-i)"/><circle class="qf-dot" r="4.5"><animateMotion dur="1.2s" begin="-0.00s" repeatCount="indefinite"><mpath href="#iv-r4"/></animateMotion></circle><rect class="qf-cb qf-t rb" x="746.0" y="270.0" width="120.0" height="58.0"/><text class="qf-tt" x="756" y="293" font-size="13" text-anchor="start" font-weight="750">모델 서버</text><text class="qf-ts" x="756" y="310" font-size="11" text-anchor="start">왕복 2.5 ms</text><path id="iv-r5" class="qf-ln i" d="M868,299 L888,299" marker-end="url(#qf-mk-iv-i)"/><circle class="qf-dot" r="4.5"><animateMotion dur="1.2s" begin="-0.00s" repeatCount="indefinite"><mpath href="#iv-r5"/></animateMotion></circle><rect class="qf-cb qf-t rb" x="892.0" y="270.0" width="120.0" height="58.0"/><text class="qf-tt" x="902" y="293" font-size="13" text-anchor="start" font-weight="750">재랭킹</text><text class="qf-ts" x="902" y="310" font-size="11" text-anchor="start">위 5개</text><path id="iv-r6" class="qf-ln i" d="M1014,299 L1034,299" marker-end="url(#qf-mk-iv-i)"/><circle class="qf-dot" r="4.5"><animateMotion dur="1.2s" begin="-0.00s" repeatCount="indefinite"><mpath href="#iv-r6"/></animateMotion></circle><rect class="qf-cb qf-t rc" x="1038.0" y="270.0" width="120.0" height="58.0"/><text class="qf-tt" x="1048" y="293" font-size="13" text-anchor="start" font-weight="750">응답</text><text class="qf-ts" x="1048" y="310" font-size="11" text-anchor="start">합 3.9 ms</text><path id="iv-m454" class="qf-ln a" d="M514.0,110 L514.0,264" marker-end="url(#qf-mk-iv-a)"/><text class="qf-ta" x="522.0" y="190" font-size="12" text-anchor="start" font-weight="700">만나는 곳</text><path id="iv-m746" class="qf-ln a" d="M806.0,110 L806.0,264" marker-end="url(#qf-mk-iv-a)"/><text class="qf-ta" x="814.0" y="190" font-size="12" text-anchor="start" font-weight="700">만나는 곳</text><rect class="qf-num" x="16.0" y="350.0" width="22.0" height="22.0"/><text class="qf-num-t" x="27" y="366" font-size="13" text-anchor="middle">3</text><text class="qf-tt" x="46" y="367" font-size="13" text-anchor="start" font-weight="800">지키는 장치</text><rect class="qf-cb qf-t rc" x="162.0" y="344.0" width="120.0" height="28.0"/><text class="qf-ts" x="222.0" y="363" font-size="11.5" text-anchor="middle">쿼터, 레이트 리밋</text><rect class="qf-cb qf-t rc" x="308.0" y="344.0" width="120.0" height="28.0"/><text class="qf-ts" x="368.0" y="363" font-size="11.5" text-anchor="middle">결과 캐시 30초</text><rect class="qf-cb qf-t rc" x="600.0" y="344.0" width="120.0" height="28.0"/><text class="qf-ts" x="660.0" y="363" font-size="11.5" text-anchor="middle">벌크헤드</text><rect class="qf-cb qf-t rc" x="746.0" y="344.0" width="120.0" height="28.0"/><text class="qf-ts" x="806.0" y="363" font-size="11.5" text-anchor="middle">타임아웃, 폴백</text><rect class="qf-cb qf-t rc" x="892.0" y="344.0" width="120.0" height="28.0"/><text class="qf-ts" x="952.0" y="363" font-size="11.5" text-anchor="middle">서킷 브레이커</text><rect class="qf-num" x="900.0" y="130.0" width="22.0" height="22.0"/><text class="qf-num-t" x="911" y="146" font-size="13" text-anchor="middle">4</text><text class="qf-ts" x="930" y="147" font-size="12" text-anchor="start">보는 장치 — p99, 폴백 비율, lag, 드리프트</text><rect class="qf-num" x="900.0" y="166.0" width="22.0" height="22.0"/><text class="qf-num-t" x="911" y="182" font-size="13" text-anchor="middle">5</text><text class="qf-ts" x="930" y="183" font-size="12" text-anchor="start">바꾸는 장치 — 모델 버전, 카나리 10%, 롤백</text><text class="qf-tm" x="16" y="420" font-size="12.5" text-anchor="start">화살표마다 무엇이 오가는지 적습니다. 위 작은 글자처럼 실제 값을 적으면 질문이 그 값으로 이어집니다</text></svg></div>
+    <p class="qf-cap">1 요청 경로를 먼저 그린 다음 2 데이터 경로를 그 위에 추가하며, 요청 경로가 피처 스토어에서 피처를 읽고 모델 저장소에서 나온 모델로 점수를 매기기 때문에 두 경로는 이 두 곳에서 만납니다. 요청 경로 상자 안에 작은 글자로 적은 값은 유진의 추천 요청 한 건에서 나온 값이고, 그중 시간은 지연 분석 페이지에서 같은 요청을 20번 측정한 중앙값입니다.</p>
+    <ol>
+      <li><b>요청 경로</b> — 앱, 게이트웨이(인증, 레이트 리밋), 앞단 API, 피처 조회(Redis), 후보 생성, 모델 서버(점수), 재랭킹, 응답을 이 순서대로 그립니다. 이 가운데 게이트웨이는 API 앞에서 인증과 레이트 리밋(클라이언트별 초당 요청 수 한도)을 맡는 계층이고, 재랭킹은 모델 점수 순서에 다양성 같은 규칙을 적용해 보여 줄 목록을 정하는 단계입니다. 화살표에는 걸린 시간과 묶어 보내는 방식을 「피처 조회 1ms」, 「후보 300개를 배치 한 번으로」처럼 적습니다.</li>
+      <li><b>데이터 경로</b> — 앱 로그, Kafka, 스트림 처리(세션 피처, 초 단위)와 배치(일별 피처와 학습 데이터, 하루), 피처 스토어, 학습, 모델 저장소, 모델 서버로 이어지는 순서입니다. 방금 본 영상처럼 몇 초 안에 추천에 반영할 피처는 스트림 처리가 맡고 모든 기록을 한꺼번에 집계하는 학습 데이터는 배치가 하루에 한 번 만듭니다. 이렇게 그린 데이터 경로는 피처 스토어와 모델 저장소 두 곳에서 요청 경로와 만납니다.</li>
+      <li><b>지키는 장치</b> — 결과 캐시, 타임아웃과 다단계 폴백, 서킷 브레이커, 클라이언트별 쿼터, 벌크헤드, 요청 합치기를 그림의 빈 곳에 작은 글자로 적어 넣습니다. 이 6가지는 한 구간이 느려지거나 한 호출자가 요청을 몰아 보내더라도 응답이 비지 않게 막아 주는 장치이며 장치마다의 뜻은 목록 아래 설명에서 풀이합니다.</li>
+      <li><b>보는 장치</b> — 구간별 p99, 오류율, 폴백 비율, Kafka lag, 피처 드리프트를 지켜보며 지표마다 알림을 울릴 기준을 하나씩 말하는데, 평균으로는 느린 요청이 드러나지 않으므로 지연은 구간별 p99로 확인합니다. lag는 Kafka에서 처리기(컨슈머)가 아직 읽지 않은 메시지 수이고 피처 드리프트는 서빙할 때 들어오는 피처 값의 분포가 학습할 때와 달라지는 현상을 말합니다. 이 랩이 쓰는 알림 규칙 7개는 모니터링 페이지에 정리되어 있습니다.</li>
+      <li><b>바꾸는 장치</b> — 모델 버전, 카나리 10%, 롤백, 응답의 model_version을 적어 둡니다. 카나리(canary)는 새 버전에 트래픽의 10%만 먼저 보내 지표를 확인한 다음 넓혀 가는 배포 방식이고, 롤백은 다시 학습하는 대신 모델 저장소에 남아 있는 이전 태그로 되돌리는 작업이어서 몇 초면 끝납니다. 응답에 model_version을 넣어 두면 어느 모델이 낸 점수인지 로그에서 구분할 수 있습니다.</li>
+    </ol>
+    <details class="more why" open><summary>설명 — 지키는 장치의 뜻과 이 랩의 실험</summary><div><ul>
+      <li><b>결과 캐시</b>: 같은 사용자의 추천 결과를 30초 동안 저장해 두었다가 그 시간 안에 같은 요청이 다시 오면 새로 계산하지 않고 저장한 결과를 돌려줍니다. 사용자가 영상을 끝까지 봐서 그 영상의 END 이벤트가 처음 도착하면 그 사용자의 캐시를 바로 지우기 때문에 다음 추천에서는 다 본 영상이 빠집니다(9번 실험).</li>
+      <li><b>타임아웃과 다단계 폴백</b>: 타임아웃은 정해 둔 시간 안에 답이 오지 않으면 기다리기를 멈추는 장치이고 폴백은 그때 대신 내주는 덜 좋은 답입니다. 폴백을 여러 단계로 두면 모델이 답하지 못할 때는 인기순을, 인기순도 없을 때는 미리 둔 목록을 내보내 빈 화면이 나가지 않게 하는데, 이 랩에는 그중 인기순까지 들어 있습니다(10번 실험).</li>
+      <li><b>서킷 브레이커</b>: 뒤 서비스가 연속으로 실패하면 한동안 그 서비스를 호출하지 않고 곧바로 폴백으로 답하는 장치로, 죽은 서버로 가는 요청을 끊어 앞단까지 함께 멈추지 않게 합니다(15번 실험).</li>
+      <li><b>레이트 리밋과 쿼터</b>: 레이트 리밋은 클라이언트별로 초당 요청 수에 거는 한도이고 쿼터는 분당 요청 수처럼 정해 둔 기간의 총량에 거는 한도입니다. 한도를 넘은 요청에는 429(Too Many Requests)를 돌려주기 때문에 한 호출자가 요청을 몰아 보내더라도 다른 호출자는 정상 응답을 받습니다(13번 실험).</li>
+      <li><b>벌크헤드</b>: 호출자별 동시 요청 수와 모델 서버 동시 호출 슬롯에 한도를 걸어 한 호출자나 한 의존성이 자원을 전부 차지하지 못하게 막는 장치입니다. 레이트 리밋이 초당 건수를 세는 반면 벌크헤드는 지금 처리 중인 건수를 셉니다(17번 실험).</li>
+      <li><b>요청 합치기</b>: 짧은 시간 안에 들어온 점수 계산을 한데 모아 모델 서버를 한 번만 호출하는 방식으로, 모델 서버 왕복 수가 줄어드는 대신 먼저 온 요청은 모으는 시간만큼 기다리게 됩니다(18번 실험).</li>
+    </ul></div></details>
+    <p class="hint">그림을 다 그리고 나면 면접관은 대부분 「왜 그 위치에 두었습니까?」를 캐묻는데, 그 답은 페이지마다 아래쪽에 있는 「설계 이유」나 예상 질문 절에서 찾습니다. 개요, 이벤트 추적, 로그, 실험, 저장소 조회, Flink, 배치 파이프라인, 피처와 학습 데이터, 모델 학습과 배포, 투 타워, 추천 서빙, API 테스트, 지연 분석, 모니터링, ML 플랫폼 구성 페이지에 1개에서 8개씩 들어 있습니다. 후보 생성 상자에서 이어지는 투 타워 질문은 아래 <a href="#sec-two-tower">투 타워 질문</a> 절에 모아 두었습니다.</p>
+  </section>
+
+  <section class="panel">
+    <h2>숫자 3개 <span class="no">그림 다음에 나오는 질문</span></h2>
+    <p class="sec-desc"><b>그림 다음에 나오는 숫자 질문에는 정확한 값을 맞히지 못하더라도 가정을 먼저 밝힌 뒤 식으로 답까지 가면 됩니다.</b> 그림을 그리고 나면 면접관은 「그 규모면 처리기나 서버가 몇 대 필요합니까?」처럼 숫자를 묻는데, 이때 가정과 간단한 식으로 처리기나 서버 수를 빠르게 내는 계산을 back-of-the-envelope 계산이라고 부릅니다.</p>
+    <div class="tw stack"><table class="read wrap1">
+      <thead><tr><th>계산</th><th>식</th><th>예</th><th>연습할 곳</th></tr></thead>
+      <tbody>
+        <tr><td>사용자 수에서 QPS</td><td data-label="식">평균 QPS = DAU × 하루 요청 수 ÷ 86,400으로 계산하며, 여기서 DAU는 하루에 한 번 이상 쓰는 사용자 수이고 86,400은 하루를 초로 바꾼 값(24 × 60 × 60)입니다. 요청이 하루 내내 고르게 들어오지는 않기 때문에 피크는 평균의 3~5배로 잡습니다.</td><td data-label="예">하루 요청은 1,000만 × 5 = 5,000만 건이고 평균은 5,000만 ÷ 86,400 ≈ 580 QPS입니다. 피크는 580 × 3~5 ≈ 1,700~2,900으로 계산되므로 넉넉하게 2,000~3,000으로 잡습니다.</td><td data-label="연습할 곳">86,400은 외워 두고 계산은 암산으로 연습합니다.</td></tr>
+        <tr><td>이벤트 수에서 파티션과 처리기</td><td data-label="식">처리기 하나가 1초(1000ms) 동안 처리하는 양은 1000 ÷ 건당 ms 건이므로 필요한 처리기 수는 초당 건수 × 건당 ms ÷ 1000을 올림해서 구합니다. 한 컨슈머 그룹 안에서는 파티션 하나를 처리기 하나만 읽기 때문에 파티션 수를 처리기 수 이상으로 둡니다.</td><td data-label="예">처리기 한 대가 1초에 처리하는 양이 1000 ÷ 20 = 50건이므로 초당 200건을 받으려면 200 ÷ 50 = 4대가 필요하고 파티션은 4개 이상입니다.</td><td data-label="연습할 곳"><a href="lab-pipeline-experiments.html#sec-calc">실험 페이지의 계산기</a>에 숫자 4개를 입력하면 필요한 처리기 수를 바로 계산해 보여 줍니다.</td></tr>
+        <tr><td>지연 예산 배분</td><td data-label="식">끝에서 끝까지의 p99 목표를 구간마다 나눠 배정하는데, 어느 구간이 예산을 넘는지는 구간마다 p99를 측정해야 알 수 있습니다. 여유로 둔 30%는 구간 사이의 네트워크 왕복과 가끔 크게 느려지는 요청(꼬리 지연)에 돌아가는 몫입니다.</td><td data-label="예">목표 100ms를 게이트웨이 5 + 피처 조회 10 + 후보 생성 15 + 모델 30 + 재랭킹 10 + 여유 30으로 나눠 배정합니다.</td><td data-label="연습할 곳"><a href="lab-pipeline-platform.html#p-serve">ML 플랫폼 구성의 서빙 절</a>과 개요 페이지 API 상자에 나오는 엔드포인트별 p99에서 확인합니다.</td></tr>
+      </tbody>
+    </table></div>
+    <p class="hint">서버 대수도 같은 방식으로 계산하는데, 피크 QPS ÷ 서버 한 대가 받는 QPS를 올림한 다음 한 대가 죽어도 피크를 받을 수 있도록 한 대를 더 둡니다. 숫자는 가정이라고 밝히고 시작하면 틀려도 되지만 가정 없이 말하는 숫자는 틀린 숫자입니다.</p>
+  </section>
+
+  <section class="panel ask" id="sec-two-tower">
+  <h2>투 타워 질문 <span class="no">후보 생성 상자를 그리면 이어지는 질문 5개</span></h2>
+  <p class="say lead"><b>그림에 후보 생성 상자를 그리면 면접관은 그 상자 안에 들어가는 모델을 묻습니다.</b> 추천과 광고의 후보 생성에는 투 타워를 널리 쓰기 때문에 왜 투 타워를 쓰는지, 음성은 어떻게 만드는지, 모델을 바꾸면 색인은 어떻게 하는지를 캐물을 수 있습니다. 아래 질문 5개는 먼저 소리 내어 답해 본 다음 펼쳐서 빠진 근거와 숫자를 확인하고 그림과 코드는 <a href="lab-pipeline-two-tower.html">투 타워</a> 탭에서 봅니다.</p>
+  <details class="qa"><summary>후보 생성에 왜 투 타워를 씁니까?</summary><div>
+    <p><b>결론</b>: 영상 벡터를 미리 계산해 벡터 DB에 넣어 두면 요청이 들어왔을 때는 사용자 타워를 한 번 돌리는 일과 근사 검색만 남으므로, 카탈로그가 커지더라도 요청마다 하는 계산은 거의 늘지 않기 때문입니다.</p>
+    <p><b>원리</b>: 투 타워에서는 사용자 타워와 아이템 타워가 마지막 내적에서만 만나기 때문에, 아이템 타워만 따로 돌려 영상 벡터를 저장해 두더라도 학습할 때와 같은 점수가 나옵니다. 이 랩에서 하린(<code>c07</code>)의 요청을 처리했을 때 피처 Redis를 읽고 사용자 벡터를 만드는 데 5.31ms, 494편을 검색하는 데 1.89ms가 걸렸으며 1위는 내적이 1.39인 doc08이었습니다. YouTube의 2016 논문에도 후보 생성이 수백만 편 가운데 수백 편을 고르고 서빙은 내적 공간의 최근접 이웃 검색이 된다고 적혀 있습니다.</p>
+    <p><b>트레이드오프</b>: 두 타워는 서로의 입력을 보지 않아서 「이 사용자가 이 장르를 몇 번 끝까지 봤나」 같은 교차 피처를 쓸 수 없으므로, 후보를 넓게 고르는 일은 투 타워에 맡기고 후보가 수백 개로 줄어든 단계에서는 교차 피처를 쓰는 랭킹 모델이 순서를 다시 정합니다.</p>
+  </div></details>
+  <details class="qa"><summary>투 타워의 음성은 어떻게 만듭니까?</summary><div>
+    <p><b>결론</b>: 학습 데이터에는 사용자가 실제로 튼 영상(양성)만 들어 있기 때문에, 같은 배치 안에 있는 다른 줄의 영상을 음성으로 쓰고 여기에 카탈로그 전체에서 고르게 뽑은 영상도 음성으로 섞습니다.</p>
+    <p><b>원리</b>: 이 랩의 후보 검색 모델은 배치 하나(128행)마다 128 × 128 크기의 점수 표를 만든 뒤 대각선 칸을 양성으로, 나머지 127칸을 음성으로 씁니다(in-batch 음성). 여기에 카탈로그에서 고르게 뽑은 128편을 더하므로 한 줄의 음성은 255편까지 늘어납니다. 무작위 음성을 넣지 않으면 한 번도 안 본 영상은 점수가 내려간 적이 없어서 모든 사용자의 위쪽에 올라오게 됩니다. Facebook 검색의 임베딩 검색 논문(2020)에도 사람 검색 모델에서 노출됐지만 클릭하지 않은 문서만 음성으로 쓴 모델은 무작위 음성을 쓴 모델보다 재현율이 절대값으로 55% 낮았다고 적혀 있습니다.</p>
+    <p><b>트레이드오프</b>: in-batch 음성을 쓰면 많이 본 영상이 다른 줄의 양성으로 자주 나와서 음성으로도 자주 쓰이게 되므로 점수가 지나치게 내려갑니다. YouTube의 투 타워 논문(2019)은 그 영상이 배치에 뽑힐 확률의 로그를 점수에서 빼는 방식으로 보정합니다(logQ 보정). 같은 배치에 같은 영상이 두 줄 들어 있으면 그 칸은 다른 사람의 양성이므로 음성에서 제외합니다.</p>
+  </div></details>
+  <details class="qa"><summary>모델을 다시 학습하면 벡터 색인은 어떻게 합니까?</summary><div>
+    <p><b>결론</b>: 카탈로그에 있는 영상 벡터 전부를 새 모델의 아이템 타워로 다시 계산해 새 색인에 넣고 새 색인을 다 채운 다음에 검색이 보는 곳을 한 번에 바꿉니다. 옛 영상 벡터와 새 사용자 벡터는 서로 다른 모델이 만든 벡터여서 내적을 구해도 뜻이 없습니다.</p>
+    <p><b>원리</b>: 이 랩의 모델 서버는 후보 검색 모델의 최신 버전 두 개를 함께 올려 두고 추천 API는 지금 색인 정보에 적혀 있는 버전을 지정해 사용자 벡터를 요청합니다. 인덱서는 30초마다 버전을 비교하다가 새 버전이 보이면 새 컬렉션에 494편을 넣고, 점 수가 지우지 않은 카탈로그 수와 같으면 별칭 <code>videos</code>를 새 컬렉션으로 옮기고 10초 뒤에 옛 컬렉션을 지웁니다. YouTube의 투 타워는 영상 약 1,000만 편의 색인을 몇 시간마다 새로 만든다고 적었습니다.</p>
+    <p><b>트레이드오프</b>: 이 방식은 모델을 다시 학습할 때마다 영상 벡터 전부를 다시 계산하는 비용이 듭니다. 그사이에 새로 들어온 영상은 지금 색인과 같은 버전의 아이템 타워로 곧바로 넣기 때문에(이 랩은 약 1초) 다음 학습을 기다리지 않습니다. 학습 주기는 회사마다 달라서 날짜별로 이어서 학습하는 곳이 있는가 하면 몇 시간마다 새 벡터를 내는 곳도 있습니다.</p>
+  </div></details>
+  <details class="qa"><summary>투 타워로 클릭 확률 같은 점수도 낼 수 있습니까?</summary><div>
+    <p><b>결론</b>: 낼 수 있습니다. 내려는 확률마다 타워 끝에 헤드를 두고 헤드끼리 내적한 값에 sigmoid를 적용하며 학습할 때는 노출 레이블을 써서 이진 교차 엔트로피를 줄입니다.</p>
+    <p><b>원리</b>: 이 랩의 모델 API가 쓰는 점수 모델(<code>two_tower</code>)은 타워마다 재생용 벡터와 완주용 벡터를 냅니다. 유진(<code>f39</code>)과 SNL(<code>m09</code>)을 예로 들면 재생 벡터끼리의 내적이 -0.504이므로 p_play가 0.377이 되고, 완주 벡터끼리의 내적이 -1.259이므로 p_complete가 0.221이 됩니다. 후보 영상 벡터는 캐시에 있는 값을 꺼내 쓰고 사용자 벡터만 요청마다 계산합니다. 광고에서도 사용자 벡터 1개와 광고 벡터 N개로 pCTR을 낸 다음 입찰가와 곱해 경매 순위를 정하는 구성이 있습니다.</p>
+    <p><b>트레이드오프</b>: 후보 검색용으로 in-batch softmax로 학습한 내적은 순서를 매기는 점수일 뿐이어서 sigmoid를 적용하더라도 확률이 되지 않기 때문에, 점수 모델은 노출 레이블로 따로 학습합니다. 교차 피처 모델이 더 잘 맞히는 경우가 많으므로 후보 수와 지연 예산을 보고 모델을 고르는데, Alibaba는 사전 랭킹에 쓰던 벡터 내적 모델을 가벼운 교차 모델로 바꿨습니다(COLD 2020).</p>
+  </div></details>
+  <details class="qa"><summary>새 영상은 어떻게 추천합니까?</summary><div>
+    <p><b>결론</b>: 장르, 채널, 길이, 공개 시기 같은 콘텐츠 피처를 아이템 타워의 입력으로 넣어 두면 모델을 다시 학습하지 않아도 새 영상의 벡터가 나오므로 그 영상이 바로 검색됩니다.</p>
+    <p><b>원리</b>: 이 랩은 학습 양성이 3번 미만인 영상을 영상 ID 칸에 0을 넣은 채 색인하며, 학습할 때는 배치마다 영상 ID 칸을 30% 확률로 0으로 바꿔서(ID 드롭아웃) ID 없는 입력에서도 뜻 있는 벡터를 배우게 합니다. 494편 가운데 454편이 이 방식으로 색인되어 있고 카탈로그에 새로 넣은 예능 ent999는 약 1초 안에 벡터 DB에 들어갑니다.</p>
+    <p><b>트레이드오프</b>: 콘텐츠 피처가 같은 콜드 영상끼리는 벡터도 같아서 순서를 구분하지 못하는데, 예를 들어 doc117과 doc128은 하린과의 내적이 둘 다 1.19입니다. 이런 영상도 양성이 3번 이상 쌓이면 다음 학습에서 영상 ID 칸이 살아나 자기 벡터를 갖게 됩니다.</p>
+  </div></details>
+</section>
+
+<section class="panel">
+    <h2>하지 않을 3가지 <span class="no">설계 답에서 자주 나오는 실수</span></h2>
+    <p class="sec-desc"><b>아래 3가지는 내용을 알고 있어도 말하는 순서나 근거를 대는 방식 때문에 약하게 들리는 답입니다.</b></p>
+    <ul class="no-l">
+      <li><b>인프라부터 시작하지 않습니다.</b> Kafka와 Flink는 6단계의 답인데, 1단계에서 꺼내면 목표 없이 상자를 그리는 사람으로 보이고 목표로 돌아오기까지 시간을 많이 쓰게 됩니다.</li>
+      <li><b>「원래 이걸 쓰던 거라」로 답하지 않습니다.</b> 익숙해서 골랐다고 답하면 조건이 바뀌었을 때 무엇을 고를지 설명할 수 없게 되므로 도구 이름 대신 그 도구를 고른 기준을 말합니다. 말할 때는 「피처 크기와 QPS로 보면 메모리 저장소가 맞아서 Redis입니다」처럼 기준을 먼저 대고 도구 이름은 그 뒤에 붙입니다.</li>
+      <li><b>해 본 것과 아는 것을 섞지 않습니다.</b> 섞어서 말하면 해 본 것처럼 말한 부분을 면접관이 캐물었을 때 답이 막히기 때문에 「이 랩에서 구성해 본 것은 여기까지이고 그 뒤는 이렇게 알고 있습니다」라고 경계를 나눠 말합니다. ML 플랫폼 구성 그림에서는 파랑 칸(이 랩에서 실제로 돌아가는 칸)과 빨간 칸(설명과 예시 데이터뿐인 칸)이 그 경계를 보여 줍니다.</li>
+    </ul>
+  </section>
+
+<nav class="pn-nav" aria-label="이전 다음"><a href="lab-pipeline-platform.html">← 이전: ML 플랫폼 구성</a><a href="lab-pipeline-system-design.html">다음: 설계 면접 →</a></nav>
+  <p class="source">이 페이지는 면접에서 랩의 내용을 어떤 순서로 쓰는지만 다룹니다.</p>
+  </main>
+
+  <footer>
+    <div class="footer-content">
+      <p class="footer-text">&copy; 2026 Ad Tech Blog. 한국어로 읽는 애드테크 기술 블로그.</p>
+    </div>
+  </footer>
+
+  <script src="js/main.js"></script>
+  <script src="js/lab-seed-pipeline.js"></script>
+  <script src="js/lab-model-pipeline.js"></script>
+  <script src="js/lab-rec-pipeline.js"></script>
+  <script src="js/lab-sim-pipeline.js"></script>
+  <script src="js/lab-backend.js"></script>
+  <script src="js/lab-guide-data.js"></script>
+  <script src="js/lab-shell.js"></script>
+  <script src="js/lab-pipeline-ui.js"></script>
+  <script src="js/lab-pipeline-depth.js"></script>
+</body>
+
+</html>

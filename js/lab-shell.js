@@ -194,8 +194,14 @@
     return b ? '<span class="lab-src ' + b[0] + '">' + b[1] + '</span>' : '';
   }
 
+  // 페이지를 열 때는 저장이 됐는데(loadedOk) 지금은 대역이 저장을 그만뒀으면(쓰기 실패, 용량 오류 등) true 다.
+  // 열 때부터 막혀 있던 페이지는 그때 이미 저장 안내를 그렸으므로 false 다. info 는 LAB_BACKEND.info() 의 값이다.
+  function storageLost(loadedOk, info) {
+    return loadedOk === true && !!info && info.storageOk === false;
+  }
+
   return {
-    logic: { read: read, setDone: setDone, setRound: setRound, nextStep: nextStep, strip: strip, cardState: cardState, coverRound: coverRound, recPageLine: recPageLine, recNoteShown: recNoteShown, looseRecNote: looseRecNote },
+    logic: { storageLost: storageLost, read: read, setDone: setDone, setRound: setRound, nextStep: nextStep, strip: strip, cardState: cardState, coverRound: coverRound, recPageLine: recPageLine, recNoteShown: recNoteShown, looseRecNote: looseRecNote },
     badge: badge,
   };
 });
@@ -657,6 +663,21 @@
   }
 
   // ---- 랩 페이지 --------------------------------------------------------
+  // 열 때는 저장이 됐다가 나중에 쓰기가 실패하면(용량 오류) 대역이 저장을 그만두고 화면에는 표시가 없다.
+  // 1초마다 대역의 storageOk 를 보고, false 로 바뀌면 열 때부터 막혀 있던 경우와 같은 자리(띠 바로 아래)에 같은 안내를 한 번 띄운다.
+  function watchStorage(guide, logic, host) {
+    if (!window.LAB_BACKEND) return;
+    let timer = 0;
+    timer = window.setInterval(() => {
+      let info = null;
+      try { info = window.LAB_BACKEND.info(); } catch (e) { info = null; }
+      if (!logic.storageLost(true, info)) return;
+      window.clearInterval(timer);
+      const line = noticeLine(guide, 'storage');
+      if (line) host.parentNode.insertBefore(h('div', { class: 'lab-notes' }, [line]), host.nextSibling);
+    }, 1000);
+  }
+
   // 다시 그리는 함수를 돌려준다. 띠를 그리지 않는 페이지면 null 이다. storageOk 가 false 이면 띠 아래에 저장 안내를 둔다.
   function drawLab(guide, logic, store, storageOk) {
     const lab = findLab(guide, labId);
@@ -685,6 +706,7 @@
     // 저장이 막힌 브라우저에서는 체크와 가상 랩 상태가 새로 고치면 사라진다. 띠 밖, 띠 바로 아래에 한 줄 두어 화면에 붙어 따라오지 않게 한다
     const storageLine = storageOk ? null : noticeLine(guide, 'storage');
     if (storageLine) host.parentNode.insertBefore(h('div', { class: 'lab-notes' }, [storageLine]), host.nextSibling);
+    else if (storageOk) watchStorage(guide, logic, host);
 
     function setOpen(on) {
       open = on;

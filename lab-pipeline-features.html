@@ -1,0 +1,412 @@
+<!DOCTYPE html>
+<html lang="ko" data-theme="light" data-lab="pipeline" data-lab-page="features">
+
+<head><script>(function(){try{var d=document.documentElement,t=localStorage.getItem('theme')||'light';d.setAttribute('data-theme',t);}catch(e){}if(location.search.indexOf('embed=1')>-1)document.documentElement.classList.add('is-embed');})();</script>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>피처와 학습 데이터 — 파이프라인 랩 — Ad Tech Blog</title>
+  <meta name="description" content="학습 때와 서빙 때 같은 값을 넣는 방법으로 point-in-time 조인, 피처 스토어와 전처리 위치, 노출 로그와 클릭 로그로 학습 데이터를 만드는 방법을 다룹니다.">
+  <link rel="icon" type="image/svg+xml" href="favicon.svg">
+  <link rel="stylesheet" href="css/style.css">
+  <link rel="stylesheet" href="css/lab-shell.css">
+  <link rel="stylesheet" href="css/lab-pipeline.css">
+</head>
+
+<body>
+  <header>
+    <nav>
+      <a href="index.html" class="logo">AdTech Blog</a>
+      <div class="nav-content">
+        <div class="nav-actions">
+          <a href="posts-browse.html" class="btn-demo">Posts</a>
+          <a href="topics.html" class="btn-demo">주제별</a>
+          <a href="ecosystem.html" class="btn-demo">Ecosystem</a>
+          <a href="demos.html" class="btn-demo">데모</a>
+          <a href="ml-track.html" class="btn-demo btn-ml">▸ ML 트랙</a>
+          <a href="labs.html" class="btn-demo btn-ml btn-demo-active">▸ 랩</a>
+          <button id="theme-toggle" class="theme-toggle" aria-label="테마 선택"></button>
+        </div>
+      </div>
+    </nav>
+  </header>
+  <div id="lab-strip"></div>
+
+  <main class="lab-doc wrap plain">
+
+  <section class="panel hero">
+    <h2>피처와 학습 데이터 <span class="no">학습-서빙 불일치, 피처 스토어, 노출 로그로 만드는 학습 데이터</span></h2>
+    <p class="say lead"><b>모델이 학습한 만큼의 성능을 내려면 학습 때 본 값과 같은 뜻의 값을 서빙 때도 받아야 합니다.</b> 이 페이지는 그 값을 맞추는 방법으로 학습 데이터의 한 행에 그 행의 레이블이 생긴 시각 전의 값만 넣는 point-in-time 조인, 학습용 오프라인 스토어와 서빙용 온라인 스토어를 함께 두는 피처 스토어와 전처리를 어디서 할지, 그리고 추천이 남긴 노출 로그와 클릭 로그를 붙여 학습 데이터를 만드는 방법을 다룹니다.</p>
+    <p>학습 데이터는 <a href="lab-pipeline-batch.html">배치 파이프라인 페이지</a>에서 만들고 그 데이터로 모델을 학습해 서버에 올리는 과정은 <a href="lab-pipeline-training.html">모델 학습과 배포 페이지</a>에서 다룹니다. 이 페이지의 앞 두 절에서는 다른 페이지와 같은 예시인 유진(f39)과 SNL(m09)을 씁니다.</p>
+    <p class="goal"><b>학습 목표</b> 학습-서빙 불일치가 생기는 지점 3곳(값을 만드는 규칙, 시각 기준, 없는 값)과 그 불일치를 막는 방법을 설명할 수 있습니다. 여기에 더해 피처 스토어의 오프라인 스토어와 온라인 스토어, 전처리를 피처 스토어에 둘지 모델과 함께 배포할지, 노출 로그와 클릭 로그를 붙이는 규칙과 검증 관문까지 말할 수 있습니다.</p>
+  </section>
+
+  <section class="panel" id="sec-skew">
+    <h2>학습-서빙 불일치와 point-in-time 조인 <span class="no">학습 때와 서빙 때 같은 값을 넣는 방법</span></h2>
+    <p class="say lead"><b>모델은 학습 때 본 피처 값의 범위와 뜻에 맞춰 가중치를 정하는데, 같은 이름의 피처를 서빙 때 다른 방법으로 계산해 넣으면 학습 때와 다른 입력을 받고 엉뚱한 점수를 냅니다.</b> 학습-서빙 불일치(training-serving skew)라고 부르는 이 현상은 배포 뒤에 모델 성능이 떨어지는 흔한 원인 가운데 하나이며, 실무에서는 「오프라인 검증 AUC는 좋았는데 배포하자 완주율이 떨어졌다」는 모습으로 나타납니다.</p>
+    <h3>불일치가 생기는 지점 3곳과 막는 방법</h3>
+    <div class="tw stack"><table class="read wrap1"><colgroup><col style="width:16%"><col style="width:42%"><col style="width:42%"></colgroup><thead><tr><th>지점</th><th>실무에서 생기는 일</th><th>이 랩이 막는 방법</th></tr></thead><tbody><tr><td data-label="지점">값을 만드는 규칙</td><td data-label="실무에서 생기는 일">학습 데이터는 데이터 엔지니어가 SQL로, 서빙은 백엔드 엔지니어가 Python으로 따로 만들면서 반올림, 0으로 나누기, 날짜별 중복 합치기, 맞힐 기록을 빼고 세는 규칙이 조금씩 달라집니다</td><td data-label="이 랩이 막는 방법">학습과 API가 마지막 변환에 함수 <code>featurize_pre</code> 하나를 같이 씁니다<span class="qf-sub">시청 기록별 상태는 같은 규칙 파일인 aggregate.py로 만듭니다<br>통계 6개는 배치 SQL과 서빙 Python이 따로 계산하기 때문에 두 정의를 같게 유지합니다</span></td></tr><tr><td data-label="지점">시각 기준</td><td data-label="실무에서 생기는 일">서빙은 요청 순간까지의 기록만 볼 수 있는데 학습 데이터에는 레이블보다 뒤에 쌓인 값이 섞여 들어갑니다(데이터 leakage)</td><td data-label="이 랩이 막는 방법">배치가 학습 데이터를 만들 때 point-in-time 조인으로 레이블 시각 이전의 기록만 붙입니다</td></tr><tr><td data-label="지점">없는 값</td><td data-label="실무에서 생기는 일">서빙 때는 피처 조회가 타임아웃 나거나 앱 버전 차이로 기기 정보가 빠지면 UNKNOWN이나 0이 들어가지만 정리된 학습 데이터에서는 이런 값이 드뭅니다</td><td data-label="이 랩이 막는 방법">모델에 실제로 들어간 값은 모델 API에 <code>?debug=1</code>을 붙여 확인합니다<span class="qf-sub">빈 값이 차지하는 비율은 <a href="lab-pipeline-contract.html#sec-features">모델 API 스펙의 피처 표</a>에서 셉니다</span></td></tr></tbody></table></div>
+    <h3>point-in-time 조인의 원리</h3>
+    <p>학습 데이터의 한 행은 맞힐 정답인 레이블(label)과 입력 단서인 피처(feature)로 이뤄지며 이 랩에서 레이블은 「이 사용자가 이 영상을 끝까지 봤는가(<code>completed</code>)」입니다. point-in-time 조인은 행마다 시계를 그 행의 레이블이 생긴 시각으로 되돌린 뒤 그보다 앞서 끝난 기록만 모아 피처로 붙이는 방법인데, 서빙 때 모델이 받는 값도 요청 시각까지의 기록뿐이므로 이렇게 해야 학습과 서빙의 조건이 같아집니다.</p>
+    <div class="qf-fig wide"><svg viewBox="0 0 1000 300" role="img" aria-label="레이블 시각 이전과 이후로 나눈 시간 줄입니다. 사용자 유진이 본 다른 영상은 이전 3개, 이후 5개입니다. 영상 SNL을 본 다른 사용자는 이전 19명, 이후 12명입니다."><defs><marker id="qf-mk-tl-i" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="qf-mk i" d="M0,0 L10,5 L0,10 z"/></marker></defs><rect class="qf-reg-a" x="70" y="40" width="310" height="196"/><rect class="qf-reg-b" x="380" y="40" width="580" height="196"/><text class="qf-ta" x="84" y="62" font-size="14" text-anchor="start" font-weight="750">레이블 시각 이전</text><text class="qf-ts" x="84" y="80" font-size="12.5" text-anchor="start">asof에 들어가는 구간</text><text class="qf-tb" x="394" y="62" font-size="14" text-anchor="start" font-weight="750">레이블 시각 이후</text><text class="qf-ts" x="394" y="80" font-size="12.5" text-anchor="start">now에만 들어가는 구간</text><text class="qf-tt" x="84" y="110" font-size="13.5" text-anchor="start">유진이 본 다른 영상</text><circle class="qf-ev" cx="170" cy="130" r="7"/><circle class="qf-ev" cx="240" cy="130" r="7"/><circle class="qf-ev" cx="310" cy="130" r="7"/><circle class="qf-ev" cx="480" cy="130" r="7"/><circle class="qf-ev" cx="570" cy="130" r="7"/><circle class="qf-ev" cx="660" cy="130" r="7"/><circle class="qf-ev" cx="750" cy="130" r="7"/><circle class="qf-ev" cx="840" cy="130" r="7"/><text class="qf-ts" x="366" y="156" font-size="13" text-anchor="end" font-weight="700">3개</text><text class="qf-ts" x="946" y="156" font-size="13" text-anchor="end" font-weight="700">5개 더</text><polygon class="qf-ev-l" points="380,119 391,130 380,141 369,130"/><text class="qf-tb" x="398" y="110" font-size="13" text-anchor="start" font-weight="700">유진이 SNL을 보다 멈춤 (레이블)</text><text class="qf-tt" x="84" y="186" font-size="13.5" text-anchor="start">SNL을 본 다른 사용자</text><line class="qf-tick" x1="90" y1="196" x2="90" y2="214"/><line class="qf-tick" x1="104" y1="196" x2="104" y2="214"/><line class="qf-tick" x1="118" y1="196" x2="118" y2="214"/><line class="qf-tick" x1="132" y1="196" x2="132" y2="214"/><line class="qf-tick" x1="146" y1="196" x2="146" y2="214"/><line class="qf-tick" x1="160" y1="196" x2="160" y2="214"/><line class="qf-tick" x1="174" y1="196" x2="174" y2="214"/><line class="qf-tick" x1="188" y1="196" x2="188" y2="214"/><line class="qf-tick" x1="202" y1="196" x2="202" y2="214"/><line class="qf-tick" x1="216" y1="196" x2="216" y2="214"/><line class="qf-tick" x1="230" y1="196" x2="230" y2="214"/><line class="qf-tick" x1="244" y1="196" x2="244" y2="214"/><line class="qf-tick" x1="258" y1="196" x2="258" y2="214"/><line class="qf-tick" x1="272" y1="196" x2="272" y2="214"/><line class="qf-tick" x1="286" y1="196" x2="286" y2="214"/><line class="qf-tick" x1="300" y1="196" x2="300" y2="214"/><line class="qf-tick" x1="314" y1="196" x2="314" y2="214"/><line class="qf-tick" x1="328" y1="196" x2="328" y2="214"/><line class="qf-tick" x1="342" y1="196" x2="342" y2="214"/><line class="qf-tick" x1="410" y1="196" x2="410" y2="214"/><line class="qf-tick" x1="450" y1="196" x2="450" y2="214"/><line class="qf-tick" x1="490" y1="196" x2="490" y2="214"/><line class="qf-tick" x1="530" y1="196" x2="530" y2="214"/><line class="qf-tick" x1="570" y1="196" x2="570" y2="214"/><line class="qf-tick" x1="610" y1="196" x2="610" y2="214"/><line class="qf-tick" x1="650" y1="196" x2="650" y2="214"/><line class="qf-tick" x1="690" y1="196" x2="690" y2="214"/><line class="qf-tick" x1="730" y1="196" x2="730" y2="214"/><line class="qf-tick" x1="770" y1="196" x2="770" y2="214"/><line class="qf-tick" x1="810" y1="196" x2="810" y2="214"/><line class="qf-tick" x1="850" y1="196" x2="850" y2="214"/><text class="qf-ts" x="366" y="232" font-size="13" text-anchor="end" font-weight="700">19명</text><text class="qf-ts" x="946" y="232" font-size="13" text-anchor="end" font-weight="700">12명 더</text><line class="qf-tline" x1="380" y1="34" x2="380" y2="248"/><line class="qf-axis" x1="70" y1="258" x2="956" y2="258" marker-end="url(#qf-mk-tl-i)"/><text class="qf-tm" x="70" y="284" font-size="12.5" text-anchor="start">레이크의 첫 기록</text><text class="qf-tb" x="380" y="284" font-size="13" text-anchor="middle" font-weight="750">레이블 시각</text><text class="qf-tm" x="960" y="284" font-size="12.5" text-anchor="end">레이크의 마지막 기록</text></svg></div>
+    <p class="qf-cap">그림은 10월 29일 사용자 유진(f39)이 영상 SNL(m09)을 보다 멈춘 행(레이블 0, 완주 안 함)을 시간 줄로 그렸으며, 점과 눈금은 가로 위치로 순서만 나타냅니다.</p>
+    <p>아래 표에 나오는 asof와 now는 배치가 학습 데이터에 함께 적어 두는 두 열입니다. 영어 as of(그 시점 기준)에서 이름을 따온 asof 열에는 그 행의 레이블이 생긴 시각(<code>last_ts</code>) 전의 기록만으로 계산한 값이 들어가고, now 열에는 날짜와 시각을 따지지 않고 레이크의 기록을 전부 넣어 계산한 값이 들어갑니다. 학습에는 asof만 쓰며 now는 point-in-time 조인을 빼먹으면 leakage가 얼마나 생기는지 보이려고 옆에 같이 적습니다.</p>
+    <h3>유진(f39)과 SNL(m09) 예시로 보는 asof와 now</h3>
+    <p>이 행의 레이블은 「10월 29일 17시 21분에 유진이 SNL을 보다 멈췄다(완주 안 함, 레이블 0)」는 사실이며 이 행을 학습하는 동안 모델은 17시 21분 전에 일어난 일만 알아야 합니다. 레이크에 있는 유진의 시청 기록 전부를 아래 표에 모았습니다.</p>
+    <div class="tw"><table class="read"><thead><tr><th>시각</th><th>유진이 본 영상</th><th>asof 포함 여부<span class="qf-sub">10월 29일 17:21 전의 기록만</span></th><th>now 포함 여부<span class="qf-sub">시각과 상관없이 레이크 기록 전부</span></th></tr></thead><tbody><tr><td>10월 28일 23:51</td><td>m03 완주</td><td>포함</td><td>포함</td></tr><tr><td>10월 29일 01:52</td><td>m05 완주</td><td>포함</td><td>포함</td></tr><tr><td>10월 29일 11:39</td><td>m04 완주</td><td>포함</td><td>포함</td></tr><tr><td>10월 29일 17:21</td><td><b>SNL(m09) 완주 안 함. 이 행의 레이블</b></td><td>제외. 맞힐 대상 자신</td><td>제외. 맞힐 대상 자신</td></tr><tr><td>10월 29일 20:29</td><td>m01 완주 안 함</td><td>제외. 레이블 뒤의 기록</td><td>포함</td></tr><tr><td>10월 30일 02:21</td><td>m05 다시 봄</td><td>제외</td><td>포함. 이미 센 영상이라 수는 그대로</td></tr><tr><td>10월 30일 05:36</td><td>m02 완주 안 함</td><td>제외</td><td>포함</td></tr><tr><td>10월 30일 22:35</td><td>m10 완주 안 함</td><td>제외</td><td>포함</td></tr><tr><td>10월 31일 08:06</td><td>m06 완주</td><td>제외</td><td>포함</td></tr><tr><td>10월 31일 17:39</td><td>m07 완주</td><td>제외</td><td>포함</td></tr><tr><td>11월 1일 03:13</td><td>m04 완주. 두 번째</td><td>제외</td><td>포함. 이미 센 영상이라 수는 그대로</td></tr><tr><td><b>유진이 본 다른 영상 수</b></td><td></td><td><b>3개</b><span class="qf-sub">m03, m05, m04</span></td><td><b>8개</b><span class="qf-sub">m01, m02, m06, m07, m10이 더해짐</span></td></tr></tbody></table></div>
+    <p>asof는 레이블 시각 전의 기록만 세므로 그때까지 유진이 본 다른 영상인 m03, m05, m04, 즉 3개가 들어가지만, now는 시각을 따지지 않고 레이크의 기록을 다 세기 때문에 11월 1일 기록까지 들어가 8개가 됩니다. 10월 29일 17시 21분에 유진에게 추천을 했다면 그 순간 모델이 받을 수 있는 값은 3인데 학습에 8을 쓰면 모델은 서빙에서 받을 수 없는 값을 기준으로 배우게 됩니다.</p>
+    <h3>피처 4개의 asof와 now 비교</h3>
+    <div class="tw"><table class="read"><thead><tr><th>피처</th><th>asof (레이블 시각 전의 기록으로 계산)</th><th>now (레이크의 기록 전부로 계산)</th></tr></thead><tbody><tr><td>유진이 본 다른 영상 수</td><td>3개</td><td>8개</td></tr><tr><td>유진의 다른 영상 완주율</td><td>1.000<span class="qf-sub">3개 중 3개 완주</span></td><td>0.625<span class="qf-sub">8개 중 5개 완주</span></td></tr><tr><td>SNL을 본 다른 사용자 수</td><td>19명</td><td>31명</td></tr><tr><td>SNL의 다른 사용자 완주율</td><td>0.579<span class="qf-sub">19명 중 11명 완주</span></td><td>0.677<span class="qf-sub">31명 중 21명 완주</span></td></tr></tbody></table></div>
+    <p>now로 학습하면 유진이 SNL을 보다 멈춘 뒤에 본 영상 5개가 피처에 들어가고, 그중 3개를 끝까지 보지 않아 완주율이 1.000에서 0.625로 내려간 정보까지 함께 들어갑니다. 이 경우 모델은 「나중에 완주를 덜 하게 된다」는 미래의 결과를 보고 과거의 미완주(레이블 0)를 맞히게 되는데, 이처럼 레이블 뒤의 정보가 학습에 섞이는 현상을 데이터 leakage라고 합니다. 10월 29일 학습 데이터에서는 242행 가운데 239행의 asof와 now가 서로 달랐습니다.</p>
+    <p class="hint"><a href="lab-pipeline-training.html#m-node-train">모델 학습과 배포 페이지</a>의 2단계 상자에서 두 버튼(「레이크(point-in-time)로 학습」과 「Redis 지금 값으로 학습」)을 하나씩 누르면 두 결과를 나란히 놓고 볼 수 있습니다. 두 결과는 행 수와 정답 비율이 달라 숫자를 그대로 비교할 수는 없지만, 레이블 뒤 정보가 섞이면 오프라인 점수가 높게 나오고 서빙에서는 그 점수가 재현되지 않습니다.</p>
+  </section>
+
+  <section class="panel" id="sec-prep">
+    <h2>피처 스토어와 전처리 위치 <span class="no">피처 스토어에 저장하는 집계와 모델과 함께 배포하는 변환</span></h2>
+    <p class="say lead"><b>피처 스토어(feature store)는 여러 모델이 같이 쓰는 피처 값을 저장해 두었다가 내주는 저장소이며 학습용 오프라인 스토어와 서빙용 온라인 스토어로 나뉩니다.</b> 오프라인 스토어(이 랩은 Parquet 레이크)는 학습에 쓸 시각별 이력을 담고 온라인 스토어(이 랩은 Redis)는 서빙에 쓸 최신값을 키마다 담습니다. 피처 스토어에 값을 쓰는 쪽은 피처 파이프라인(스트림 처리기와 배치)뿐이고 학습과 서빙은 읽기만 합니다.</p>
+    <p>피처 스토어에는 사용자별, 영상별 누적 통계처럼 여러 모델이 다시 쓸 수 있는 집계만 넣고, 한 모델의 입력 규격에 맞춘 스케일링이나 인코딩은 저장하는 대신 학습 코드와 서빙 코드에 같이 넣어 배포합니다.</p>
+    <p>값의 범위를 0~1처럼 모델이 다루기 쉬운 범위로 바꾸는 변환을 스케일링(scaling), MOBILE 같은 범주 값을 번호로 바꾸는 변환을 인코딩(encoding)이라고 합니다. 예를 들어 Redis에는 SNL(m09)을 본 사용자 32명의 ID 집합(<code>viewers:m09</code>)이 그대로 저장되어 있고, 완주 모델은 요청이 올 때마다 이 집합에서 유진(f39)을 뺀 31명을 100으로 나눠 0.310을 넣습니다. 100으로 나누기는 완주 모델이 학습 때 정한 규칙이라서 다른 모델은 같은 31명을 다른 방식으로 바꿔 쓸 수 있고, 그래서 0.310은 어디에도 저장하지 않습니다.</p>
+    <details class="more"><summary>예시 코드 — Redis의 원래 값, 완주 모델의 스케일링, 투 타워 모델의 인코딩 (Python)</summary><div>
+      <p>유진(f39)이 11월 7일 앱을 열었고 SNL(m09)이 후보로 올라온 요청 하나를 예로 따라가 봅니다. 피처 스토어에는 초, 횟수, 사람 수 같은 원래 단위의 값만 있고 이 값을 모델 입력 모양으로 바꾸는 코드는 모델마다 그 모델의 코드 안에 들어 있습니다. 이 랩의 모델 2개는 변환하는 곳이 서로 다릅니다. 완주 모델은 추천 API(<code>/recommend</code>)가 점수를 매길 때 쓰며 추천 API가 <code>featurize_pre</code>로 숫자 배열을 만들어 모델 서버의 <code>/predict</code>에 보냅니다. 투 타워 모델은 모델 API 스펙의 랭킹 요청이 쓰고 모델 서버(Bento)가 받은 사용자 값을 <code>encode_user</code>로 직접 인코딩합니다.</p>
+      <p><b>1. Redis에 저장된 값</b>: 아래 키 3개는 처리기가 이벤트를 받을 때마다 값을 고칩니다.</p>
+      <div class="tw stack"><table class="read wrap1"><thead><tr><th>Redis 키</th><th>저장된 값</th><th>뜻</th></tr></thead><tbody><tr><td data-label="Redis 키"><code>feat:user:f39:video:m09</code><span class="qf-sub">Hash</span></td><td data-label="저장된 값">playtime_sec 346, completed 0, events 5<span class="qf-sub">open_play_ts, last_ts까지 필드 5개</span></td><td data-label="뜻">유진이 SNL을 재생한 누적 시간(초)과 완주 여부이며 10월 29일 이벤트 5건으로 만든 값입니다</td></tr><tr><td data-label="Redis 키"><code>feat:video:m09</code><span class="qf-sub">Hash</span></td><td data-label="저장된 값">total_playtime 25082, completed_count 21</td><td data-label="뜻">SNL을 본 사용자 전체의 재생 시간 합(초)과 완주한 사람 수입니다</td></tr><tr><td data-label="Redis 키"><code>viewers:m09</code><span class="qf-sub">Set</span></td><td data-label="저장된 값">사용자 ID 32개</td><td data-label="뜻">SNL을 본 사용자 집합이며 유진(f39)도 여기에 들어 있습니다</td></tr></tbody></table></div>
+      <p class="hint">지금 값은 원본 랩의 터미널에서 <code>podman exec cp-redis redis-cli HGETALL feat:video:m09</code>를 실행해 확인하며, 이벤트를 보내면 값이 늘어나므로 위 표와 다를 수 있습니다.</p>
+      <p><b>2. 완주 모델의 스케일링</b>: API는 요청이 올 때마다 위 값으로 통계 6개를 세는데, 맞힐 대상인 유진의 SNL 기록은 빼고 세므로 SNL의 다른 시청자는 32 - 1 = 31명, 다른 시청자의 총 재생 시간은 25,082 - 346 = 24,736초, 완주율은 21 ÷ 31 = 0.677이 됩니다. 유진 쪽 피처 3개(SNL을 뺀 다른 영상 8개, 완주율 0.625, 평균 재생 시간 717초)는 유진의 다른 시청 기록 키 8개를 읽어 계산합니다. 이렇게 센 6개는 <code>featurize_pre</code>가 완주 모델의 입력 규격인 200칸 배열로 바꿉니다. 여기서 200은 피처 수가 아니라 완주 모델이 받는 숫자의 개수이며(<code>app/model.py</code>의 <code>DIM = 200</code>) 칸마다 들어갈 자리가 정해져 있습니다. 아래는 유진과 SNL의 요청 하나로 채운 200칸입니다. 학습 코드(model/train.py)와 서빙 코드(app/api.py)가 이 함수 하나를 import해서 부르기 때문에 입력이 같으면 두 곳에서 같은 숫자가 나옵니다.</p>
+<pre class="raw">0번 ~ 179번    0, 0, 0, …   비워 둔 자리. 사용자 번호와 영상 번호를 켜던 자리
+180번          0.625        유진의 다른 영상 완주율
+181번          0.199        유진의 평균 재생 시간 717초 ÷ 3600
+182번          0.400        유진이 본 다른 영상 8편 ÷ 20
+183번          0.674        SNL 다른 시청자의 총 재생 시간 24,736초를 log 로 줄인 값
+184번          0.310        SNL 다른 시청자 31명 ÷ 100
+185번          0.677        SNL 다른 시청자의 완주율
+186번 ~ 199번  0, 0, …      비어 있는 자리</pre>
+      <p class="hint"><b>200칸 읽는 법</b>: 피처는 6개인데 칸은 200개라서 0이 아닌 칸은 6개뿐이며, 모델의 첫 층이 숫자 200개를 받도록 만들어져 있어(<code>model/net.py</code>) 칸 수는 바뀌지 않습니다. 200은 실무에서 나온 숫자가 아니라 이 랩이 처음 모델을 만들 때 정한 크기입니다. 데이터가 몇백 줄뿐일 때 번호 칸을 켜면 모델이 번호를 외워 검증 정확도가 다수 클래스 기준선보다 낮아졌기 때문에 0~179번 칸은 비워 두었습니다. 새 피처를 186번 이후의 빈 자리에 넣을 수는 있지만 그 칸이 늘 0이던 데이터로 배운 모델은 그 값을 쓸 줄 모르므로 다시 학습합니다.</p>
+<pre class="raw" data-lang="python"># app/model.py 에서 옮김. 계산 줄은 그대로이고 주석은 유진과 SNL 의 11월 7일 값으로 바꿈
+def featurize_pre(user_id, video_id, ustats=None, vstats=None):
+    ustats = ustats or {}
+    vstats = vstats or {}
+    x = np.zeros(DIM, np.float32)                                                  # 200칸. 값이 없는 칸은 0
+    x[180] = float(ustats.get("completion_rate", 0) or 0)                        # 유진의 다른 영상 완주율 0.625 → 그대로
+    x[181] = min(float(ustats.get("avg_playtime", 0) or 0) / 3600.0, 1.0)         # 유진의 평균 재생 시간 717초 → 717 ÷ 3600 = 0.199
+    x[182] = min(float(ustats.get("n_videos", 0) or 0) / 20.0, 1.0)               # 유진이 본 다른 영상 8개 → 8 ÷ 20 = 0.400
+    x[183] = float(np.log1p(float(vstats.get("total_playtime", 0) or 0)) / 15.0)  # SNL 다른 시청자의 재생 시간 24,736초 → log1p ÷ 15 = 0.674
+    x[184] = min(float(vstats.get("viewers", 0) or 0) / 100.0, 1.0)               # SNL 다른 시청자 31명 → 31 ÷ 100 = 0.310
+    x[185] = float(vstats.get("completion_rate", 0) or 0)                         # SNL 다른 시청자 완주율 0.677 → 그대로
+    return x
+
+
+# model/train.py: 학습. 레이크에서 레이블 시각 기준(asof)으로 센 값 6개를 넣음
+X = np.stack([featurizer.featurize_pre(u, v, us, vs) for u, v, _, us, vs in data]).astype(np.float32)
+
+# app/api.py: 서빙. Redis 값으로 요청 때 센 값 6개를 넣음
+ustats = user_stats_sync(r, user_id, exclude=v, rows=rows)   # 사용자 쪽은 이 영상을 뺀 다른 영상으로
+X.append(model.featurize_pre(user_id, v, ustats, vstats[v]))</pre>
+      <p><b>3. 투 타워 모델의 인코딩</b>: 투 타워 모델은 연령대, 기기, 장르 같은 범주 값을 번호로 바꾼 뒤 그 번호를 임베딩(embedding) 표, 즉 번호마다 학습한 숫자 벡터를 한 줄씩 담아 둔 표의 행 번호로 씁니다. 예를 들어 기기 표는 UNKNOWN, MOBILE, DESKTOP 3줄로 되어 있고 한 줄에 숫자가 4개씩 들어 있습니다. 번호는 범주 목록 파일(app/contract/vocab.py)에서 그 값이 몇 번째인지로 정하고 학습 코드와 모델 서버(Bento)가 같은 목록 파일을 읽으므로, MOBILE의 번호는 학습에서도 서빙에서도 1입니다. 목록에 없는 값이 들어오면 0번 자리로 바꿔 오류 없이 처리합니다. 투 타워의 입력 전체와 레이블, 학습 과정은 <a href="lab-pipeline-two-tower.html">투 타워</a> 탭에서 다룹니다.</p>
+<pre class="raw" data-lang="python"># app/contract/vocab.py: 범주 목록. 학습 코드와 모델 서버가 이 파일 하나를 읽음
+USER_ID_TYPES = ("NONE", "ID", "DEVICE", "COOKIE")
+AGE_GROUPS = ("UNKNOWN", "10", "20", "30", "40", "50", "60")
+GENDERS = ("U", "M", "F")
+DEVICES = ("UNKNOWN", "MOBILE", "DESKTOP")
+PLATFORMS = ("UNKNOWN", "IOS", "ANDROID", "WINDOWS", "MACOS")
+GENRES = ("UNKNOWN", "drama", "comedy", "sports", "kids", "docu", "music", "news", "variety", "movie", "anime", "edu")
+
+
+# model/two_tower.py 에서 옮김. 모델 서버(Bento) 안에서 실행. 주석은 유진 요청(11월 7일 토요일 17:51)의 값
+def _idx(table, value):
+    try:
+        return table.index(value)
+    except ValueError:
+        return 0                                                          # 목록에 없는 값은 0 번 자리
+
+
+def encode_user(u):
+    cat = [_idx(vocab.USER_ID_TYPES, u.get("user_id_type")),              # ID → 1
+           _idx(vocab.AGE_GROUPS, str(u.get("age_group") or "UNKNOWN")),  # "30" → 3
+           _idx(vocab.GENDERS, u.get("gender") or "U"),                   # 요청에 없어 U → 0
+           _idx(vocab.DEVICES, u.get("device_type") or "UNKNOWN"),        # MOBILE → 1
+           _idx(vocab.PLATFORMS, u.get("platform") or "UNKNOWN"),         # IOS → 1
+           int(u.get("hour") or 0) % 24,                                  # UTC 8시 → 8
+           int(u.get("day_of_week") or 0) % 7,                            # 토요일 → 5
+           1 if u.get("is_holiday") else 0]                               # 공휴일이면 1, 아니면 0
+    hist = list(u.get("history") or [])[-HIST:]                           # 최근 50건까지. 유진은 14건
+    vid = [_hash(h["video_id"], VIDEO_HASH) for h in hist]                # 영상 ID → 1~4096 해시 버킷 번호
+    act = [_idx(vocab.ACTIONS, h["action"]) + 1 for h in hist]            # PLAY → 1, END → 2
+    rec = [recency_bucket(int(h.get("age_sec", 0))) + 1 for h in hist]    # 얼마나 전인지 → 1~8 구간 번호
+    pad = HIST - len(hist)                                                # 50칸에서 모자란 36칸은 0
+    return {"cat": cat, "vid": vid + [0] * pad, "act": act + [0] * pad, "rec": rec + [0] * pad, "ext": _ext(u.get("ext_embedding"))}</pre>
+      <p>스펙 페이지 예시에서 SNL에 붙인 장르 variety는 같은 <code>_idx</code>를 거쳐 8이 되고 영상 ID m09와 채널 ch07은 <code>encode_item</code>에서 각각 해시 버킷 번호 3995와 150으로 바뀝니다.</p>
+    </div></details>
+    <details class="more"><summary>실무 예시 — 피처 스토어에 저장하는 값과 모델 코드에 두는 변환</summary><div>
+      <p><b>변환한 값을 저장하면 생기는 일</b>: 완주 모델은 학습 때 정한 규칙에 따라 「본 영상 수」를 20으로 나누는데, 나누는 값을 50으로 바꾼 새 버전을 학습하면 유진의 「다른 영상 8개」는 0.400이 아니라 0.160으로 들어가야 합니다. 이때 Redis에 0.400을 저장해 두었다면 모든 사용자의 키를 다시 써야 하고, 옛 버전과 새 버전을 함께 서빙하는 카나리(canary, 새 버전을 트래픽 일부에만 먼저 내보내는 배포) 기간에는 두 벌을 저장해야 합니다. 반대로 원래 값 8을 저장해 두면 두 버전이 각자 자기 코드로 나누기만 하면 됩니다.</p>
+      <p>필요한 변환은 모델 종류에 따라서도 다릅니다. 결정 트리를 여러 개 이어 붙인 GBDT(gradient boosted decision trees) 모델이라면 트리가 값의 크기 순서로만 나누어 스케일링을 해도 결과가 같으므로 8을 나누지 않고 그대로 씁니다.</p>
+      <p><b>피처 스토어에 저장하는 값</b>: 모델과 관계없이 정의되는 집계와 원래 값이 여기에 해당합니다.</p>
+      <div class="tw stack"><table class="read wrap1"><colgroup><col style="width:36%"><col style="width:24%"><col style="width:40%"></colgroup><thead><tr><th>예</th><th>이 랩</th><th>저장하는 이유</th></tr></thead><tbody><tr><td data-label="예">사용자별, 영상별 누적 통계와 기간 집계<span class="qf-sub">최근 7일 시청 영상 수, 최근 24시간 클릭률(CTR, 노출 대비 클릭 비율)</span></td><td data-label="이 랩">SNL의 총 재생 시간, 완주 수, 시청자 집합<span class="qf-sub">처리기가 Redis에 씀</span></td><td data-label="저장하는 이유">정의가 모델과 상관없어서 여러 모델이 같은 값을 다시 쓰며 이벤트를 오래 모아야 나오는 값이라 요청 때마다 계산하기도 어렵습니다</td></tr><tr><td data-label="예">영상 메타데이터의 원래 값<span class="qf-sub">장르, 길이, 채널</span></td><td data-label="이 랩">영상 저장소(<code>contract:item:*</code>)의 장르, 채널, 길이 구간</td><td data-label="저장하는 이유">원래 값으로 두어야 모델마다 필요한 모양으로 바꿔 씁니다</td></tr></tbody></table></div>
+      <p><b>모델 코드에 두는 변환</b>: 이런 변환은 피처 스토어에 저장하는 대신 학습 코드와 서빙 코드가 같은 함수로 실행합니다.</p>
+      <div class="tw stack"><table class="read wrap1"><colgroup><col style="width:36%"><col style="width:24%"><col style="width:40%"></colgroup><thead><tr><th>예</th><th>이 랩</th><th>저장하지 않는 이유</th></tr></thead><tbody><tr><td data-label="예">고정값으로 나누기, log 변환, 상한 자르기</td><td data-label="이 랩">완주 모델의 ÷3600, ÷20, log1p ÷15, 상한 1</td><td data-label="저장하지 않는 이유">나누는 값과 상한은 그 모델이 학습할 때 정한 규칙입니다</td></tr><tr><td data-label="예">표준화(standardization)<span class="qf-sub">값에서 학습 데이터 평균을 빼고 표준편차로 나눔</span></td><td data-label="이 랩">없음</td><td data-label="저장하지 않는 이유">그 모델의 학습 데이터에서 평균과 표준편차를 구하므로 다시 학습할 때마다 값이 바뀝니다</td></tr><tr><td data-label="예">범주를 번호로 바꾸기, 원-핫 인코딩(one-hot encoding)<span class="qf-sub">원-핫은 범주 수만큼 칸을 두고 해당 칸만 1</span></td><td data-label="이 랩">투 타워의 MOBILE → 1, variety → 8</td><td data-label="저장하지 않는 이유">범주 목록이 모델마다 다르고 목록에 범주가 하나 늘면 번호가 바뀝니다</td></tr><tr><td data-label="예">해시 버킷(hash bucket), 구간 나누기(bucketization)<span class="qf-sub">해시 버킷은 ID를 해시해 정해진 개수의 번호 중 하나로 바꿈. 구간 나누기는 숫자를 경계값으로 나눠 구간 번호로 바꿈</span></td><td data-label="이 랩">투 타워의 영상 ID → 1~4096, 시청 기록이 얼마나 전인지 → 8구간</td><td data-label="저장하지 않는 이유">버킷 수와 구간 경계는 모델마다 학습을 시작하기 전에 정해 두는 설정값(하이퍼파라미터)입니다</td></tr><tr><td data-label="예">없는 값 채우기</td><td data-label="이 랩">완주 모델은 0, 투 타워의 외부 임베딩은 0 벡터</td><td data-label="저장하지 않는 이유">무엇으로 채울지는 모델마다 다르고 학습 때 쓴 값과 같아야 합니다</td></tr></tbody></table></div>
+    </div></details>
+    <div class="qf-fig wide"><svg viewBox="0 0 1200 470" role="img" aria-label="Kafka 이벤트가 피처 파이프라인을 거쳐 오프라인 스토어와 온라인 스토어에 쓰입니다. 학습은 오프라인 스토어를, 서빙은 온라인 스토어를 읽습니다."><defs><marker id="qf-mk-fl-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="qf-mk a" d="M0,0 L10,5 L0,10 z"/></marker><marker id="qf-mk-fl-b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="qf-mk b" d="M0,0 L10,5 L0,10 z"/></marker><marker id="qf-mk-fl-c" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="qf-mk c" d="M0,0 L10,5 L0,10 z"/></marker><marker id="qf-mk-fl-i" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="qf-mk i" d="M0,0 L10,5 L0,10 z"/></marker></defs><text class="qf-tt" x="750" y="28" font-size="13.5" text-anchor="start">학습 경로</text><text class="qf-tt" x="750" y="454" font-size="13.5" text-anchor="start">서빙 경로</text><polygon class="qf-cb qf-t rc" points="24,200 36,188 186,188 174,200"/><polygon class="qf-cb qf-s rc" points="174,200 186,188 186,258 174,270"/><rect class="qf-cb qf-f rc" x="24" y="200" width="150" height="70"/><text class="qf-tt" x="36" y="223" font-size="15">Kafka</text><text class="qf-ts" x="36" y="241.5" font-size="12.5">play_events 이벤트</text><polygon class="qf-cb qf-t rb" points="236,200 248,188 424,188 412,200"/><polygon class="qf-cb qf-s rb" points="412,200 424,188 424,258 412,270"/><rect class="qf-cb qf-f rb" x="236" y="200" width="176" height="70"/><text class="qf-tt" x="248" y="223" font-size="15">피처 파이프라인</text><text class="qf-ts" x="248" y="241.5" font-size="12.5">Flink, 처리기, 배치</text><text class="qf-tm" x="236" y="298" font-size="12.5" text-anchor="start">모델과 무관한 변환. 집계</text><polygon class="qf-cb qf-t ra" points="478,60 490,48 702,48 690,60"/><polygon class="qf-cb qf-s ra" points="690,60 702,48 702,118 690,130"/><rect class="qf-cb qf-f ra" x="478" y="60" width="212" height="70"/><text class="qf-tt" x="490" y="83" font-size="15">오프라인 스토어</text><text class="qf-ts" x="490" y="101.5" font-size="12.5">레이크 Parquet. 시각별 이력</text><polygon class="qf-cb qf-t ra" points="478,340 490,328 702,328 690,340"/><polygon class="qf-cb qf-s ra" points="690,340 702,328 702,398 690,410"/><rect class="qf-cb qf-f ra" x="478" y="340" width="212" height="70"/><text class="qf-tt" x="490" y="363" font-size="15">온라인 스토어</text><text class="qf-ts" x="490" y="381.5" font-size="12.5">Redis. 키마다 최신값</text><polygon class="qf-cb qf-t rb" points="750,60 762,48 962,48 950,60"/><polygon class="qf-cb qf-s rb" points="950,60 962,48 962,118 950,130"/><rect class="qf-cb qf-f rb" x="750" y="60" width="200" height="70"/><text class="qf-tt" x="762" y="83" font-size="15">학습 데이터 생성</text><text class="qf-ts" x="762" y="101.5" font-size="12.5">레이블 + point-in-time 조인</text><polygon class="qf-cb qf-t rb" points="1000,60 1012,48 1192,48 1180,60"/><polygon class="qf-cb qf-s rb" points="1180,60 1192,48 1192,118 1180,130"/><rect class="qf-cb qf-f rb" x="1000" y="60" width="180" height="70"/><text class="qf-tt" x="1012" y="83" font-size="15">학습</text><text class="qf-ts" x="1012" y="101.5" font-size="12.5">모델 전용 변환 + 가중치</text><polygon class="qf-cb qf-t rb" points="750,340 762,328 962,328 950,340"/><polygon class="qf-cb qf-s rb" points="950,340 962,328 962,398 950,410"/><rect class="qf-cb qf-f rb" x="750" y="340" width="200" height="70"/><text class="qf-tt" x="762" y="363" font-size="15">API</text><text class="qf-ts" x="762" y="381.5" font-size="12.5">키로 조회 + 같은 변환</text><polygon class="qf-cb qf-t rb" points="1000,340 1012,328 1192,328 1180,340"/><polygon class="qf-cb qf-s rb" points="1180,340 1192,328 1192,398 1180,410"/><rect class="qf-cb qf-f rb" x="1000" y="340" width="180" height="70"/><text class="qf-tt" x="1012" y="363" font-size="15">모델 서버 (Bento)</text><text class="qf-ts" x="1012" y="381.5" font-size="12.5">가중치로 점수 계산</text><path id="fl-kp" class="qf-ln c" d="M190,235 L232,235" marker-end="url(#qf-mk-fl-c)"/><path id="fl-po" class="qf-ln b" d="M428,222 C452,222 452,95 474,95" marker-end="url(#qf-mk-fl-b)"/><path id="fl-pn" class="qf-ln b" d="M428,248 C452,248 452,375 474,375" marker-end="url(#qf-mk-fl-b)"/><path id="fl-ot" class="qf-ln a" d="M706,95 L746,95" marker-end="url(#qf-mk-fl-a)"/><path id="fl-tt" class="qf-ln b" d="M966,95 L996,95" marker-end="url(#qf-mk-fl-b)"/><path id="fl-na" class="qf-ln a" d="M706,375 L746,375" marker-end="url(#qf-mk-fl-a)"/><path id="fl-am" class="qf-ln b" d="M966,375 L996,375" marker-end="url(#qf-mk-fl-b)"/><path id="fl-dep" class="qf-ln b" d="M1090,134 L1090,322" marker-end="url(#qf-mk-fl-b)"/><text class="qf-tb" x="1100" y="236" font-size="13" text-anchor="start" font-weight="700">모델 배포</text><path id="fl-same" class="qf-ln i dash" d="M1010,134 L905,324" marker-end="url(#qf-mk-fl-i)"/><text class="qf-ts" x="938" y="220" font-size="13" text-anchor="end" font-weight="700">같은 변환 함수</text><text class="qf-tk" x="938" y="238" font-size="12.5" text-anchor="end">featurize_pre</text><circle class="qf-dot" r="4.5"><animateMotion dur="2.6s" begin="-0.00s" repeatCount="indefinite"><mpath href="#fl-kp"/></animateMotion></circle><circle class="qf-dot" r="4.5"><animateMotion dur="2.6s" begin="-0.00s" repeatCount="indefinite"><mpath href="#fl-po"/></animateMotion></circle><circle class="qf-dot" r="4.5"><animateMotion dur="2.6s" begin="-0.00s" repeatCount="indefinite"><mpath href="#fl-pn"/></animateMotion></circle><circle class="qf-dot" r="4.5"><animateMotion dur="2.6s" begin="-0.00s" repeatCount="indefinite"><mpath href="#fl-am"/></animateMotion></circle></svg></div>
+    <p class="qf-cap">학습은 오프라인 스토어(레이크)에서 시각별 이력을 읽고 서빙은 온라인 스토어(Redis)에서 최신값을 읽지만, 어느 경로든 같은 변환 함수 featurize_pre를 거친 뒤 모델에 들어갑니다.</p>
+    <h3>로그, 피처 스토어, 학습 데이터의 구분</h3>
+    <p>오프라인 스토어는 하둡 환경에서는 HDFS, 클라우드에서는 S3 위에 둔 Hive나 Iceberg 테이블 같은 레이크이거나 BigQuery 같은 웨어하우스이며 같은 Redis에 하루 한 번 넣는 것이 아닙니다. 노출 로그와 클릭 로그 역시 피처 스토어가 아니라 피처와 라벨을 만들 때 쓰는 원천 로그로, 피처 스토어와는 다른 테이블입니다.</p>
+    <div class="tw stack"><table class="read wrap1"><thead><tr><th>구분</th><th>담는 것</th><th>쓰는 곳</th><th>이 랩</th></tr></thead><tbody>
+      <tr><td data-label="구분"><b>원천 로그</b></td><td data-label="담는 것">재생, 노출, 클릭 이벤트 원문</td><td data-label="쓰는 곳">앱과 서버 → Kafka → 레이크 원본 테이블</td><td data-label="이 랩">레이크 <code>play_events</code>, <code>impressions</code></td></tr>
+      <tr><td data-label="구분"><b>오프라인 스토어</b></td><td data-label="담는 것">피처 값의 날짜별 이력(학습용)</td><td data-label="쓰는 곳">배치 피처 파이프라인</td><td data-label="이 랩">레이크 <code>feat_user_video</code>, <code>feat_video</code>. 날짜마다 cp-batch가 씁니다</td></tr>
+      <tr><td data-label="구분"><b>온라인 스토어</b></td><td data-label="담는 것">키마다 최신 피처 값(서빙용)</td><td data-label="쓰는 곳">스트림 처리기나 배치 업로드</td><td data-label="이 랩">Redis <code>feat:*</code>. 처리기가 이벤트마다 고칩니다</td></tr>
+      <tr><td data-label="구분"><b>학습 데이터</b></td><td data-label="담는 것">라벨에 피처를 붙인 표</td><td data-label="쓰는 곳">배치</td><td data-label="이 랩">레이크 <code>trainset</code>, <code>ctr_trainset</code></td></tr>
+    </tbody></table></div>
+    <p class="hint"><b>표 읽는 법</b>: 데이터는 원천 로그에서 피처 파이프라인을 거쳐 두 스토어로 흐르고, 두 스토어를 채우는 처리기와 배치가 같은 규칙 파일(<code>aggregate.py</code>)을 쓰기 때문에 두 스토어에 담긴 값의 뜻이 같습니다.</p>
+    <p>온라인 스토어를 채우는 방법은 2가지로, 실시간 피처는 처리기나 Flink가 이벤트마다 고치고 계산이 무거운 피처는 배치가 계산해서 올립니다. 이 랩에서는 시간 단위 이력(<code>hist_h:*</code>)을 배치로 올리며 그 내용은 <a href="lab-pipeline-batch.html#sec-hourly">배치 파이프라인 페이지</a>에 있습니다.</p>
+    <p class="hint">노출 로그에 피처를 같이 적는 피처 로그 방식을 쓰면 그 로그가 학습 피처의 출처가 되지만(<a href="lab-pipeline-logs.html#sec-featlog">로그 페이지의 피처 로그</a>) 그 로그는 어디까지나 로그이고 서빙이 읽는 온라인 스토어는 따로 있습니다.</p>
+    <h3>전처리 3종류와 실행 위치</h3>
+    <p>피처 스토어 회사 Hopsworks의 분류를 따르면 전처리는 어디서 실행되고 얼마나 넓게 다시 쓰이는지에 따라 3종류로 나뉘는데, 이 가운데 첫째인 「모델과 무관한 변환」만 피처 스토어에 저장합니다.</p>
+    <div class="tw stack"><table class="read wrap1"><thead><tr><th>종류</th><th>예 (이 랩)</th><th>유진(f39), SNL(m09)의 값</th><th>실행 위치</th><th>피처 스토어 저장</th></tr></thead><tbody><tr><td data-label="종류">모델과 무관한 변환<span class="qf-sub">model-independent transformation</span></td><td data-label="예 (이 랩)">시청 기록마다 누적 재생 시간과 완주 여부<span class="qf-sub">영상별 시청자 수와 총 재생 시간</span></td><td data-label="유진(f39), SNL(m09)의 값">유진의 SNL 기록 346초, 완주 0<span class="qf-sub">SNL의 다른 시청자 31명</span></td><td data-label="실행 위치">피처 파이프라인<span class="qf-sub">Flink, 처리기, 배치</span></td><td data-label="피처 스토어 저장">저장<span class="qf-sub">오프라인(Parquet)과 온라인(Redis) 둘 다</span></td></tr><tr><td data-label="종류">모델 전용 변환<span class="qf-sub">model-dependent transformation</span></td><td data-label="예 (이 랩)">평균 재생 시간을 3600초(1시간)로 나눔. 총 재생 시간에 log1p<span class="qf-sub">장르와 기기를 번호로 바꿈</span></td><td data-label="유진(f39), SNL(m09)의 값">717 ÷ 3600 = 0.199<span class="qf-sub">유진이 본 다른 영상의 평균 재생 시간 717초</span></td><td data-label="실행 위치">학습과 서빙 둘 다<span class="qf-sub">같은 함수 featurize_pre로</span></td><td data-label="피처 스토어 저장">저장하지 않음<span class="qf-sub">모델 버전마다 달라질 수 있어 요청 때마다 계산</span></td></tr><tr><td data-label="종류">요청 시점 변환<span class="qf-sub">on-demand transformation</span></td><td data-label="예 (이 랩)">요청 시각의 hour<span class="qf-sub">요청에 담겨 온 기기와 시청 기록</span></td><td data-label="유진(f39), SNL(m09)의 값">17:51(한국 시각) 요청 → hour 8<span class="qf-sub">UTC로 계산. 시청 기록 14건</span></td><td data-label="실행 위치">서빙 요청 때 계산<span class="qf-sub">학습 때는 같은 함수로 과거 시각 기준</span></td><td data-label="피처 스토어 저장">저장하지 않음<span class="qf-sub">요청 순간에만 정해지는 값</span></td></tr></tbody></table></div>
+    <h3 id="sec-prep-match">학습과 서빙의 피처를 맞추는 지점 3곳</h3>
+    <p>학습은 레이크(Parquet)를 읽고 서빙은 Redis를 읽는 것처럼 두 경로는 출발하는 저장소와 코드가 다르기 때문에, 그대로 두면 같은 이름의 피처라도 다른 값이 나옵니다. 예를 들어 같은 11월 7일 기준으로 「유진이 본 다른 영상 수」를 셀 때 학습 쪽은 SNL을 빼고 서빙 쪽은 SNL까지 넣으면 학습은 8개, 서빙은 9개가 나오며, 이때 모델은 학습 때 8이 뜻하던 상태를 서빙에서는 9로 받게 됩니다.</p>
+    <p>그래서 피처 값이 만들어지는 길목 3곳에서 두 경로가 같은 규칙을 쓰도록 아래 두 가지 방법으로 맞춥니다.</p>
+    <ul class="qf-list">
+      <li><b>코드 하나를 같이 부르기(1번, 3번)</b>: 규칙을 파일 하나에 적고 학습 코드와 서빙 코드가 그 파일을 import해서 같은 함수를 부르는 방식으로, 코드가 하나뿐이라 같은 입력이면 같은 값이 나옵니다.</li>
+      <li><b>같은 정의를 두 번 구현하고 비교하기(2번)</b>: 학습 데이터는 레이크에 쌓인 모든 사용자의 기록을 한꺼번에 집계하므로 배치가 SQL(DuckDB)로 만들고, 서빙은 요청이 올 때마다 그 사용자와 후보 영상의 값만 Redis에서 읽어 몇 ms 안에 계산해야 하므로 API의 Python 코드가 맡습니다. 이렇게 언어가 달라 코드를 하나로 둘 수 없으니 정의를 문장으로 정해 두고 두 코드에 각각 구현한 다음 같은 시각으로 계산해 결과가 같은지 비교합니다.</li>
+    </ul>
+    <div class="al-wrap"><div class="align3" role="group" aria-label="학습과 서빙의 피처를 맞추는 지점 3곳입니다. 시청 기록별 상태와 모델 전용 변환은 같은 코드를 두 경로가 함께 부릅니다. 피처 6개의 정의는 SQL과 Python에 따로 구현해 결과를 비교합니다">
+      <div class="al-card">
+        <div class="al-h"><span class="al-no">1</span><span class="al-t">시청 기록별 상태</span><span class="al-s">누적 재생 시간, 완주 여부</span></div>
+        <div class="al-how">코드 하나를 같이 부름</div>
+        <div class="al-path"><span class="al-k">학습 경로</span><b>배치 features</b><span>하루 한 번 레이크의 이벤트를 시각순으로 정렬해서 넣음</span></div>
+        <div class="al-link"><code>import aggregate</code></div>
+        <div class="al-share"><span class="al-k">두 경로가 같이 쓰는 코드 (app/aggregate.py)</span><b><code>aggregate.apply(state, action, ts)</code></b><span>이벤트 하나를 받아 상태를 고침. PLAY부터 PAUSE나 END까지만 재생 시간으로 셈</span></div>
+        <div class="al-link"><code>import aggregate</code></div>
+        <div class="al-path"><span class="al-k">서빙 경로</span><b>처리기, Flink</b><span>Kafka 이벤트가 올 때마다 하나씩 넣음</span></div>
+        <div class="al-eq"><span class="al-k">유진과 SNL의 10월 29일 이벤트 5건</span><b>346초 = 346초</b><span>학습(레이크)과 서빙(Redis) 모두 완주 0</span></div>
+      </div>
+      <div class="al-card two">
+        <div class="al-h"><span class="al-no">2</span><span class="al-t">피처 6개의 정의</span><span class="al-s">사용자 3개, 영상 3개</span></div>
+        <div class="al-how">같은 정의를 두 번 구현하고 결과를 비교</div>
+        <div class="al-path"><span class="al-k">학습 경로</span><b>trainset 조인 (DuckDB SQL)</b><span>레이블 시각 이전에 끝난 기록만 셈(asof)</span></div>
+        <div class="al-link">SQL로 구현 <code>o.video_id &lt;&gt; l.video_id</code></div>
+        <div class="al-share"><span class="al-k">두 경로가 같이 따르는 정의</span><b>사용자가 본 다른 영상 수</b><span>맞힐 영상(SNL)은 뺌</span><span>이틀에 걸쳐 본 영상은 한 편으로 셈</span></div>
+        <div class="al-link">Python으로 구현 <code>if v != exclude</code></div>
+        <div class="al-path"><span class="al-k">서빙 경로</span><b>API 조회 (FastAPI Python)</b><span>요청 시각까지의 최신값으로 셈</span></div>
+        <div class="al-eq"><span class="al-k">같은 11월 7일 기준으로 셀 때</span><b>8개 = 8개</b><span>기준 시각만 일부러 다르게 둠. 학습 행은 10월 29일 17:21 기준이라 3개</span></div>
+      </div>
+      <div class="al-card">
+        <div class="al-h"><span class="al-no">3</span><span class="al-t">모델 전용 변환</span><span class="al-s">스케일링과 없는 값 처리</span></div>
+        <div class="al-how">코드 하나를 같이 부름</div>
+        <div class="al-path"><span class="al-k">학습 경로</span><b>train.py</b><span>asof 값 6개를 넣음</span></div>
+        <div class="al-link"><code>import model as featurizer</code></div>
+        <div class="al-share"><span class="al-k">두 경로가 같이 쓰는 코드 (app/model.py)</span><b><code>featurize_pre(...)</code></b><span>영상 수는 20으로, 평균 재생 시간은 3600초(1시간)로 나눔</span><span>총 재생 시간은 log1p를 15로 나눔. 없는 값은 0</span></div>
+        <div class="al-link"><code>import model</code></div>
+        <div class="al-path"><span class="al-k">서빙 경로</span><b>API 전처리</b><span>Redis에서 읽은 값 6개를 넣음</span></div>
+        <div class="al-eq"><span class="al-k">같은 입력 「다른 영상 8개」</span><b>0.400 = 0.400</b><span>두 경로 모두 8 ÷ 20</span></div>
+      </div>
+    </div></div>
+    <p class="qf-cap">카드마다 위쪽은 학습 경로, 가운데는 두 경로가 같이 쓰는 것, 아래쪽은 서빙 경로이고 맨 아래 줄에는 같은 입력을 넣었을 때 두 경로가 내는 값을 적었습니다. 파랑 실선은 코드 하나를 같이 부르는 곳을, 빨간 점선은 코드가 2개라서 결과를 비교해 맞추는 곳을 나타냅니다.</p>
+    <p class="hint"><b>1번이 맞는지 확인하는 방법</b>: 배치의 compare 단계가 시청 기록마다 레이크와 Redis의 값을 비교하며(reconciliation) 10월 29일에는 시청 기록 242건 중 117건이 같았습니다. 나머지 125건은 규칙이 달라서가 아니라 넣은 이벤트의 범위가 달라서 생긴 차이인데, 스트림은 켜진 뒤 여러 날짜를 이어서 누적하고(97건) 늦게 도착한 이벤트를 버립니다(28건). compare는 값이 다른 기록마다 이 이유를 같이 적어 둡니다.</p>
+    <p class="hint"><b>2번이 가장 달라지기 쉬운 이유</b>: 같은 피처를 두 언어로 두 번 구현하기 때문에 정의를 바꿀 때 한쪽만 고치면 바로 두 값이 달라집니다. Feast, Tecton, Hopsworks 같은 피처 스토어 제품은 피처를 한 번만 정의해 두고 그 정의 하나로 오프라인 값과 온라인 값을 함께 만드는 방식으로 이 문제를 피합니다.</p>
+    <h3 id="sec-prep-example">유진과 SNL 예시로 따라가는 오프라인과 온라인</h3>
+    <p>예로 드는 장면은 영상 앱의 홈 화면으로, 사용자가 앱을 열면 후보 영상마다 완주 확률을 계산해 높은 순으로 5개를 보여 줍니다. 앱은 사용자의 동작 4가지(시작 START, 재생 PLAY, 멈춤 PAUSE, 완주 END)가 일어날 때마다 이벤트를 하나씩 Kafka로 보냅니다. 아래 그림은 이 랩에 쌓인 데이터에서 유진(f39)이 SNL(m09)을 본 기록을 골라 10월 29일 이벤트 5건이 위쪽 학습 경로와 아래쪽 서빙 경로에서 각각 어떤 숫자로 바뀌는지 따라갑니다.</p>
+    <div class="qf-fig wide"><svg viewBox="0 0 1200 580" role="img" aria-label="예시는 유진이 SNL을 본 기록입니다. 10월 29일 유진이 SNL을 보다 멈춘 이벤트 5개가 위로는 레이크와 학습 행으로, 아래로는 Redis와 11월 7일 추천 요청으로 갑니다. 두 경로 모두 같은 featurize_pre를 거치지만 넣는 값의 기준 시각이 다릅니다."><defs><marker id="qf-mk-ex-i" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="qf-mk i" d="M0,0 L10,5 L0,10 z"/></marker></defs><text class="qf-tt" x="16" y="22" font-size="14" text-anchor="start" font-weight="800">오프라인 — 학습 데이터 생성 (하루 한 번)</text><text class="qf-tt" x="16" y="566" font-size="14" text-anchor="start" font-weight="800">온라인 — 추천 요청 처리 (요청마다)</text><polygon class="qf-cb qf-t ra" points="16,48 28,36 288,36 276,48"/><polygon class="qf-cb qf-s ra" points="276,48 288,36 288,196 276,208"/><rect class="qf-cb qf-f ra" x="16" y="48" width="260" height="160"/><text class="qf-tt" x="28" y="70" font-size="14">레이크 feat_user_video</text><text class="qf-ts" x="28" y="87.5" font-size="11.5">배치 features. 다음 날 한 번</text><text class="qf-ts" x="28" y="110.0" font-size="11.5">유진의 SNL 시청 상태</text><text class="qf-tk" x="28" y="126.5" font-size="11.5">playtime_sec 346</text><text class="qf-tk" x="28" y="143.0" font-size="11.5">completed 0</text><text class="qf-ts" x="28" y="159.5" font-size="11.5">last_ts 10월 29일 17:21:44</text><path id="ex-h480" class="qf-ln i" d="M292,128 L312,128" marker-end="url(#qf-mk-ex-i)"/><polygon class="qf-cb qf-t rb" points="316,48 328,36 588,36 576,48"/><polygon class="qf-cb qf-s rb" points="576,48 588,36 588,196 576,208"/><rect class="qf-cb qf-f rb" x="316" y="48" width="260" height="160"/><text class="qf-tt" x="328" y="70" font-size="14">trainset 행</text><text class="qf-ts" x="328" y="87.5" font-size="11.5">레이블 시각 10월 29일 17:21:44 기준</text><text class="qf-tt" x="328" y="110.0" font-size="11.5">label 0 (완주 안 함)</text><text class="qf-tm" x="328" y="126.5" font-size="11.5">사용자 유진 — 그 전에 본 다른 영상</text><text class="qf-tt" x="328" y="143.0" font-size="11.5">영상 3개, 완주율 1.0, 평균 940초</text><text class="qf-tm" x="328" y="159.5" font-size="11.5">영상 SNL — 그 전의 다른 시청자</text><text class="qf-tt" x="328" y="176.0" font-size="11.5">시청자 19명, 총 13,363초, 완주율 0.579</text><path id="ex-h481" class="qf-ln i" d="M592,128 L612,128" marker-end="url(#qf-mk-ex-i)"/><polygon class="qf-cb qf-t rb" points="616,48 628,36 888,36 876,48"/><polygon class="qf-cb qf-s rb" points="876,48 888,36 888,196 876,208"/><rect class="qf-cb qf-f rb" x="616" y="48" width="260" height="160"/><text class="qf-tt" x="628" y="70" font-size="14">featurize_pre</text><text class="qf-ts" x="628" y="87.5" font-size="11.5">200차원 중 값이 든 6개</text><text class="qf-tk" x="628" y="110.0" font-size="11.5">1.000, 0.261, 0.150</text><text class="qf-tk" x="628" y="126.5" font-size="11.5">0.633, 0.190, 0.579</text><text class="qf-tt" x="628" y="143.0" font-size="11.5">정답 y = 0</text><text class="qf-tm" x="628" y="159.5" font-size="11.5">나머지 194개는 0</text><path id="ex-h482" class="qf-ln i" d="M892,128 L912,128" marker-end="url(#qf-mk-ex-i)"/><polygon class="qf-cb qf-t rb" points="916,48 928,36 1188,36 1176,48"/><polygon class="qf-cb qf-s rb" points="1176,48 1188,36 1188,196 1176,208"/><rect class="qf-cb qf-f rb" x="916" y="48" width="260" height="160"/><text class="qf-tt" x="928" y="70" font-size="14">train.py</text><text class="qf-ts" x="928" y="87.5" font-size="11.5">이런 행 수백 개로 학습</text><text class="qf-ts" x="928" y="110.0" font-size="11.5">새 모델 버전 completion_mlp</text><text class="qf-ts" x="928" y="126.5" font-size="11.5">→ 모델 저장소</text><text class="qf-ts" x="928" y="143.0" font-size="11.5">→ Bento 이미지 → 모델 서버</text><polygon class="qf-cb qf-t ra" points="16,372 28,360 288,360 276,372"/><polygon class="qf-cb qf-s ra" points="276,372 288,360 288,520 276,532"/><rect class="qf-cb qf-f ra" x="16" y="372" width="260" height="160"/><text class="qf-tt" x="28" y="394" font-size="14">Redis 시청 상태</text><text class="qf-ts" x="28" y="411.5" font-size="11.5">처리기. 이벤트가 올 때마다 갱신</text><text class="qf-tk" x="28" y="434.0" font-size="11.5">feat:user:유진:video:SNL</text><text class="qf-tk" x="28" y="450.5" font-size="11.5">playtime_sec 346</text><text class="qf-tk" x="28" y="467.0" font-size="11.5">completed 0</text><text class="qf-ta" x="28" y="483.5" font-size="11.5">레이크 값과 같음 (맞추는 지점 1)</text><path id="ex-h3720" class="qf-ln i" d="M292,452 L312,452" marker-end="url(#qf-mk-ex-i)"/><polygon class="qf-cb qf-t rb" points="316,372 328,360 588,360 576,372"/><polygon class="qf-cb qf-s rb" points="576,372 588,360 588,520 576,532"/><rect class="qf-cb qf-f rb" x="316" y="372" width="260" height="160"/><text class="qf-tt" x="328" y="394" font-size="14">API 조회</text><text class="qf-ts" x="328" y="411.5" font-size="11.5">11월 7일 유진이 앱을 실행. 후보 SNL</text><text class="qf-tm" x="328" y="434.0" font-size="11.5">사용자 유진 — 지금까지 본 다른 영상</text><text class="qf-tt" x="328" y="450.5" font-size="11.5">영상 8개, 완주율 0.625, 평균 717초</text><text class="qf-tm" x="328" y="467.0" font-size="11.5">영상 SNL — 지금까지의 다른 시청자</text><text class="qf-tt" x="328" y="483.5" font-size="11.5">시청자 31명, 총 24,736초, 완주율 0.677</text><text class="qf-ta" x="328" y="500.0" font-size="11.5">유진의 기록은 학습처럼 제외</text><path id="ex-h3721" class="qf-ln i" d="M592,452 L612,452" marker-end="url(#qf-mk-ex-i)"/><polygon class="qf-cb qf-t rb" points="616,372 628,360 888,360 876,372"/><polygon class="qf-cb qf-s rb" points="876,372 888,360 888,520 876,532"/><rect class="qf-cb qf-f rb" x="616" y="372" width="260" height="160"/><text class="qf-tt" x="628" y="394" font-size="14">featurize_pre</text><text class="qf-ts" x="628" y="411.5" font-size="11.5">같은 함수. 요청 시각 값으로</text><text class="qf-tk" x="628" y="434.0" font-size="11.5">0.625, 0.199, 0.400</text><text class="qf-tk" x="628" y="450.5" font-size="11.5">0.674, 0.310, 0.677</text><text class="qf-tt" x="628" y="467.0" font-size="11.5">정답은 아직 모름</text><path id="ex-h3722" class="qf-ln i" d="M892,452 L912,452" marker-end="url(#qf-mk-ex-i)"/><polygon class="qf-cb qf-t rb" points="916,372 928,360 1188,360 1176,372"/><polygon class="qf-cb qf-s rb" points="1176,372 1188,360 1188,520 1176,532"/><rect class="qf-cb qf-f rb" x="916" y="372" width="260" height="160"/><text class="qf-tt" x="928" y="394" font-size="14">모델 서버</text><text class="qf-ts" x="928" y="411.5" font-size="11.5">학습한 모델로 점수 계산</text><text class="qf-tt" x="928" y="434.0" font-size="11.5">완주 확률 0.578</text><text class="qf-ts" x="928" y="450.5" font-size="11.5">후보 5개를 점수순으로</text><text class="qf-ts" x="928" y="467.0" font-size="11.5">위 5개를 앱 홈에 보여 줌</text><rect class="qf-cb qf-t rc" x="16" y="240" width="1172" height="80"/><text class="qf-tt" x="32" y="264" font-size="13" text-anchor="start" font-weight="800">앱 이벤트 (Kafka play_events) — 10월 29일 유진이 영상 SNL을 봄</text><rect class="qf-row" x="32" y="276" width="128" height="30"/><text class="qf-tk" x="42" y="296" font-size="11.5" text-anchor="start">17:15:32 START</text><rect class="qf-row" x="172" y="276" width="128" height="30"/><text class="qf-tk" x="182" y="296" font-size="11.5" text-anchor="start">17:15:37 PLAY</text><rect class="qf-row" x="312" y="276" width="128" height="30"/><text class="qf-tk" x="322" y="296" font-size="11.5" text-anchor="start">17:18:37 PAUSE</text><rect class="qf-row" x="452" y="276" width="128" height="30"/><text class="qf-tk" x="462" y="296" font-size="11.5" text-anchor="start">17:18:58 PLAY</text><rect class="qf-row" x="592" y="276" width="128" height="30"/><text class="qf-tk" x="602" y="296" font-size="11.5" text-anchor="start">17:21:44 PAUSE</text><text class="qf-tb" x="750" y="288" font-size="12.5" text-anchor="start" font-weight="750">END가 없어 완주 안 함</text><text class="qf-ts" x="750" y="308" font-size="12" text-anchor="start">학습에서는 정답 0인 행, 서빙에서는 다시 추천할 후보</text><path id="ex-up" class="qf-ln i" d="M146,236 L146,214" marker-end="url(#qf-mk-ex-i)"/><text class="qf-tm" x="158" y="230" font-size="11.5" text-anchor="start">다음 날 배치가 레이크로</text><path id="ex-dn" class="qf-ln i" d="M146,324 L146,356" marker-end="url(#qf-mk-ex-i)"/><text class="qf-tm" x="158" y="344" font-size="11.5" text-anchor="start">바로 처리기가 Redis로</text><circle class="qf-dot" r="4.5"><animateMotion dur="2.0s" begin="-0.00s" repeatCount="indefinite"><mpath href="#ex-up"/></animateMotion></circle><circle class="qf-dot" r="4.5"><animateMotion dur="2.0s" begin="-0.00s" repeatCount="indefinite"><mpath href="#ex-dn"/></animateMotion></circle></svg></div>
+    <p class="qf-cap">그림 가운데 줄은 10월 29일 앱이 보낸 이벤트 5건이고, 위쪽은 다음 날 배치가 만드는 학습 행(10월 29일 17:21 기준), 아래쪽은 Redis에 바로 쌓였다가 11월 7일 추천 요청 때 읽히는 값입니다. 두 경로 모두 같은 함수 featurize_pre를 거치며 넣는 값의 기준 시각만 서로 다릅니다.</p>
+    <p>아래 표는 유진과 SNL의 피처 6개를 두 시각에서 나란히 놓은 것입니다. 학습 행은 10월 29일 17시 21분까지 일어난 일만 세고 서빙은 11월 7일 요청 시각까지 쌓인 것을 다 세는데, 맞힐 대상인 유진의 SNL 기록은 넣으면 정답이 피처에 미리 섞이므로 두 경로 모두 빼고 셉니다.</p>
+    <div class="tw stack"><table class="read wrap1"><thead><tr><th>피처</th><th>학습 행 (10월 29일 17:21 기준)</th><th>서빙 (11월 7일 요청 기준)</th><th>featurize_pre 뒤 (학습 → 서빙)</th></tr></thead><tbody><tr><td data-label="피처">사용자 완주율</td><td data-label="학습 행 (10월 29일 17:21 기준)">1.000<span class="qf-sub">그 전에 본 다른 영상 3개 중 3개 완주</span></td><td data-label="서빙 (11월 7일 요청 기준)">0.625<span class="qf-sub">지금까지 본 다른 영상 8개 중 5개 완주</span></td><td data-label="featurize_pre 뒤 (학습 → 서빙)">1.000 → 0.625</td></tr><tr><td data-label="피처">사용자 평균 재생 시간</td><td data-label="학습 행 (10월 29일 17:21 기준)">940초</td><td data-label="서빙 (11월 7일 요청 기준)">717초</td><td data-label="featurize_pre 뒤 (학습 → 서빙)">0.261 → 0.199<span class="qf-sub">3600초(1시간)로 나눔</span></td></tr><tr><td data-label="피처">사용자가 본 다른 영상 수</td><td data-label="학습 행 (10월 29일 17:21 기준)">3개</td><td data-label="서빙 (11월 7일 요청 기준)">8개</td><td data-label="featurize_pre 뒤 (학습 → 서빙)">0.150 → 0.400<span class="qf-sub">20으로 나눔</span></td></tr><tr><td data-label="피처">영상 총 재생 시간</td><td data-label="학습 행 (10월 29일 17:21 기준)">13,363초</td><td data-label="서빙 (11월 7일 요청 기준)">24,736초</td><td data-label="featurize_pre 뒤 (학습 → 서빙)">0.633 → 0.674<span class="qf-sub">log1p를 15로 나눔</span></td></tr><tr><td data-label="피처">영상의 다른 시청자 수</td><td data-label="학습 행 (10월 29일 17:21 기준)">19명</td><td data-label="서빙 (11월 7일 요청 기준)">31명</td><td data-label="featurize_pre 뒤 (학습 → 서빙)">0.190 → 0.310<span class="qf-sub">100으로 나눔</span></td></tr><tr><td data-label="피처">영상 완주율</td><td data-label="학습 행 (10월 29일 17:21 기준)">0.579</td><td data-label="서빙 (11월 7일 요청 기준)">0.677<span class="qf-sub">다른 시청자 31명 중 21명</span></td><td data-label="featurize_pre 뒤 (학습 → 서빙)">0.579 → 0.677</td></tr></tbody></table></div>
+    <details class="more why" open><summary>설명 — SQL과 Python의 정의를 맞출 때 볼 것 3가지</summary><div><ul>
+      <li><b>맞힐 기록을 빼고 세는 규칙(leave-one-out)</b>: 유진에게 SNL을 추천할지 계산할 때 사용자 피처는 「SNL을 뺀 유진의 다른 영상 기록」으로 세고 영상 피처는 「유진을 뺀 다른 사용자의 SNL 기록」으로 셉니다. 서빙에서 SNL 기록까지 넣어 세면 유진이 본 영상 수가 8개가 아닌 9개가 되어 학습 정의와 달라지는 반면, 유진이 아직 보지 않은 영상(예: m08)은 뺄 기록이 없으니 처음부터 차이가 생기지 않습니다.</li>
+      <li><b>날짜별 줄 합치기</b>: Redis는 키(<code>feat:user:f39:video:m04</code>)마다 날짜와 상관없이 값을 하나만 두지만 레이크는 날짜 파티션(<code>dt=*</code>)으로 나뉘어 있어서, 유진이 m05와 m04를 이틀에 걸쳐 본 기록이 레이크에는 줄 2개씩 남습니다. 그래서 학습 SQL도 레이블 시각 이전의 날짜별 줄을 먼저 (user_id, video_id)로 합친 다음 영상 수와 완주율을 세며, 같은 시각 기준으로 세면 다른 영상 8개, 완주율 0.625, 다른 시청자 31명, 완주율 0.677이 학습과 서빙에서 같게 나옵니다.</li>
+      <li><b>늦게 도착한 이벤트(late event)</b>: 10월 29일 유진이 m04를 처음 본 기록이 두 번째 기록보다 Kafka에 늦게 들어왔기 때문에, 정의를 맞춘 뒤에도 유진의 다른 영상 평균 재생 시간은 학습 쪽이 829초, 서빙 쪽이 717초로 서로 다릅니다. 스트림 처리기는 그 키의 마지막 시각보다 앞선 이벤트를 늦은 데이터로 보고 버리지만 배치는 이벤트를 시각순으로 다시 정렬해 두 기록을 모두 셉니다. 이 차이는 버그가 아니라 스트림과 배치가 늦은 데이터를 다루는 방식이 달라서 생기며 자세한 비교는 <a href="lab-pipeline-batch.html#sec-cmp">배치 파이프라인 페이지</a>에 있습니다.</li>
+    </ul></div></details>
+    <p class="hint"><b>학습한 모델 점수와 기본 점수</b>: 그림 오른쪽 아래의 0.578은 모델 서버에 올라 있는 학습한 모델이 낸 점수입니다. 반면 랩 기본 설정의 <code>/recommend</code>는 API 안의 numpy 가중치(학습하지 않은 무작위 값)로 점수를 내기 때문에 같은 유진과 SNL의 점수가 0.497로 나옵니다.</p>
+    <p>원본 랩에서는 아래 명령으로 같은 값을 직접 확인할 수 있으며, 랩 데이터에는 유진이 f39, SNL이 m09라는 ID로 들어 있으므로 명령에는 이 ID를 씁니다.</p>
+    <ul class="qf-list">
+      <li><b>Redis의 시청 상태</b>: <code>podman exec cp-redis redis-cli HGETALL feat:user:f39:video:m09</code></li>
+      <li><b>학습 행</b>: <a href="lab-pipeline-batch.html#sec-sql">배치 파이프라인 페이지</a>의 SQL 상자에 <code>SELECT * FROM trainset WHERE user_id = 'f39' AND video_id = 'm09'</code></li>
+      <li><b>서빙 피처와 점수</b>: <code>curl -s -X POST localhost:8000/model/predict-pair -H 'Content-Type: application/json' -d '{"pairs":[["f39","m09"]]}'</code></li>
+    </ul>
+    <h3>학습 데이터와 평가 데이터를 만드는 순서</h3>
+    <ol class="qf-steps">
+      <li>피처 파이프라인은 이력을 시각과 함께 오프라인 스토어(Parquet)에 쌓고 온라인 스토어(Redis)에는 키마다 최신값만 씁니다.</li>
+      <li>맞힐 대상을 담은 레이블 목록(사용자, 영상, 레이블 시각, 레이블)을 마련합니다.</li>
+      <li>레이블 목록과 오프라인 스토어를 point-in-time 조인해서 레이블 시각 이전의 피처만 붙인 학습 데이터를 만들고, 이 랩에서는 그 결과를 날짜마다 <code>/lake/trainset/dt=날짜/</code>에 저장합니다.</li>
+      <li>평가 데이터도 같은 조인으로 만들되 학습 데이터보다 뒤의 날짜를 쓰는데, 예를 들어 10월 28~30일로 학습했다면 31일로 평가합니다. 이처럼 시간 순서대로 나누는 방식을 temporal split이라고 부릅니다.</li>
+      <li>배포한 모델은 서빙할 때 온라인 스토어에서 키로 최신값을 읽고 학습 때와 같은 featurize_pre를 거쳐 점수를 냅니다.</li>
+    </ol>
+    <p class="hint">이 랩의 train.py는 데이터가 작아서 행을 무작위로 섞은 뒤 80:20으로 나누지만(random split), 실무 추천 모델은 시간이 지나며 데이터 분포가 바뀌는지까지 보려고 4번처럼 날짜로 나누는 방식을 기본으로 씁니다.</p>
+    <h3>BentoML에 전처리를 넣는 방식 2가지</h3>
+    <p>모델 전용 변환은 모델과 같은 버전으로 움직여야 하는데, 변환을 어디에 둘지에는 두 방식이 있고 이 랩에는 두 방식이 모두 들어 있습니다.</p>
+    <div class="tw stack"><table class="read wrap1"><thead><tr><th>방식</th><th>모델 서버가 받는 것</th><th>유진 요청에서 받는 값</th><th>이 랩</th><th>장단점</th></tr></thead><tbody><tr><td data-label="방식">모델 서버 안에서 변환</td><td data-label="모델 서버가 받는 것">장르, 기기 같은 원래 값</td><td data-label="유진 요청에서 받는 값">연령대 30, 기기 MOBILE, 플랫폼 IOS, hour 8<span class="qf-sub">시청 기록 14건도 영상 ID 그대로</span></td><td data-label="이 랩">투 타워(two-tower) 모델<span class="qf-sub">Bento 안의 <code>encode_user</code>가 범주를 번호로 바꾸며 이때 쓰는 범주 목록 <code>vocab.py</code>는 API가 읽는 것과 같은 파일입니다</span></td><td data-label="장단점"><b>장점</b>: 호출하는 API가 단순하고 변환과 모델이 함께 배포되어 두 버전이 늘 같습니다<br><b>단점</b>: 변환까지 맡는 만큼 모델 서버 코드가 커집니다</td></tr><tr><td data-label="방식">호출하는 API에서 변환</td><td data-label="모델 서버가 받는 것">숫자 배열</td><td data-label="유진 요청에서 받는 값">200칸 배열<span class="qf-sub">값이 든 6칸은 0.625, 0.199, 0.400, 0.674, 0.310, 0.677</span></td><td data-label="이 랩">완주 모델<span class="qf-sub">API가 <code>featurize_pre</code>로 200칸 배열을 만든 다음 보냅니다</span></td><td data-label="장단점"><b>장점</b>: 모델 서버는 받은 숫자 배열을 계산만 하면 되므로 단순합니다<br><b>단점</b>: API의 변환 코드와 모델 버전을 따로 맞춰야 하며 두 버전이 다르면 오류 없이 틀린 점수가 나올 수 있습니다</td></tr></tbody></table></div>
+    <p class="hint">여기 나온 유진의 값은 위 「유진과 SNL 예시로 따라가는 오프라인과 온라인」에서 본 값, <a href="lab-pipeline-contract.html">모델 API 스펙</a>의 유진 예시에 나온 값과 같습니다.</p>
+    <p>변환 코드가 모델과 같은 Bento에 들어가면 스케일링을 바꾼 새 모델을 배포할 때 API 서버를 같이 고칠 필요가 없고 두 버전이 서로 맞지 않을 일도 줄어들므로, 새로 만든다면 모델 서버 안에서 변환하는 방식이 안전합니다.</p>
+  </section>
+
+  <section class="panel" id="sec-ctr-gate">
+    <h2>노출 로그 학습과 검증 관문 <span class="no">노출 로그와 클릭 로그로 만드는 학습 데이터, 기준을 넘은 모델만 등록</span></h2>
+    <p class="say lead"><b>추천이 보여 준 영상을 사용자가 눌렀는지 맞히는 모델은 「보여 준 기록」과 「누른 기록」을 가지고 배웁니다.</b> 이 절에서는 두 기록을 붙여 학습 데이터를 만들고 학습한 모델이 기준을 넘을 때만 모델 저장소에 등록하는 흐름을 단추 4개로 따라갑니다.</p>
+    <p><a href="lab-pipeline-training.html">모델 학습과 배포 페이지</a>의 완주 모델은 시청 이벤트에서 라벨을 얻는데, 본 영상만 데이터에 들어오므로 「보여 줬는데 보지 않은 영상」은 배우지 못합니다. 반면 클릭률(CTR) 모델은 노출 로그에서 시작하며 노출 로그에는 보여 준 영상마다 줄이 하나씩 있고 그 가운데 클릭한 줄이 라벨 1, 나머지가 라벨 0입니다.</p>
+<div class="qf-fig wide"><svg viewBox="0 0 1200 330" role="img" aria-label="노출 로그에서 모델 등록까지의 흐름입니다. 추천 서버가 보여 준 영상마다 노출 로그 한 줄을 남기고 그때 쓴 피처 6개를 같이 적습니다. 노출 로그와 클릭 로그는 Kafka의 서로 다른 토픽에 쌓입니다. 배치가 impression_id로 두 로그를 붙이고 노출 뒤 5분 안에 온 클릭만 라벨 1로 둡니다. 레이크의 학습 데이터로 학습하고 검증한 뒤 관문을 넘은 버전만 모델 저장소에 등록합니다. 넘지 못하면 등록하지 않고 저장소의 최신 버전이 그대로 서빙됩니다."><defs><marker id="qf-mk-gt-i" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="qf-mk i" d="M0,0 L10,5 L0,10 z"/></marker><marker id="qf-mk-gt-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="qf-mk a" d="M0,0 L10,5 L0,10 z"/></marker><marker id="qf-mk-gt-b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="qf-mk b" d="M0,0 L10,5 L0,10 z"/></marker></defs><text class="qf-tt" x="16" y="30" font-size="14">노출 로그에서 모델 등록까지</text><polygon class="qf-cb qf-t rb" points="16,62 28,50 186,50 174,62"/><polygon class="qf-cb qf-s rb" points="174,62 186,50 186,200 174,212"/><rect class="qf-cb qf-f rb" x="16" y="62" width="158" height="150"/><text class="qf-tt" x="28" y="88" font-size="15">추천 서버</text><text class="qf-ts" x="28" y="114" font-size="12">보여 준 영상마다</text><text class="qf-ts" x="28" y="136" font-size="12">노출 로그 한 줄</text><text class="qf-ts" x="28" y="158" font-size="12">그때 쓴 피처</text><text class="qf-ts" x="28" y="180" font-size="12">6개를 같이 적음</text><path class="qf-ln i" d="M188 132 H211" marker-end="url(#qf-mk-gt-i)"/><polygon class="qf-cb qf-t rc" points="214,62 226,50 384,50 372,62"/><polygon class="qf-cb qf-s rc" points="372,62 384,50 384,200 372,212"/><rect class="qf-cb qf-f rc" x="214" y="62" width="158" height="150"/><text class="qf-tt" x="226" y="88" font-size="15">Kafka</text><text class="qf-tk" x="226" y="114" font-size="11.5">ctr_impressions</text><text class="qf-tk" x="226" y="136" font-size="11.5">ctr_clicks</text><text class="qf-ts" x="226" y="158" font-size="12">클릭은 다른 토픽에</text><text class="qf-ts" x="226" y="180" font-size="12">뒤늦게 도착</text><path class="qf-ln i" d="M386 132 H409" marker-end="url(#qf-mk-gt-i)"/><polygon class="qf-cb qf-t rb" points="412,62 424,50 582,50 570,62"/><polygon class="qf-cb qf-s rb" points="570,62 582,50 582,200 570,212"/><rect class="qf-cb qf-f rb" x="412" y="62" width="158" height="150"/><text class="qf-tt" x="424" y="88" font-size="15">배치</text><text class="qf-tk" x="424" y="114" font-size="11.5">impression_id</text><text class="qf-ts" x="424" y="136" font-size="12">로 두 로그를 붙임</text><text class="qf-ts" x="424" y="158" font-size="12">노출 뒤 5분 안</text><text class="qf-ts" x="424" y="180" font-size="12">클릭만 라벨 1</text><path class="qf-ln i" d="M584 132 H607" marker-end="url(#qf-mk-gt-i)"/><polygon class="qf-cb qf-t rc" points="610,62 622,50 780,50 768,62"/><polygon class="qf-cb qf-s rc" points="768,62 780,50 780,200 768,212"/><rect class="qf-cb qf-f rc" x="610" y="62" width="158" height="150"/><text class="qf-tt" x="622" y="88" font-size="15">레이크</text><text class="qf-tk" x="622" y="114" font-size="11.5">ctr_trainset</text><text class="qf-ts" x="622" y="136" font-size="12">노출 600줄</text><text class="qf-ts" x="622" y="158" font-size="12">클릭 156줄</text><text class="qf-ts" x="622" y="180" font-size="12">늦은 클릭 56줄</text><path class="qf-ln i" d="M782 132 H805" marker-end="url(#qf-mk-gt-i)"/><polygon class="qf-cb qf-t rb" points="808,62 820,50 978,50 966,62"/><polygon class="qf-cb qf-s rb" points="966,62 978,50 978,200 966,212"/><rect class="qf-cb qf-f rb" x="808" y="62" width="158" height="150"/><text class="qf-tt" x="820" y="88" font-size="15">학습과 검증</text><text class="qf-ts" x="820" y="114" font-size="12">앞 480줄로 학습</text><text class="qf-ts" x="820" y="136" font-size="12">뒤 120줄로 검증</text><text class="qf-tk" x="820" y="158" font-size="11.5">AUC, RIG,</text><text class="qf-tk" x="820" y="180" font-size="11.5">예측 대 실제</text><path class="qf-ln a" d="M980 132 H1003" marker-end="url(#qf-mk-gt-a)"/><polygon class="qf-cb qf-t rc" points="1006,62 1018,50 1176,50 1164,62"/><polygon class="qf-cb qf-s rc" points="1164,62 1176,50 1176,200 1164,212"/><rect class="qf-cb qf-f rc" x="1006" y="62" width="158" height="150"/><text class="qf-tt" x="1018" y="88" font-size="15">모델 저장소</text><text class="qf-tk" x="1018" y="114" font-size="11.5">ctr_mlp</text><text class="qf-ts" x="1018" y="136" font-size="12">관문을 넘은</text><text class="qf-ts" x="1018" y="158" font-size="12">버전만 등록</text><text class="qf-ts" x="970" y="120" font-size="12">관문</text><path class="qf-ln b dash" d="M887 214 V256" marker-end="url(#qf-mk-gt-b)"/><rect class="qf-cb qf-f rb" x="627" y="260" width="520" height="52"/><text class="qf-tt" x="641" y="282" font-size="13">기준을 하나라도 못 넘으면 등록하지 않음</text><text class="qf-ts" x="641" y="302" font-size="12">저장소의 최신 버전이 그대로라 서빙은 어제 모델을 계속 씁니다</text></svg></div>
+    <p class="qf-cap">그림에서 빨간 상자는 실행하는 것, 회색 상자는 저장하는 곳이며 상자 안의 숫자는 원본 랩에서 한 번 돌렸을 때 나온 값입니다.</p>
+    <h3>로그 2개와 붙이는 규칙</h3>
+    <p>노출과 클릭은 일어나는 시각이 달라서 로그도 따로 남기는데, 노출 로그는 추천 서버가 응답을 내보낼 때 적고 클릭 로그는 사용자가 누른 뒤에 앱이 보냅니다. 따로 남은 두 로그는 노출마다 붙여 둔 <code>impression_id</code> 하나로 이어집니다.</p>
+    <div class="tw stack"><table class="read wrap1"><thead><tr><th>로그</th><th>토픽</th><th>줄 하나에 든 값</th><th>남기는 때</th></tr></thead><tbody>
+      <tr><td data-label="로그">노출 로그</td><td data-label="토픽"><code>ctr_impressions</code></td><td data-label="줄 하나에 든 값">impression_id, 사용자, 영상, 자리(position, 맨 위가 1), 시각, 그때 서빙이 쓴 피처 6개</td><td data-label="남기는 때">영상을 보여 줄 때</td></tr>
+      <tr><td data-label="로그">클릭 로그</td><td data-label="토픽"><code>ctr_clicks</code></td><td data-label="줄 하나에 든 값">impression_id, 시각</td><td data-label="남기는 때">사용자가 누른 뒤</td></tr>
+    </tbody></table></div>
+    <p class="hint"><b>표 읽는 법</b>: 클릭 로그에는 사용자나 영상의 피처 없이 어느 노출을 눌렀는지만 적혀 있으므로 배치가 <code>impression_id</code>로 노출 로그의 줄을 찾아 라벨을 붙입니다.</p>
+    <p>이 랩에서 만든 로그 가운데 유진(f39)에게 영상 5편을 보여 준 요청 하나를 골라 아래 표에 옮겼습니다.</p>
+    <div class="tw stack"><table class="read wrap1"><thead><tr><th>자리<span class="qf-sub">맨 위가 1</span></th><th>영상</th><th>클릭 로그</th><th>라벨</th><th>이유</th></tr></thead><tbody>
+      <tr><td data-label="자리">1</td><td data-label="영상"><code>dra03</code></td><td data-label="클릭 로그">없음</td><td data-label="라벨">0</td><td data-label="이유">누르지 않았습니다</td></tr>
+      <tr><td data-label="자리">2</td><td data-label="영상"><code>dra04</code></td><td data-label="클릭 로그">노출 95초 뒤</td><td data-label="라벨">1</td><td data-label="이유">5분(300초) 안에 온 클릭입니다</td></tr>
+      <tr><td data-label="자리">3</td><td data-label="영상"><code>c1_2</code></td><td data-label="클릭 로그">노출 348초 뒤</td><td data-label="라벨">0</td><td data-label="이유">5분을 넘겨 온 늦은 클릭이라 라벨에 넣지 않고 따로 셉니다</td></tr>
+      <tr><td data-label="자리">4</td><td data-label="영상"><code>c1</code></td><td data-label="클릭 로그">없음</td><td data-label="라벨">0</td><td data-label="이유">누르지 않았습니다</td></tr>
+      <tr><td data-label="자리">5</td><td data-label="영상"><code>c1_f9</code></td><td data-label="클릭 로그">노출 58초 뒤</td><td data-label="라벨">1</td><td data-label="이유">5분 안에 온 클릭입니다</td></tr>
+    </tbody></table></div>
+    <p class="hint"><b>표 읽는 법</b>: 다섯 줄 모두 사용자 쪽 피처는 같고(유진이 본 다른 영상 9편, 완주율 0.5556) 영상 쪽 피처와 자리만 다릅니다. 클릭을 기다리는 시간(여기서는 5분)을 길게 잡으면 늦은 클릭까지 라벨에 들어오는 대신 학습 데이터가 그만큼 늦게 만들어집니다.</p>
+    <ul class="qf-list">
+      <li><b>피처를 로그에 적어 두는 이유</b>: 노출 로그에는 그때 서빙이 쓴 피처 6개가 함께 적혀 있고 학습은 이 값을 그대로 읽으므로, 서빙 때 본 값과 학습 때 보는 값이 같아집니다. <a href="#sec-skew">point-in-time 조인</a>이 지난 값을 나중에 다시 세는 방법이라면 이 방식은 그때의 값을 적어 두는 방법입니다.</li>
+      <li><b>클릭을 만드는 방법</b>: 이 랩에는 실제 사용자가 없어서 클릭을 규칙으로 만드는데, 영상 완주율과 사용자 완주율이 높을수록 클릭 확률이 오르고 아래 자리로 갈수록 내려갑니다(<code>app/ctrlog.py</code>의 <code>click_prob</code>). 이때 시청 이벤트는 보내지 않으므로 피처 스토어의 값과 유진의 추천은 그대로 남습니다.</li>
+    </ul>
+    <h3>검증 관문의 기준 3개</h3>
+    <p>학습이 끝나면 검증 데이터로 지표 3개를 계산해 모두 기준을 넘을 때만 모델 저장소에 등록하는데, 서빙은 저장소의 최신 버전을 올리므로 등록하지 않으면 어제 모델이 그대로 서빙됩니다. 이 관문은 학습 데이터가 잘못 만들어진 날에도 틀린 모델이 배포로 넘어가지 않게 막는 장치입니다.</p>
+    <div class="tw stack"><table class="read wrap1"><thead><tr><th>지표</th><th>뜻</th><th>이 랩의 기준</th><th>못 넘는 경우의 예</th></tr></thead><tbody>
+      <tr><td data-label="지표">AUC</td><td data-label="뜻">클릭한 노출과 클릭하지 않은 노출을 하나씩 뽑았을 때 클릭한 쪽의 점수가 더 높을 확률</td><td data-label="이 랩의 기준">0.6 이상</td><td data-label="못 넘는 경우의 예">라벨이 잘못 붙어 0.5 근처로 떨어짐</td></tr>
+      <tr><td data-label="지표">RIG</td><td data-label="뜻">상대 정보 이득. 1 − (모델의 logloss ÷ 평균 클릭률만 내는 모델의 logloss)</td><td data-label="이 랩의 기준">0 초과</td><td data-label="못 넘는 경우의 예">평균 클릭률만 내는 것보다 못함</td></tr>
+      <tr><td data-label="지표">예측 대 실제</td><td data-label="뜻">평균 예측 클릭률 ÷ 실제 클릭률</td><td data-label="이 랩의 기준">0.8에서 1.2 사이</td><td data-label="못 넘는 경우의 예">순서는 맞히지만 확률이 전체로 높거나 낮음</td></tr>
+    </tbody></table></div>
+    <p class="hint"><b>표 읽는 법</b>: AUC는 순서만 볼 뿐 확률의 크기는 보지 않는데, 점수를 확률로 쓰는 곳(입찰가를 곱하는 광고 랭킹 등)에서는 예측 대 실제 비율을 같이 봐야 합니다. 기준 숫자는 이 랩이 정한 값으로 <code>model/gate.py</code> 한 곳에 있습니다.</p>
+    <h3>단추로 따라가는 순서</h3>
+    <ol class="howto">
+      <li><b>노출과 클릭 만들기</b> 요청 120번 분량으로 요청마다 영상 5편씩 노출 600줄과 클릭을 만들어 두 토픽에 보냅니다. <span class="see">자리마다 노출 수와 클릭 수가 나오며 아래 자리로 갈수록 클릭이 적습니다.</span></li>
+      <li><b>두 로그 붙이기</b> 배치가 두 토픽을 읽어 노출 날짜별 학습 데이터를 레이크에 씁니다. <span class="see">라벨 1인 줄이 클릭 로그의 줄 수보다 적게 나오는데 그 차이가 늦은 클릭입니다.</span></li>
+      <li><b>학습하고 관문을 넘으면 등록</b> 데이터를 시각 순서로 놓고 앞 80%로 학습한 뒤 뒤 20%로 검증합니다. <span class="see">기준 3개가 모두 「넘음」으로 나오면 <code>ctr_mlp</code>의 새 버전이 등록됩니다.</span></li>
+      <li><b>라벨을 섞어 학습</b> 조인이 잘못돼 라벨이 엉뚱한 줄에 붙은 날을 흉내 내려고 같은 데이터의 라벨을 섞은 채 학습합니다. <span class="see">AUC가 0.5 근처나 그 아래로, RIG가 0 아래로 내려가 등록되지 않습니다.</span></li>
+    </ol>
+    <div class="ctl"><button class="btn" id="gt-sim" type="button">노출과 클릭 만들기</button><button class="btn" id="gt-join" type="button">두 로그 붙이기</button><button class="btn" id="gt-train" type="button">학습하고 관문을 넘으면 등록</button><button class="btn" id="gt-shuf" type="button">라벨을 섞어 학습</button><span class="node-s" id="gt-say"></span></div>
+    <div class="res" id="gt-res-log"><span class="k">아직 누르지 않았습니다.</span></div>
+    <div class="res" id="gt-res-train"></div>
+    <p class="hint"><b>결과 읽는 법</b>: 이 페이지에 기록한 실행에서는 노출 600줄과 클릭 로그 233줄을 만들었습니다. 토픽에는 같은 날짜의 노출 600줄과 그 클릭이 앞서 들어 있었으므로 두 로그를 붙인 결과는 1,200줄이고 읽은 클릭 로그 474줄 가운데 라벨 1이 344줄, 늦은 클릭이 130줄입니다. 학습은 레이크에 있던 다른 날짜의 학습 데이터까지 합친 2,400줄로 해서 AUC 0.70, RIG 0.082, 예측 대 실제 0.90으로 기준을 넘어 등록됐지만 라벨을 섞었을 때는 AUC 0.36, RIG −0.004로 관문에서 막혔습니다. 원본 랩에서는 클릭을 만드는 규칙에 무작위가 들어 있어 누를 때마다 값이 달라지며 섞지 않은 학습도 AUC가 0.6 아래로 나와 막히는 때가 있는데, 그럴 때는 1번과 2번을 한 번 더 눌러 데이터를 늘린 뒤 다시 학습합니다.</p>
+    <p class="hint">클릭 모델(<code>ctr_mlp</code>)은 이 절에서만 쓰는 세 번째 모델이라 다른 절에서 말하는 모델 수와 버전 수에는 넣지 않았고 추천 요청도 이 모델을 쓰지 않습니다.</p>
+  </section>
+
+  <section class="panel ask">
+    <h2>설계 이유 <span class="no">예상 질문</span></h2>
+    <p class="sec-desc">답을 펼치기 전에 먼저 소리 내어 설명해 본 뒤 펼쳐서 빠진 근거와 숫자를 확인합니다.</p>
+    <details class="qa"><summary>학습-서빙 불일치는 어떻게 막습니까?</summary><div>
+      <p><b>결론</b>: 불일치가 생기는 지점 3곳, 즉 값을 만드는 규칙, 시각 기준, 없는 값마다 대책이 다릅니다.</p>
+      <ul>
+        <li><b>값을 만드는 규칙</b>: 코드를 하나로 두어 집계 규칙(aggregate.py)과 모델 전용 변환(featurize_pre)을 학습과 서빙이 같이 부르고, SQL과 Python으로 따로 구현한 통계 6개는 정의(leave-one-out, 날짜별 줄 합치기)를 같게 유지합니다.</li>
+        <li><b>시각 기준</b>: 서빙은 요청 순간까지의 값만 쓰므로 학습도 point-in-time 조인으로 만든 레이블 시각 이전 값(asof 열)으로 배워야 같은 뜻이 됩니다.</li>
+        <li><b>없는 값</b>: 서빙에서 빈 값을 무엇으로 채울지 정해 두고 그 비율을 학습 때와 비교하며 이 비율은 <a href="lab-pipeline-contract.html#sec-features">모델 API 스펙의 피처 표</a>가 셉니다.</li>
+      </ul>
+      <p><b>배포 때 확인</b>: 모델이 기대하는 입력 차원(200)과 피처 목록을 메타데이터에 적어 두고 서버가 뜰 때 전처리 결과의 차원과 비교합니다. 차원이 다르면 PyTorch가 size mismatch 오류를 내며 서빙이 멈추기 때문에 이 비교로 트래픽을 받기 전에 배포를 막습니다.</p>
+    </div></details>
+    <details class="qa"><summary>Redis 지금 값으로 학습한 모델의 AUC가 더 높은데 왜 쓰면 안 됩니까?</summary><div>
+      <p><b>결론</b>: 그 AUC는 레이블 뒤에 쌓인 기록을 보고 맞혀서 나온 점수이므로 서빙에서는 같은 점수가 다시 나오지 않습니다.</p>
+      <p><b>원리</b>: 10월 29일의 완주 여부를 맞히는데 10월 30일부터 11월 1일까지의 시청 기록을 피처로 넣었으니, 모의고사 문제지에 정답의 단서를 같이 적어 준 것과 같습니다. 유진의 예라면 SNL을 멈춘 뒤 완주율이 1.000에서 0.625로 내려간 것이 그 단서이며 모델은 이 단서를 보고 맞혔으니 오프라인 점수가 높게 나옵니다. 하지만 실제 시험인 서빙에서는 사용자가 영상을 고르기 직전에 그 미래 기록이 아직 생기지 않아 단서가 없으므로, 배포하면 오프라인에서 기대한 성능이 나오지 않습니다.</p>
+      <p><b>판단 기준</b>: 학습 데이터는 point-in-time 조인으로 만들고, asof와 now가 다른 행 수(원본 랩에서 이 답을 적을 때 661행 중 589행)를 leakage가 얼마나 큰지 보여 주는 값으로 함께 봅니다. 레이크 쪽 숫자가 낮게 나오더라도 그 숫자가 지금 데이터로 서빙에서 낼 수 있는 실력입니다.</p>
+    </div></details>
+  </section>
+<nav class="pn-nav" aria-label="이전 다음"><a href="lab-pipeline-batch.html">← 이전: 배치 파이프라인</a><a href="lab-pipeline-training.html">다음: 모델 학습과 배포 →</a></nav>
+  <p class="source">원본 랩(맥 한 대에 컨테이너로 띄워 실습하던 랩)의 기본 컨테이너 13개 — cp-kafka, cp-kafka-init(토픽을 만들고 끝남), cp-redis, cp-redis-cache, cp-processor, cp-api, cp-batch, cp-trainer, cp-model, cp-model-gunicorn, cp-catalog-db, cp-qdrant, cp-indexer. Flink를 켜면 3개(cp-flink-jm, cp-flink-tm, cp-flink-tm-2)가, 모니터링을 켜면 2개(cp-prometheus, cp-grafana)가, 브라우저 도구를 켜면 5개가 더 생깁니다. 모델을 이미지로 배포하면 cp-model-v2가 하나 더 생깁니다.</p>
+<script>
+(function () {
+  const $ = (id) => document.getElementById(id);
+  const say = $("gt-say"), box = $("gt-res-log"), tbox = $("gt-res-train");
+  const btns = ["gt-sim", "gt-join", "gt-train", "gt-shuf"].map($);
+  const esc = (v) => String(v ?? "-").replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" }[c]));
+  const NAMES = { auc: "AUC", rig: "RIG", ctr_ratio: "예측 대 실제" };
+  const lock = (on, msg) => { btns.forEach((b) => { b.disabled = on; }); say.textContent = msg || ""; };
+  // 블로그 판: 기록 재생이 답하지 않은 요청(409 lab_not_recorded, 경로가 준비 안 된 501 lab_route_not_ready)이면 길잡이 데이터의 안내를 오류 글로 쓴다
+  const labRecNote = (resp, n) => (resp && resp.reason === "settings" && n.recSettings) || n.notRecorded || "";
+  const notRecorded = async (r) => {
+    let d = null;
+    try { d = await r.clone().json(); } catch (e) { d = null; }
+    return d && ((r.status === 409 && d.error === "lab_not_recorded") || (r.status === 501 && d.error === "lab_route_not_ready")) ? labRecNote(d, (window.LabGuide || {}).notices || {}) : "";
+  };
+  // 블로그 판: 결과를 그리는 칸의 기록 표시는 불러오는 중이거나 실패하면 그 칸에서만 뗀다
+  const fail = (el, d) => { el.removeAttribute("data-lab-rec"); el.innerHTML = `<span class="no">하지 못했습니다</span> ${esc(((x) => (x == null ? "응답이 없습니다" : typeof x === "string" ? x : JSON.stringify(x)))(d && (d.detail || d.error || d.reason)))}`; };
+  const bars = (rows, total, hit) => {
+    const max = Math.max(...rows.map((x) => x[hit] / x[total]), 0.01);
+    return rows.map((x) => { const v = x[hit] / x[total]; return `<div class="cmp"><span>자리 ${esc(x.position)}</span><span class="bb"><span style="width:${(v / max * 100).toFixed(1)}%"></span></span><span class="num">${esc(x[total])}줄 가운데 ${esc(x[hit])}줄 (${v.toFixed(3)})</span></div>`; }).join("");
+  };
+  async function call(url) { const r = await fetch(url, { method: "POST" }); const note = await notRecorded(r); if (note) throw new Error(note); const d = await r.json(); return { ok: r.ok, d }; }
+  // 블로그 판: 기록 재생은 문서 끝의 스크립트가 깐다. 요청을 보내는 단추 넷은 DOMContentLoaded 뒤에 이어 요청이 기록 재생으로 가게 한다
+  document.addEventListener("DOMContentLoaded", () => {
+  $("gt-sim").addEventListener("click", async () => {
+    box.removeAttribute("data-lab-rec");
+    lock(true, "노출과 클릭을 만드는 중입니다");
+    try {
+      const { ok, d } = await call("/ctr/simulate?requests=120");
+      if (!ok) return fail(box, d);
+      const s = d.sample_impression;   // 블로그 판: 기록에는 노출 로그 표본이 없다
+      box.innerHTML = `<b>노출 ${esc(d.impressions)}줄과 클릭 ${esc(d.clicks)}줄</b>을 <code>${esc(d.topics[0])}</code>, <code>${esc(d.topics[1])}</code> 토픽에 보냈습니다. 원본 랩에서 그때까지 보낸 것은 노출 ${esc(d.sent_total.impressions)}줄, 클릭 ${esc(d.sent_total.clicks)}줄입니다.` +
+        `<div>자리마다 클릭한 비율 (클릭 로그 기준, 늦은 클릭 포함)</div>${bars(d.by_position, "impressions", "clicks")}` +
+        (s ? `<div>노출 로그 한 줄: 사용자 <code>${esc(s.user_id)}</code>, 영상 <code>${esc(s.video_id)}</code>, 자리 ${esc(s.position)}, 사용자가 본 다른 영상 ${esc(s.user_n)}편, 사용자 완주율 ${esc(s.user_cr)}, 영상 시청자 ${esc(s.video_viewers)}명, 영상 완주율 ${esc(s.video_cr)}</div>` : "");
+      box.setAttribute("data-lab-rec", "1");   // 블로그 판: 기록한 응답을 그린 칸
+    } catch (e) { fail(box, { error: e.message }); } finally { lock(false); }
+  });
+  $("gt-join").addEventListener("click", async () => {
+    box.removeAttribute("data-lab-rec");
+    lock(true, "두 로그를 붙이는 중입니다");
+    try {
+      const { ok, d } = await call("/ctr/trainset");
+      if (!ok) return fail(box, d);
+      box.innerHTML = `<b>학습 데이터 ${esc(d.rows)}줄</b>을 <code>${esc((d.paths || []).join(", "))}</code>에 썼습니다. 읽은 클릭 로그 ${esc(d.clicks_read)}줄 가운데 라벨 1이 ${esc(d.clicked)}줄, ${esc(d.window_sec)}초를 넘겨 온 늦은 클릭이 ${esc(d.late_clicks)}줄, 짝이 되는 노출이 없는 클릭이 ${esc(d.orphan_clicks)}줄입니다. 클릭률은 ${esc(d.ctr)}입니다.` +
+        `<div>자리마다 라벨 1의 비율</div>${bars(d.by_position, "rows", "clicked")}` +
+        `<table><thead><tr><th>사용자</th><th>영상</th><th>자리</th><th>사용자 완주율</th><th>영상 완주율</th><th>클릭까지</th><th>라벨</th></tr></thead><tbody>` +
+        d.sample.map((x) => `<tr><td><code>${esc(x.user_id)}</code></td><td><code>${esc(x.video_id)}</code></td><td class="num">${esc(x.position)}</td><td class="num">${esc(x.user_cr)}</td><td class="num">${esc(x.video_cr)}</td><td class="num">${x.click_delay == null ? "클릭 없음" : esc(x.click_delay) + "초" + (x.late_click ? " (늦음)" : "")}</td><td class="num"><b>${esc(x.label)}</b></td></tr>`).join("") + `</tbody></table>`;
+      box.setAttribute("data-lab-rec", "1");   // 블로그 판: 기록한 응답을 그린 칸
+    } catch (e) { fail(box, { error: e.message }); } finally { lock(false); }
+  });
+  function showRun(d) {
+    const run = d.runs[0];
+    const log = d.log.map((x) => esc(x.line)).join("<br>");
+    if (!run) { tbox.innerHTML = log; return; }
+    if (!run.ok) { tbox.innerHTML = `<span class="no">학습하지 못했습니다</span> ${esc(run.error)}`; return; }
+    const g = run.gate;
+    tbox.innerHTML = `<b>${run.shuffled ? "라벨을 섞은 학습" : "학습"}</b>: 학습 ${esc(run.train_rows)}줄, 검증 ${esc(run.val_rows)}줄. ` +
+      (run.registered ? `<span class="ok">관문을 넘어 등록했습니다</span> <code>${esc(run.tag)}</code>` : `<span class="no">관문을 넘지 못해 등록하지 않았습니다</span>`) +
+      `<table><thead><tr><th>지표</th><th>값</th><th>기준</th><th>결과</th></tr></thead><tbody>` +
+      g.checks.map((c) => `<tr><td>${esc(NAMES[c.name] || c.name)}</td><td class="num">${esc(c.value)}</td><td>${esc(c.need)}</td><td>${c.ok ? '<span class="ok">넘음</span>' : '<span class="no">못 넘음</span>'}</td></tr>`).join("") +
+      `</tbody></table><div>검증 데이터의 실제 클릭률 ${esc(run.metrics.val_ctr)}, 평균 예측 클릭률 ${esc(run.metrics.val_pctr)}, logloss ${esc(run.metrics.logloss)}. 저장소에 등록된 <code>ctr_mlp</code> 버전은 ${d.registered == null ? "-" : esc(d.registered.length)}개입니다.</div>`;
+  }
+  async function train(shuffle) {
+    lock(true, "학습 중입니다");
+    try {
+      tbox.removeAttribute("data-lab-rec");
+      const { ok, d } = await call("/ctr/train?shuffle=" + (shuffle ? 1 : 0));
+      if (!ok || d.started === false) return fail(tbox, d);
+      for (let i = 0; i < 60; i++) {
+        await new Promise((r) => setTimeout(r, 1000));
+        const rr = await fetch("/ctr/runs");
+        const note = await notRecorded(rr);
+        if (note) throw new Error(note);
+        const now = await rr.json();
+        // 블로그 판: 목록의 옛 실행이 방금 결과처럼 그려지지 않게 학습이 끝났다고 답할 때까지 읽는다
+        if (now.training === false && now.runs[0]) { showRun(now); tbox.setAttribute("data-lab-rec", "1"); return; }
+      }
+      fail(tbox, { error: "60초 안에 학습이 끝나지 않았습니다" });
+    } catch (e) { fail(tbox, { error: e.message }); } finally { lock(false); }
+  }
+  $("gt-train").addEventListener("click", () => train(false));
+  $("gt-shuf").addEventListener("click", () => train(true));
+  });
+})();
+</script>
+  </main>
+
+  <footer>
+    <div class="footer-content">
+      <p class="footer-text">&copy; 2026 Ad Tech Blog. 한국어로 읽는 애드테크 기술 블로그.</p>
+    </div>
+  </footer>
+
+  <script src="js/main.js"></script>
+  <script src="js/lab-seed-pipeline.js"></script>
+  <script src="js/lab-model-pipeline.js"></script>
+  <script src="js/lab-rec-pipeline.js"></script>
+  <script src="js/lab-rec-pipeline-b.js"></script>
+  <script src="js/lab-sim-pipeline.js"></script>
+  <script src="js/lab-backend.js"></script>
+  <script src="js/lab-guide-data.js"></script>
+  <script src="js/lab-shell.js"></script>
+  <script src="js/lab-pipeline-ui.js"></script>
+  <script src="js/lab-pipeline-depth.js"></script>
+</body>
+
+</html>

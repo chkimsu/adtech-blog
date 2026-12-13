@@ -1,0 +1,1142 @@
+<!DOCTYPE html>
+<html lang="ko" data-theme="light" data-lab="pipeline" data-lab-page="two-tower">
+
+<head><script>(function(){try{var d=document.documentElement,t=localStorage.getItem('theme')||'light';d.setAttribute('data-theme',t);}catch(e){}if(location.search.indexOf('embed=1')>-1)document.documentElement.classList.add('is-embed');})();</script>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>투 타워 — 파이프라인 랩 — Ad Tech Blog</title>
+  <meta name="description" content="사용자 벡터와 영상 벡터를 따로 만들어 내적하는 투 타워를 후보 검색 모델과 점수 모델로 나란히 놓고 입력, 레이블, 손실이 왜 다른지 실제 값으로 따라갑니다.">
+  <link rel="icon" type="image/svg+xml" href="favicon.svg">
+  <link rel="stylesheet" href="css/style.css">
+  <link rel="stylesheet" href="css/lab-shell.css">
+  <link rel="stylesheet" href="css/lab-pipeline.css">
+<style>
+  /* 투 타워 페이지 — 로그 페이지의 그림 부품(lg-)을 그대로 쓴다. 색은 원본 토큰 CSS 의 이름 그대로 */
+  .lab-doc .lg-legend{display:flex;flex-wrap:wrap;gap:10px 22px;margin:18px 0 0;padding-top:14px;border-top:1px solid var(--hair2);font-size:14.5px;color:var(--ink2)}
+  .lab-doc .lg-legend span{display:inline-flex;align-items:center;gap:8px}
+  .lab-doc .lg-sw{display:inline-block;width:26px;height:0;border-top:2px solid var(--ink2)}
+  .lab-doc .lg-sw.a{border-top-color:var(--a)}
+  .lab-doc .lg-sw.b{border-top:2.4px solid var(--b)}
+  .lab-doc .lg-sw.c{border-top:2px dashed var(--c)}
+  .lab-doc .lg-sw.own{width:30px;height:14px;border:1px solid var(--ink2);background:var(--card)}
+  .lab-doc .lg-fig{overflow-x:auto;margin:32px 0 18px}
+  .lab-doc .lg-fig svg{display:block;width:100%;max-width:1180px;height:auto;margin:0 auto}   /* 차례가 열린 1024px(본문 약 740px)에서도 그림 전체가 한 화면에 들어오게 최소 폭을 두지 않는다 */
+  .lab-doc .lg-cap{margin:0 0 32px;color:var(--ink2);font-size:15px;line-height:1.65;text-align:center}
+  .lab-doc .lg-fig svg text{font-family:var(--font-sans)}
+  .lab-doc .lg-fig svg text.lg-tk,.lab-doc .lg-fig svg text.lg-tkb{font-family:var(--font-mono);white-space:pre}   /* 위 규칙보다 구체적이어야 고정폭 글꼴이 걸린다 */
+  .lab-doc .lg-tt{font-size:15px;font-weight:750;fill:var(--ink)}
+  .lab-doc .lg-ts{font-size:12.5px;fill:var(--ink2)}
+  .lab-doc .lg-tk{font-family:var(--font-mono);font-size:12px;fill:var(--ink2)}
+  .lab-doc .lg-tkb{font-family:var(--font-mono);font-size:12px;fill:var(--b);font-weight:700}
+  .lab-doc .lg-lbl{font-size:12.5px;fill:var(--ink2)}
+  .lab-doc .lg-lbl.a{fill:var(--a);font-weight:700}
+  .lab-doc .lg-lbl.b{fill:var(--b);font-weight:750}
+  .lab-doc .lg-lbl.big{font-size:14px;font-weight:750;fill:var(--ink)}
+  .lab-doc .lg-cb-f{fill:var(--card);stroke:var(--ink);stroke-width:1.4}
+  .lab-doc .lg-cb-t{fill:var(--sunk);stroke:var(--ink);stroke-width:1.4}
+  .lab-doc .lg-cb-s{fill:var(--hair);stroke:var(--ink);stroke-width:1.4}
+  .lab-doc .lg-cube.a .lg-cb-f{stroke:var(--a)} .lab-doc .lg-cube.a .lg-cb-t{fill:var(--a-bg);stroke:var(--a)} .lab-doc .lg-cube.a .lg-cb-s{fill:var(--a-bd);stroke:var(--a)}
+  .lab-doc .lg-cube.c .lg-cb-f{stroke:var(--c)} .lab-doc .lg-cube.c .lg-cb-t{fill:var(--c-bg);stroke:var(--c)} .lab-doc .lg-cube.c .lg-cb-s{fill:var(--c-bd);stroke:var(--c)}
+  .lab-doc .lg-ln{fill:none;stroke:var(--ink2);stroke-width:1.6}
+  .lab-doc .lg-ln.a{stroke:var(--a);stroke-width:1.8}
+  .lab-doc .lg-ln.b{stroke:var(--b);stroke-width:2.2}
+  .lab-doc .lg-ln.c{stroke:var(--c);stroke-width:1.6;stroke-dasharray:6 5}
+  .lab-doc .lg-ln.dash{stroke-dasharray:7 5}
+  .lab-doc .lg-mk-n{fill:var(--ink2)} .lab-doc .lg-mk-a{fill:var(--a)} .lab-doc .lg-mk-b{fill:var(--b)} .lab-doc .lg-mk-c{fill:var(--c)}
+  .lab-doc .lg-chip rect{fill:var(--b-bg);stroke:var(--b-bd)}
+  .lab-doc .lg-chip text{font-family:var(--font-mono);font-size:11.5px;fill:var(--b);font-weight:650}
+  .lab-doc .lg-chip.own rect{fill:var(--card);stroke:var(--ink2)}
+  .lab-doc .lg-chip.own text{font-family:var(--font-sans);font-size:11.5px;fill:var(--ink);font-weight:650}
+  .lab-doc .lg-rec{fill:var(--card);stroke:var(--ink2);stroke-width:1.3}
+  .lab-doc .lg-rec.b{stroke:var(--b);stroke-width:1.8}
+  .lab-doc .lg-rec.c{stroke:var(--c);stroke-dasharray:7 5}
+  .lab-doc .lg-rec-h{fill:var(--sunk)}
+  .lab-doc .lg-rec-h.b{fill:var(--b-bg)}
+  .lab-doc .lg-band{fill:var(--a-bg);stroke:var(--a-bd)}
+  .lab-doc .lg-axis{stroke:var(--ink2);stroke-width:1.2}
+  .lab-doc .lg-tick{stroke:var(--ink3);stroke-width:1}
+  .lab-doc .lg-row{stroke:var(--hair);stroke-width:1}
+  .lab-doc .lg-imp{fill:var(--card);stroke:var(--ink);stroke-width:1.4}
+  .lab-doc .lg-clk{fill:var(--b);stroke:var(--card);stroke-width:2}
+  .lab-doc .lg-clk.late{fill:var(--card);stroke:var(--b);stroke-width:2}
+  .lab-doc .lg-badge circle{fill:var(--ink);stroke:var(--card);stroke-width:2}
+  .lab-doc .lg-badge text{font-size:12.5px;font-weight:800;fill:var(--paper);font-family:var(--font-mono)}
+  .lab-doc .lg-dot{fill:var(--b);stroke:var(--card);stroke-width:2}
+  .lab-doc pre.lg-code{margin:14px 0 16px;padding:16px 18px;background:var(--sunk);overflow-x:auto;font-family:var(--font-mono);font-size:14px;line-height:1.7;color:var(--ink);white-space:pre;tab-size:2}
+  .lab-doc pre.lg-code .lg-k{color:var(--b);font-weight:700}
+  .lab-doc .lg-src li{margin:0 0 12px;font-size:15px;line-height:1.65}
+  /* 긴 설명이 든 둘째 칸은 차례가 열린 1024px(본문 약 740px)에서도 한 줄 20자 넘게 */
+  .lab-doc table.lg-w2 td:nth-child(2){min-width:360px}
+  @media (prefers-reduced-motion: reduce){.lab-doc .lg-dot{display:none}}
+  /* 투 타워 페이지에만 있는 것 */
+  .lab-doc .lg-sw.tw{width:30px;height:14px;border:1.6px solid var(--a);background:var(--a-bg)}
+  .lab-doc pre.lg-code .lg-c{color:var(--ink2)}
+  .lab-doc .lg-endf{fill:var(--ink);stroke:var(--ink)}
+  .lab-doc .lg-endh{fill:var(--card);stroke:var(--ink);stroke-width:1.4}
+  .lab-doc .lg-cell{fill:var(--card);stroke:var(--hair);stroke-width:1.2}
+  .lab-doc .lg-cell.pos{fill:var(--b-bg);stroke:var(--b)}
+  .lab-doc .lg-cell.same{fill:var(--sunk);stroke:var(--ink3);stroke-dasharray:5 4}
+  .lab-doc .lg-band2{fill:var(--b-bg);stroke:var(--b-bd)}
+  /* 입력 표 — 첫 열(입력 이름)이 넓어지면 셋째 열(실제 값)이 한 줄 20자 아래로 좁아진다 */
+  .lab-doc table.lg-in th:first-child,.lab-doc table.lg-in td:first-child{width:200px;white-space:normal}   /* 랩 CSS 가 첫 열을 한 줄로 두므로 줄바꿈을 다시 켠다 */
+  /* 가중치 막대 — 평균과 target attention 그림에서 시청 기록 항목이 받는 가중치. 바탕은 회색, 평균은 파랑, 후보마다 달라지는 값은 빨강 */
+  .lab-doc .lg-wtrack{fill:var(--sunk);stroke:var(--hair);stroke-width:1}
+  .lab-doc .lg-wbar{fill:var(--a)}
+  .lab-doc .lg-wbar.b{fill:var(--b)}
+/* 블로그 판: 좁은 화면에서 그림이 880px 아래로 줄지 않게 한다 */
+@media (max-width:900px){.lab-doc .lg-fig svg{min-width:880px}}
+</style>
+</head>
+
+<body>
+  <header>
+    <nav>
+      <a href="index.html" class="logo">AdTech Blog</a>
+      <div class="nav-content">
+        <div class="nav-actions">
+          <a href="posts-browse.html" class="btn-demo">Posts</a>
+          <a href="topics.html" class="btn-demo">주제별</a>
+          <a href="ecosystem.html" class="btn-demo">Ecosystem</a>
+          <a href="demos.html" class="btn-demo">데모</a>
+          <a href="ml-track.html" class="btn-demo btn-ml">▸ ML 트랙</a>
+          <a href="labs.html" class="btn-demo btn-ml btn-demo-active">▸ 랩</a>
+          <button id="theme-toggle" class="theme-toggle" aria-label="테마 선택"></button>
+        </div>
+      </div>
+    </nav>
+  </header>
+  <div id="lab-strip"></div>
+
+  <main class="lab-doc wrap plain">
+
+<section class="panel">
+  <h2>투 타워 모델 <span class="no">사용자 벡터와 영상 벡터를 따로 만들어 내적하는 모델</span></h2>
+  <p class="say lead"><b>투 타워(two-tower)는 사용자 쪽과 영상 쪽에 신경망을 하나씩 따로 두고 두 신경망이 낸 벡터를 마지막에 내적해 점수를 내는 모델입니다.</b> 이 두 신경망을 각각 타워라고 부르며 사용자 쪽을 사용자 타워, 영상이나 광고 쪽을 아이템 타워라고 합니다. 여기서 벡터는 숫자 여러 개를 한 줄로 늘어놓은 값으로 이 랩에서는 숫자 32개짜리를 씁니다. 내적(dot product)은 두 벡터에서 같은 자리에 있는 숫자끼리 곱해 모두 더한 숫자 하나이며 두 벡터가 비슷한 방향일수록 값이 커집니다.</p>
+  <p>두 타워가 마지막 내적에서만 만나기 때문에 영상 벡터는 누가 요청할지 모르는 상태에서도 미리 계산해 둘 수 있고, 요청이 들어오면 사용자 벡터 하나만 계산해 미리 둔 영상 벡터들과 내적하면 됩니다. 그래서 투 타워는 영상 수백만 편 가운데 후보 수백 편을 짧은 시간 안에 골라야 하는 후보 검색(retrieval)에 가장 많이 쓰이며, 광고 서버가 보낸 후보 광고 수백 개의 클릭 확률을 싸게 계산해야 하는 광고 모델 API에서도 쓰입니다.</p>
+  <p>이 랩에서는 투 타워 2개가 같은 신경망 코드(<code>model/two_tower.py</code>의 <code>TwoTower</code>)를 함께 씁니다. 하나는 추천 1단계에서 쓰는 후보 검색 모델로, 벡터를 저장해 두고 주어진 벡터와 가까운 것을 찾아 주는 저장소인 벡터 DB에서 하린(<code>c07</code>)의 후보 30편을 찾습니다. 다른 하나는 모델 API 스펙 페이지에 나오는 점수 모델로, 추천 서버가 보낸 후보마다 내적에 sigmoid(어떤 숫자든 0과 1 사이의 값으로 바꾸는 함수)를 적용해 재생 확률과 완주 확률을 냅니다. 두 모델은 구조가 같아도 맞히는 대상과 레이블, 손실 함수가 다르기 때문에 이 페이지는 두 모델을 나란히 놓고 설명합니다.</p>
+  <p class="goal"><b>학습 목표</b> 하린과 유진의 실제 값을 따라가며 사용자 타워와 아이템 타워에 들어가는 값, 후보 검색 모델과 점수 모델의 레이블과 손실이 다른 이유, 아이템 타워만 돌려 색인한 뒤 사용자 타워만 돌려 검색하는 순서를 설명할 수 있습니다. 헤드 2개가 p_play와 p_complete를 내는 방법과 다시 학습할 때 영상 벡터를 전부 새로 계산하는 이유, 그리고 실무의 후보 검색, 사전 랭킹, 광고 점수 단계에서 투 타워가 들어가는 자리도 말할 수 있습니다. 확률 2개를 내는 단계와 정렬에 쓰는 점수, 시청 기록이 임베딩 표와 평균을 거쳐 사용자 벡터가 되는 순서, 사용자 타워에 target attention을 쓰지 않는 이유까지 설명할 수 있게 됩니다.</p>
+  <div class="tw stack"><table class="read lg-w2">
+    <thead><tr><th>항목</th><th>후보 검색 모델 <code>retrieval_tt</code></th><th>점수 모델 <code>two_tower</code></th></tr></thead>
+    <tbody>
+      <tr><td><b>쓰는 곳</b></td><td data-label="후보 검색 모델 retrieval_tt">추천 1단계(<code>/recommend/c07?retrieval=ann</code>)에서 카탈로그 494편 가운데 사용자마다 후보 30편을 고릅니다</td><td data-label="점수 모델 two_tower">모델 API(<code>/model-api/v1/predict</code>, <code>/model-api/v0/serve/show</code>)에서 추천 서버가 보낸 후보마다 점수를 냅니다</td></tr>
+      <tr><td><b>내는 값</b></td><td data-label="후보 검색 모델 retrieval_tt">32칸짜리 재생용 벡터 하나. 이 벡터와 사용자 벡터의 내적이 클수록 가까운 영상입니다</td><td data-label="점수 모델 two_tower">재생용과 완주용 하나씩, 32칸짜리 벡터 2개. 내적한 값에 sigmoid를 적용해 <code>p_play</code>, <code>p_complete</code>를 냅니다</td></tr>
+      <tr><td><b>학습 데이터</b></td><td data-label="후보 검색 모델 retrieval_tt">레이크 play_events에서 사용자와 영상마다 첫 PLAY를 뽑은 557행(사용자 178명, 영상 494편)</td><td data-label="점수 모델 two_tower">이 랩이 만든 가짜 노출 24,000행(사용자 400명에게 60번씩)</td></tr>
+      <tr><td><b>레이블</b></td><td data-label="후보 검색 모델 retrieval_tt">양성만 있고 음성은 학습하는 동안 같은 배치의 다른 행과 무작위로 뽑은 영상으로 만듭니다</td><td data-label="점수 모델 two_tower">노출마다 재생했는지(play 0 또는 1)와 재생한 뒤 끝까지 봤는지(complete 0 또는 1)</td></tr>
+      <tr><td><b>손실 함수</b></td><td data-label="후보 검색 모델 retrieval_tt">in-batch softmax, 온도 0.1. 배치마다 무작위로 뽑은 음성 128편</td><td data-label="점수 모델 two_tower">이진 교차 엔트로피(BCE) 두 개의 합</td></tr>
+      <tr><td><b>영상 벡터를 두는 곳</b></td><td data-label="후보 검색 모델 retrieval_tt">벡터 DB(Qdrant)의 <code>videos_rt_v2_1794374108</code> 컬렉션, 점 494개</td><td data-label="점수 모델 two_tower">모델 API 서버 메모리의 영상 벡터 캐시</td></tr>
+      <tr><td><b>이 페이지의 예시</b></td><td data-label="후보 검색 모델 retrieval_tt">하린의 1위 후보 doc08, 내적 1.39</td><td data-label="점수 모델 two_tower">유진(<code>f39</code>)과 SNL(<code>m09</code>), <code>p_play</code> 0.377</td></tr>
+    </tbody>
+  </table></div>
+  <p class="hint"><b>표 읽는 법</b>: 두 열은 같은 신경망 구조를 서로 다른 일에 썼을 때의 결과입니다. 두 모델의 차이는 「레이블」과 「손실 함수」 행에서 생기고 나머지 행은 그 차이를 따라 정해집니다. 랩 데이터에서 유진의 ID는 <code>f39</code>, SNL은 <code>m09</code>, 하린은 <code>c07</code>입니다.</p>
+  <div class="lg-legend">
+    <span><i class="lg-sw own"></i>상자 = 추천이나 광고의 한 단계, 서버 하나</span>
+    <span><i class="lg-sw tw"></i>파랑 상자 = 투 타워를 쓰는 곳</span>
+    <span><i class="lg-sw b"></i>빨강 = 벡터와 점수</span>
+    <span><i class="lg-sw a"></i>파랑 화살표 = 후보가 넘어가는 길</span>
+  </div>
+  <div class="lg-fig" id="tf1"></div>
+  <p class="lg-cap">그림의 위 줄은 이 랩의 추천이고 아래 줄은 광고 시스템에서 흔히 쓰는 구성입니다. 뒤 단계로 갈수록 후보가 줄어들기 때문에 후보 하나하나에 더 무거운 계산을 할 수 있습니다. 광고의 점수 단계에는 투 타워가 들어가기도 하고 사용자와 광고를 함께 보는 무거운 모델이 들어가기도 합니다.</p>
+  <p class="hint"><b>이 랩의 전제</b>: 점수 모델 <code>two_tower</code>는 이 랩이 만든 가짜 데이터(<code>make_synthetic</code>)로 학습하는데, 이 데이터에는 사용자마다 장르 취향이, 영상마다 장르와 길이가 있고 둘이 맞으면 재생 확률이 높게 나오도록 짜여 있습니다. 후보 검색 모델 <code>retrieval_tt</code>는 랩에 실제로 쌓인 시청 이벤트(시드 데이터)로 학습합니다. 실무에서는 두 모델 모두 노출 로그와 시청 로그로 학습합니다.</p>
+</section>
+
+<section class="panel" id="sec-meet">
+  <h2>두 타워가 만나는 곳 <span class="no">입력과 출력, 내적하는 세 장면, 출력이 2개인 이유</span></h2>
+  <p class="say lead"><b>투 타워를 처음 보면 두 타워가 언제 같이 쓰이는지가 헷갈리는데, 정리하면 결론은 세 가지입니다.</b> 첫째, 타워는 입력을 벡터로 바꾸는 신경망이고 그 출력은 확률이 아니라 벡터입니다. 둘째, 두 타워는 각자 계산하는 동안 서로를 보지 않고 마지막 내적에서만 만납니다. 셋째, 이 내적은 학습할 때도 하고 추론할 때도 하며 추론할 때는 벡터 DB나 모델 API 서버가 내적을 맡습니다.</p>
+  <h3>입력과 출력</h3>
+  <div class="tw stack"><table class="read lg-w2">
+    <thead><tr><th>항목</th><th>사용자 타워</th><th>아이템 타워</th></tr></thead>
+    <tbody>
+      <tr><td><b>입력</b></td><td data-label="사용자 타워">사용자 피처와 시청 기록. 하린(<code>c07</code>)의 시청 기록은 4건(ent01, ent02, ent03은 끝까지 보고 dra05는 재생)</td><td data-label="아이템 타워">영상 피처. doc08이라면 영상 ID, 장르(다큐), 채널, 길이, 공개일</td></tr>
+      <tr><td><b>출력</b></td><td data-label="사용자 타워">숫자 32개로 된 사용자 벡터. 하린의 벡터는 [0.034, -0.187, 0.053, …]</td><td data-label="아이템 타워">숫자 32개로 된 영상 벡터. doc08의 벡터는 [0.957, 0.011, 0.801, …]</td></tr>
+      <tr><td><b>계산하는 때</b></td><td data-label="사용자 타워">추천 요청이 올 때마다 1번</td><td data-label="아이템 타워">영상이 들어오거나 모델을 다시 학습했을 때 미리</td></tr>
+      <tr><td><b>보지 않는 것</b></td><td data-label="사용자 타워">영상</td><td data-label="아이템 타워">사용자</td></tr>
+    </tbody>
+  </table></div>
+  <p class="hint"><b>표 읽는 법</b>: 두 열의 「출력」 행이 모두 벡터인 데서 보듯 어느 타워도 확률을 바로 내지 않으며 확률은 두 벡터를 내적한 숫자에 sigmoid를 적용한 뒤에야 나옵니다. 「보지 않는 것」 행에 적힌 대로 아이템 타워는 사용자를 보지 않으므로 누가 요청할지 몰라도 미리 돌려 둘 수 있습니다.</p>
+  <h3>내적하는 세 장면</h3>
+  <p>내적은 아래 세 장면에서 일어나며 그중 장면 1은 학습, 장면 2와 3은 추론입니다. 어느 장면에서든 사용자 타워는 사용자만, 아이템 타워는 영상만 입력으로 받습니다.</p>
+  <div class="lg-fig" id="tf0"></div>
+  <p class="lg-cap">세 장면의 차이는 내적을 누가 하는지와 영상 벡터를 언제 만들어 두었는지에 있습니다. 내적한 결과가 두 타워로 되돌아가 가중치를 고치는 장면은 장면 1 하나뿐입니다.</p>
+  <div class="tw stack"><table class="read lg-w2">
+    <thead><tr><th>장면</th><th>내적하는 곳과 무엇끼리</th><th>결과 (이 랩 값)</th></tr></thead>
+    <tbody>
+      <tr><td><b>1 학습</b></td><td data-label="내적하는 곳과 무엇끼리">학습 코드. 학습 행마다 그 행 사용자의 벡터와 그 행 영상의 벡터</td><td data-label="결과 (이 랩 값)">손실을 계산하고 두 타워의 가중치를 함께 고칩니다</td></tr>
+      <tr><td><b>2 후보 검색</b></td><td data-label="내적하는 곳과 무엇끼리">벡터 DB(Qdrant). 하린의 사용자 벡터 1개와 색인할 때 넣어 둔 영상 벡터 494개</td><td data-label="결과 (이 랩 값)">내적이 큰 순서로 30편이 후보가 되고 1위인 doc08의 내적은 1.39입니다</td></tr>
+      <tr><td><b>3 점수</b></td><td data-label="내적하는 곳과 무엇끼리">모델 API 서버. 유진(<code>f39</code>)의 사용자 벡터와 후보인 SNL(<code>m09</code>)의 영상 벡터</td><td data-label="결과 (이 랩 값)">재생 벡터끼리 내적한 값 -0.504에 sigmoid를 적용하면 p_play가 0.377로 나옵니다</td></tr>
+    </tbody>
+  </table></div>
+  <p class="hint"><b>표 읽는 법</b>: 추론하는 장면 2와 3에서도 내적을 계산합니다. 장면 2의 영상 벡터는 색인할 때 미리 계산해 벡터 DB에 넣어 두었고 장면 3의 영상 벡터는 모델 API 서버가 메모리에 캐시해 두므로, 요청이 들어왔을 때 새로 돌리는 타워는 두 장면 모두 사용자 타워 하나입니다.</p>
+  <p>그러면 추론할 때 두 타워는 서로 상관이 없는지 물을 수 있는데, 계산은 따로 해도 결과는 서로 상관이 있습니다. 장면 1에서 내적한 점수로 두 타워를 함께 학습했기 때문에 사용자가 볼 영상일수록 두 벡터의 내적이 커지도록 두 타워의 출력이 맞춰져 있습니다. 그래서 두 타워의 벡터는 같은 버전으로 학습한 것끼리만 내적할 수 있으며, 모델을 다시 학습하면 영상 벡터를 전부 새로 계산합니다(아래 「학습 주기와 버전」 절).</p>
+  <h3>출력이 2개인 이유</h3>
+  <p>타워 하나가 내는 벡터의 수는 맞히려는 과제의 수와 같습니다. 예를 들어 과제가 하나면 타워마다 벡터 1개를 내고 재생과 완주처럼 과제가 2개면 타워마다 벡터 2개를 냅니다. 내적은 이렇게 나온 벡터 가운데 같은 과제의 벡터끼리만 합니다.</p>
+  <div class="tw stack"><table class="read lg-w2">
+    <thead><tr><th>모델</th><th>타워마다 쓰는 벡터</th><th>벡터를 쓰는 곳</th></tr></thead>
+    <tbody>
+      <tr><td><b>후보 검색 <code>retrieval_tt</code></b><br>과제 1개 (재생)</td><td data-label="타워마다 쓰는 벡터">1개 (재생용)</td><td data-label="벡터를 쓰는 곳">색인과 검색. 같은 신경망 코드를 쓰므로 완주용 헤드도 달려 있지만 학습하지도 쓰지도 않습니다</td></tr>
+      <tr><td><b>점수 모델 <code>two_tower</code></b><br>과제 2개 (재생, 완주)</td><td data-label="타워마다 쓰는 벡터">2개 (재생용, 완주용)</td><td data-label="벡터를 쓰는 곳">두 벡터 모두 점수에 쓰며 재생용끼리 내적해 p_play를, 완주용끼리 내적해 p_complete를 냅니다. 후보는 호출하는 쪽이 보내 주므로 벡터 검색은 하지 않습니다</td></tr>
+    </tbody>
+  </table></div>
+  <p class="hint"><b>표 읽는 법</b>: 벡터 2개 가운데 하나는 검색에, 나머지는 다른 곳에 나눠 쓰는 구조가 아니라 후보 검색 모델은 벡터 1개로 검색하고 점수 모델은 벡터 2개를 모두 점수에 씁니다. 광고 모델도 클릭과 전환이라는 두 과제를 맞힐 때는 타워마다 클릭용과 전환용 벡터를 두고, 클릭용끼리 내적해 pCTR을, 전환용끼리 내적해 pCVR을 냅니다(아래 「p_play와 p_complete」 절의 「광고 모델에서 같은 꼴」).</p>
+  <h3 id="sec-stage">확률 두 개를 내는 단계</h3>
+  <p>모델이 확률을 2개 낸다고 하면 「벡터 검색은 무엇으로 하고 정렬과 A/B 테스트는 무엇으로 하나」가 다시 헷갈리는데, 후보 검색에서는 <code>p_play</code>도 <code>p_complete</code>도 쓰지 않습니다. 후보 검색은 재생용 벡터 1개끼리 내적한 값이 큰 순서로 영상을 찾고 확률 2개는 그다음 점수 단계가 후보마다 냅니다. 마지막 정렬은 두 확률로 정한 점수 1개로 하고, A/B 테스트는 사용자를 A, B 두 그룹(버킷)으로 나눈 뒤 그룹마다 그 점수를 정하는 식을 다르게 두어 결과를 비교하는 실험입니다.</p>
+  <div class="lg-fig" id="tf7"></div>
+  <p class="lg-cap">뒤 단계로 갈수록 출력은 내적 1개에서 확률 2개를 거쳐 점수 1개로 바뀝니다. 상자 아래에 적은 값은 이 랩에서 하린과 유진의 요청에 나온 값입니다.</p>
+  <div class="tw stack"><table class="read lg-w2">
+    <thead><tr><th>단계</th><th>찾거나 정렬하는 기준과 출력</th><th>이 랩의 모델과 실제 값</th></tr></thead>
+    <tbody>
+      <tr><td><b>1 후보 검색</b></td><td data-label="찾거나 정렬하는 기준과 출력">사용자의 재생용 벡터 1개를 영상의 재생용 벡터와 내적한 뒤 그 값이 큰 순서로 고릅니다. 출력은 영상마다 내적 1개이며 순서를 매기는 점수이기 때문에 확률은 아닙니다</td><td data-label="이 랩의 모델과 실제 값"><code>retrieval_tt</code>와 벡터 DB. 하린은 494편 가운데 30편을 받으며 1위인 doc08의 내적은 1.39입니다</td></tr>
+      <tr><td><b>2 점수</b></td><td data-label="찾거나 정렬하는 기준과 출력">후보마다 과제의 수만큼 확률을 내며 과제가 재생과 완주 두 가지라면 출력은 확률 2개입니다</td><td data-label="이 랩의 모델과 실제 값">모델 API의 <code>two_tower</code>. 유진과 SNL에서는 p_play가 0.377, p_complete가 0.221입니다</td></tr>
+      <tr><td><b>3 정렬</b></td><td data-label="찾거나 정렬하는 기준과 출력">확률들로 점수 1개를 정한 다음 그 점수가 큰 순서로 정렬합니다. 출력은 후보 하나에 점수 1개입니다</td><td data-label="이 랩의 모델과 실제 값">정렬 점수 <code>qi</code>. A 버킷에서는 p_play, B 버킷에서는 p_complete를 qi로 쓰며 유진은 B 버킷이라 SNL의 qi가 0.221입니다</td></tr>
+      <tr><td><b>4 A/B 테스트</b></td><td data-label="찾거나 정렬하는 기준과 출력">버킷마다 다른 정렬 식을 두고 노출 뒤의 재생률과 완주율을 버킷끼리 비교합니다. 비교 대상은 모델이 아니라 정렬 식입니다</td><td data-label="이 랩의 모델과 실제 값">실험 <code>rank-qi-01</code>. 버킷별 재생률과 완주율이 나오는 곳은 모델 API 스펙 페이지의 「A/B 버킷별 성능」 표입니다</td></tr>
+    </tbody>
+  </table></div>
+  <p class="hint"><b>표 읽는 법</b>: 둘째 열의 출력은 위에서 아래로 내려가며 내적 1개, 확률 2개, 점수 1개로 바뀝니다. 벡터 검색이 쓰는 값은 첫 행의 내적 하나이며 p_play와 p_complete가 처음 나오는 곳은 둘째 행입니다. 정렬 점수를 정하는 코드와 유진의 후보 4편을 정렬한 값은 아래 「p_play와 p_complete」 절의 <a href="#sec-qi">정렬 점수 qi</a>에 정리되어 있습니다.</p>
+  <p class="hint"><b>이 랩의 전제</b>: 이 랩에서는 그림의 1번과 2~4번이 한 요청으로 이어져 있지 않습니다. 후보 검색 모델이 고른 30편은 <code>/recommend</code> 경로에서 완주 확률 1개를 내는 완주 모델(<code>completion_mlp</code>)이 점수를 매기며, 확률 2개를 내는 <code>two_tower</code>는 호출하는 서버가 후보를 보내 주는 모델 API(<code>/model-api/v1/predict</code>, <code>/model-api/v0/serve/show</code>)에서만 씁니다. 교차 피처 랭킹 모델(<code>rank_blocks</code>)은 구조를 보는 용도의 모델이라 추천 경로에 연결하지 않았습니다. 그래서 랩에서는 확률 2개를 내는 모델이 투 타워 하나뿐인 것처럼 보입니다.</p>
+  <p class="hint"><b>점수 모델과 랭킹</b>: 실무의 랭킹 자리에는 사용자 피처와 영상 피처를 맨 앞에서 이어 붙이는 교차 피처 랭킹 모델이 주로 들어가 확률 여러 개를 냅니다. YouTube의 랭킹 논문은 후보 수백 개마다 클릭, 시청, 좋아요 같은 예측을 여러 개 내는 랭킹 모델을 다뤘습니다(Zhao 외, 2019). 이 탭의 점수 모델 <code>two_tower</code>는 같은 자리에 들어갈 수 있는 또 다른 후보이며 p_play와 p_complete를 똑같이 냅니다. 영상 벡터를 캐시해 두고 내적만 하므로 계산은 싸지만 교차 피처를 쓸 수 없어서 후보가 많은 서비스에서는 랭킹 앞의 사전 랭킹에 쓰는 꼴입니다(아래 「실무에서 쓰는 자리」 절). 두 후보를 나란히 놓은 비교 표는 설계 면접 탭의 <a href="lab-pipeline-system-design.html#rank-two">랭킹 자리에 들어가는 모델 두 가지</a>에 있습니다.</p>
+  <h3>헷갈리는 문장과 맞는 문장</h3>
+  <div class="tw stack"><table class="read lg-w2">
+    <thead><tr><th>헷갈리는 문장</th><th>맞는 문장</th></tr></thead>
+    <tbody>
+      <tr><td>타워가 확률을 낸다</td><td data-label="맞는 문장">타워의 출력은 벡터이며 확률은 두 벡터를 내적한 값에 sigmoid를 적용한 뒤에야 나옵니다</td></tr>
+      <tr><td>추론할 때는 내적하지 않는다</td><td data-label="맞는 문장">추론할 때도 내적을 하며 후보 검색에서는 벡터 DB가, 점수를 낼 때는 모델 API 서버가 그 내적을 맡습니다</td></tr>
+      <tr><td>추론할 때 두 타워는 상관없다</td><td data-label="맞는 문장">계산은 따로 해도 학습에서 함께 맞춰진 벡터이므로 같은 버전끼리만 내적할 수 있습니다</td></tr>
+      <tr><td>벡터 검색은 아이템 타워로 한다</td><td data-label="맞는 문장">아이템 타워의 출력은 미리 벡터 DB에 넣어 두고 검색할 때는 사용자 타워의 출력을 질의로 보냅니다</td></tr>
+      <tr><td>투 타워의 p_play, p_complete가 곧 랭킹 모델의 출력이다</td><td data-label="맞는 문장">투 타워 점수 모델은 랭킹 자리에 들어갈 수 있는 후보 가운데 하나입니다. 교차 피처 랭킹 모델도 같은 두 확률을 내며 어느 쪽을 쓸지는 후보 수, 지연 예산, 정확도를 따져 고릅니다</td></tr>
+      <tr><td>출력 2개 중 하나는 검색용, 하나는 다른 용도다</td><td data-label="맞는 문장">출력 수는 과제 수와 같습니다. 내적은 같은 과제의 벡터끼리 하고 점수 모델은 출력 2개를 모두 점수에 씁니다</td></tr>
+      <tr><td>후보 검색도 p_play로 찾는다</td><td data-label="맞는 문장">후보 검색은 내적이 큰 순서로 영상을 찾고 확률은 그다음 점수 단계에서 처음 나옵니다. 정렬은 두 확률로 정한 점수 1개로 합니다</td></tr>
+      <tr><td>본 영상의 임베딩과 후보 영상의 임베딩이 가까워지게 학습한다</td><td data-label="맞는 문장">학습은 MLP를 거쳐 나온 사용자 벡터와 영상 벡터의 내적을 키우는 방향으로 진행됩니다. 임베딩 표의 행은 그 방향을 따라 고쳐질 뿐 행끼리 비슷한 값이 되지는 않습니다</td></tr>
+      <tr><td>사용자 타워에 target attention을 넣으면 검색이 더 정확해진다</td><td data-label="맞는 문장">target attention은 후보마다 사용자 쪽 계산을 다시 해야 하므로 사용자 벡터 하나로 검색하는 투 타워에는 넣을 수 없으며 후보가 줄어든 랭킹 단계에서 씁니다</td></tr>
+    </tbody>
+  </table></div>
+  <p class="hint"><b>표 읽는 법</b>: 왼쪽 열은 투 타워를 처음 볼 때 흔히 생기는 오해이고 오른쪽 열은 이 랩 코드와 일치하는 설명입니다. 왼쪽 같은 문장이 떠오르면 위의 세 장면 그림으로 돌아가 내적이 어디서 일어나는지 다시 확인합니다.</p>
+</section>
+
+<section class="panel" id="sec-input">
+  <h2>입력 <span class="no">사용자 타워와 아이템 타워에 들어가는 값</span></h2>
+  <p class="say lead"><b>두 타워는 서로의 입력을 보지 않으므로 「이 사용자가 이 영상의 장르를 몇 번 봤나」처럼 사용자와 영상을 함께 봐야 계산되는 값, 즉 교차 피처는 어느 타워에도 넣을 수 없습니다.</b> 사용자 타워에는 사용자의 범주 값, 최근 시청 기록, 외부 임베딩이 들어가고 아이템 타워에는 영상 ID, 장르, 채널, 길이, 공개 시기가 들어갑니다.</p>
+  <p>나이대, 기기, 장르처럼 정해진 목록에서 고르는 범주 값과 영상 ID는 숫자가 아니어서 임베딩 표(embedding table)로 바꿉니다. 임베딩 표는 값마다 행이 하나씩 있고 행마다 숫자가 몇 개씩 들어 있는 표이며 그 숫자들은 학습하면서 정해집니다. 예를 들어 장르 표에는 장르 12개마다 숫자 8개가 있으므로 doc08의 장르 docu는 docu 행의 숫자 8개로 바뀌어 다음 층으로 넘어갑니다.</p>
+  <div class="tw stack"><table class="read lg-w2 lg-in">
+    <thead><tr><th>타워와 입력</th><th>바꾸는 방법</th><th>예시의 실제 값</th></tr></thead>
+    <tbody>
+      <tr><td><b>사용자</b> 범주 8개<br>ID 종류, 나이대, 성별, 기기, 플랫폼, 시, 요일, 휴일<br>→ 38칸</td><td data-label="바꾸는 방법">범주 하나에 임베딩 표 하나씩, 칸 수는 4 + 8 + 4 + 4 + 4 + 8 + 4 + 2</td><td data-label="예시의 실제 값">하린: ID, 나머지는 모름과 0. 시각 칸은 후보 검색 모델이 학습에서도 서빙에서도 0으로 둡니다</td></tr>
+      <tr><td><b>사용자</b> 시청 기록 최근 50건까지<br>→ 24칸</td><td data-label="바꾸는 방법">한 건마다 영상 ID 16칸 + 행동(PLAY, END) 4칸 + 지난 시간 구간 4칸 = 24칸을 만든 뒤 빈 건을 빼고 낸 평균</td><td data-label="예시의 실제 값">하린: ent01 END, ent02 END, ent03 END, dra05 PLAY. 가장 최근 시청을 0초로 잡으면 각각 132초, 93초, 46초, 0초 전이어서 네 건 모두 1시간 안의 같은 구간에 듭니다</td></tr>
+      <tr><td><b>사용자</b> 외부 임베딩<br>→ 16칸</td><td data-label="바꾸는 방법">다른 모델이 만든 사용자 벡터 16칸을 완전 연결층으로 16칸</td><td data-label="예시의 실제 값">하린: 없음(0 벡터)</td></tr>
+      <tr><td><b>영상</b> 영상 ID, 장르, 채널, 길이 구간, 공개 시기 구간<br>→ 40칸</td><td data-label="바꾸는 방법">임베딩 표 다섯 개, 칸 수는 16 + 8 + 8 + 4 + 4. 영상 ID는 crc32 해시로 정한 1~4,096번 행 가운데 하나</td><td data-label="예시의 실제 값">doc08: docu, doc-ch2, MID, RECENT. 영상 ID가 쓰는 행은 2,770번</td></tr>
+      <tr><td><b>영상</b> 외부 임베딩<br>→ 16칸</td><td data-label="바꾸는 방법">영상 벡터 16칸을 완전 연결층으로 16칸</td><td data-label="예시의 실제 값">doc08: 없음</td></tr>
+    </tbody>
+  </table></div>
+  <p class="hint"><b>표 읽는 법</b>: 첫 열의 칸 수를 위의 세 행에서 더하면 사용자 쪽은 38 + 24 + 16 = 78칸, 아래 두 행에서 더하면 영상 쪽은 40 + 16 = 56칸이 되며 이 값이 각 타워의 첫 층에 들어가는 벡터의 길이입니다. 마지막 열에 적은 하린의 값은 글을 쓴 시점의 피처 Redis에서 만든 서빙 입력이고 doc08의 값은 카탈로그 DB에 있는 행입니다.</p>
+  <div class="qf-fig wide"><svg viewBox="0 0 1200 500" role="img" aria-label="투 타워 모델. 왼쪽 사용자 타워는 하린의 히스토리(본 영상마다 영상 ID 16칸, 행동 4칸, 지난 시간 4칸을 평균한 24칸)와 범주 칸 38, 외부 임베딩 16, 합계 78칸을 받아 MLP 78에서 64, 64를 거쳐 숫자 32개의 사용자 벡터를 냅니다. 오른쪽 아이템 타워는 doc08의 영상 ID 16, 장르 8, 채널 8, 길이 4, 공개일 4, 외부 임베딩 16, 합계 56칸을 받아 MLP 56에서 64, 64를 거쳐 숫자 32개의 영상 벡터를 냅니다. 두 벡터를 내적한 1.39가 점수입니다."><defs><marker id="qf-mk-tt-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="qf-mk a" d="M0,0 L10,5 L0,10 z"/></marker><marker id="qf-mk-tt-b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="qf-mk b" d="M0,0 L10,5 L0,10 z"/></marker><marker id="qf-mk-tt-c" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="qf-mk c" d="M0,0 L10,5 L0,10 z"/></marker><marker id="qf-mk-tt-i" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="qf-mk i" d="M0,0 L10,5 L0,10 z"/></marker></defs><polygon class="qf-cb qf-t ra" points="80,40 92,28 492,28 480,40"/><polygon class="qf-cb qf-s ra" points="480,40 492,28 492,224 480,236"/><rect class="qf-cb qf-f ra" x="80" y="40" width="400" height="196"/><text class="qf-tt" x="92" y="64" font-size="15">사용자 타워 입력 — 하린(c07)</text><text class="qf-tk" x="92" y="89" font-size="11">ent01 END  ent02 END  ent03 END  dra05 PLAY</text><text class="qf-ts" x="92" y="120" font-size="12.5">본 영상마다 영상 ID 16 + 행동 4 + 지난 시간 4</text><text class="qf-ts" x="92" y="141" font-size="12.5">→ 평균해서 24칸</text><text class="qf-ts" x="92" y="172" font-size="12.5">범주 칸 38 (나이, 기기는 모름, 시각은 0)</text><text class="qf-ts" x="92" y="193" font-size="12.5">외부 임베딩 16 (비어 있음)</text><text class="qf-ta" x="92" y="214" font-size="13" text-decoration="underline">합계 78칸</text><polygon class="qf-cb qf-t rc" points="720,40 732,28 1132,28 1120,40"/><polygon class="qf-cb qf-s rc" points="1120,40 1132,28 1132,224 1120,236"/><rect class="qf-cb qf-f rc" x="720" y="40" width="400" height="196"/><text class="qf-tt" x="732" y="64" font-size="15">아이템 타워 입력 — doc08(다큐)</text><text class="qf-tk" x="732" y="89" font-size="11">video_id, genre, channel_id, duration, release</text><text class="qf-ts" x="732" y="120" font-size="12.5">영상 ID 16 (양성 3번 미만인 콜드 영상은 0)</text><text class="qf-ts" x="732" y="141" font-size="12.5">장르 8 + 채널 8 + 길이 4 + 공개일 4</text><text class="qf-ts" x="732" y="172" font-size="12.5">외부 임베딩 16 (비어 있음)</text><text class="qf-ta" x="732" y="193" font-size="13" text-decoration="underline">합계 56칸</text><polygon class="qf-cb qf-t ra" points="80,280 92,268 492,268 480,280"/><polygon class="qf-cb qf-s ra" points="480,280 492,268 492,334 480,346"/><rect class="qf-cb qf-f ra" x="80" y="280" width="400" height="66"/><text class="qf-tt" x="92" y="304" font-size="15">MLP 78 → 64 → 64</text><text class="qf-ts" x="92" y="329" font-size="12.5">층마다 ReLU. 마지막에 재생용 헤드 64 → 32</text><polygon class="qf-cb qf-t rc" points="720,280 732,268 1132,268 1120,280"/><polygon class="qf-cb qf-s rc" points="1120,280 1132,268 1132,334 1120,346"/><rect class="qf-cb qf-f rc" x="720" y="280" width="400" height="66"/><text class="qf-tt" x="732" y="304" font-size="15">MLP 56 → 64 → 64</text><text class="qf-ts" x="732" y="329" font-size="12.5">층마다 ReLU. 마지막에 재생용 헤드 64 → 32</text><polygon class="qf-cb qf-t ra" points="80,390 92,378 492,378 480,390"/><polygon class="qf-cb qf-s ra" points="480,390 492,378 492,454 480,466"/><rect class="qf-cb qf-f ra" x="80" y="390" width="400" height="76"/><text class="qf-tt" x="92" y="414" font-size="15">사용자 벡터 — 숫자 32개</text><text class="qf-tk" x="92" y="439" font-size="11.5">0.034, -0.187, 0.053, 0.011, …</text><text class="qf-tm" x="92" y="460" font-size="12">요청마다 계산</text><polygon class="qf-cb qf-t rc" points="720,390 732,378 1132,378 1120,390"/><polygon class="qf-cb qf-s rc" points="1120,390 1132,378 1132,454 1120,466"/><rect class="qf-cb qf-f rc" x="720" y="390" width="400" height="76"/><text class="qf-tt" x="732" y="414" font-size="15">영상 벡터 — 숫자 32개</text><text class="qf-tk" x="732" y="439" font-size="11.5">0.957, 0.011, 0.801, -0.733, …</text><text class="qf-tm" x="732" y="460" font-size="12">미리 계산해 벡터 DB에</text><path class="qf-ln i" d="M280,240 L280,268" marker-end="url(#qf-mk-tt-i)"/><path class="qf-ln i" d="M280,350 L280,378" marker-end="url(#qf-mk-tt-i)"/><path class="qf-ln i" d="M920,240 L920,268" marker-end="url(#qf-mk-tt-i)"/><path class="qf-ln i" d="M920,350 L920,378" marker-end="url(#qf-mk-tt-i)"/><polygon class="qf-cb qf-t rb" points="540,400 552,388 672,388 660,400"/><polygon class="qf-cb qf-s rb" points="660,400 672,388 672,454 660,466"/><rect class="qf-cb qf-f rb" x="540" y="400" width="120" height="66"/><text class="qf-tt" x="552" y="424" font-size="15">내적</text><text class="qf-tk" x="552" y="449" font-size="12.5">1.39</text><path class="qf-ln a" d="M494,430 L536,430" marker-end="url(#qf-mk-tt-a)"/><path class="qf-ln a" d="M716,430 L676,430" marker-end="url(#qf-mk-tt-a)"/><text class="qf-tm" x="600" y="488" font-size="12.5" text-anchor="middle">점수가 클수록 가까운 영상</text></svg></div>
+  <p class="qf-cap">하린(c07)과 다큐 doc08의 실제 값으로 그린 그림이며 두 벡터의 내적 1.39는 하린의 후보 가운데 가장 큽니다.</p>
+  <p>그림에 적힌 숫자는 글을 쓴 시점의 모델인 후보 검색 모델 v2에 하린의 입력과 doc08의 행을 넣어 얻은 벡터의 앞 네 칸입니다. 사용자 벡터 32칸과 영상 벡터 32칸을 같은 칸끼리 곱해 모두 더하면 1.39가 나오는데, 이 값이 완주해서 검색에서 빠지는 세 편을 뺀 나머지 491편 가운데 가장 크기 때문에 doc08이 1위가 됩니다.</p>
+  <p>학습 데이터를 만들 때와 요청이 올 때 입력을 서로 다른 함수로 바꾸면 같은 사람이라도 모델에 다른 숫자가 들어가 오류 없이 틀린 점수가 나오므로, 입력을 숫자로 바꾸는 코드는 학습과 서빙이 같은 함수를 씁니다. 아래 코드는 <code>model/two_tower.py</code> 가운데 사용자 쪽 입력을 바꾸고 계산하는 부분입니다.</p>
+  <pre class="lg-code"><span class="lg-k">def encode_user</span>(u):                                   <span class="lg-c"># 사용자 dict → 정수와 실수. 학습과 서빙이 같이 쓴다</span>
+    cat = [_idx(vocab.USER_ID_TYPES, u.get("user_id_type")), …,   <span class="lg-c"># 범주 8개 → 표의 행 번호</span>
+           1 if u.get("is_holiday") else 0]
+    hist = list(u.get("history") or [])[-HIST:]                   <span class="lg-c"># 최근 50건까지</span>
+    vid = [_hash(h["video_id"], VIDEO_HASH) for h in hist]        <span class="lg-c"># 영상 ID → 1~4096 (0 은 빈 칸)</span>
+    act = [_idx(vocab.ACTIONS, h["action"]) + 1 for h in hist]    <span class="lg-c"># PLAY 1, END 2</span>
+    rec = [recency_bucket(int(h.get("age_sec", 0))) + 1 for h in hist]   <span class="lg-c"># 지난 시간 구간</span>
+    …
+
+<span class="lg-k">def user_vec</span>(self, b):
+    steps = torch.cat([self.h_vid(b["vid"]), self.h_act(b["act"]), self.h_rec(b["rec"])], dim=-1)   <span class="lg-c"># (배치, 50, 24)</span>
+    mask = (b["vid"] > 0).float().unsqueeze(-1)
+    pooled = (steps * mask).sum(1) / mask.sum(1).clamp(min=1.0)    <span class="lg-c"># 빈 칸을 뺀 평균 → 24칸</span>
+    x = torch.cat(parts + [pooled, torch.relu(self.u_ext(b["ext"]))], dim=-1)   <span class="lg-c"># 38 + 24 + 16 = 78칸</span>
+    return self.user_tower(x)                                      <span class="lg-c"># (재생용 32칸, 완주용 32칸)</span></pre>
+  <p>코드 마지막 줄의 <code>user_tower</code>는 완전 연결층 두 개(78 → 64 → 64)와 헤드 두 개(64 → 32)로 되어 있고, 헤드는 타워 끝에서 벡터를 내는 마지막 층으로 재생용과 완주용이 따로 있습니다. 아이템 타워의 <code>item_vec</code>도 같은 모양으로 56칸을 받아 재생용 32칸과 완주용 32칸을 냅니다. 층마다 파라미터가 몇 개인지는 아래 펼쳐보기에 나옵니다.</p>
+  <details class="more why"><summary>층마다 펼친 그림 — 파라미터 161,612개가 있는 곳</summary><div>
+  <p>아래 그림은 위 「입력」 그림의 MLP 상자 안을 층마다 펼친 모습으로, 막대 하나는 벡터 하나를, 막대 길이는 칸 수를 나타냅니다. 막대 사이의 사다리꼴은 완전 연결층(Linear)인데 위 막대의 모든 칸을 받아 아래 막대의 칸마다 가중치를 곱해 더합니다. 상자와 사다리꼴에 적힌 파라미터는 학습으로 정해지는 숫자의 개수이며 모델 코드의 층에서 센 값입니다.</p>
+  <div class="qf-fig wide"><svg viewBox="0 0 1200 620" role="img" aria-label="투 타워 신경망의 층. 왼쪽 사용자 타워는 범주 8개를 임베딩 표 8개로 38칸, 시청 기록을 건마다 24칸으로 바꿔 평균한 24칸, 외부 임베딩을 완전 연결층으로 바꾼 16칸을 이어 붙여 78칸을 만들고 완전 연결층과 ReLU를 두 번 거쳐 64칸, 64칸이 됩니다. 오른쪽 아이템 타워는 영상 ID 16칸, 장르와 채널과 길이와 공개일 24칸, 외부 임베딩 16칸을 이어 붙인 56칸에서 같은 두 층을 거쳐 64칸이 됩니다. 두 타워 모두 마지막에 64칸을 32칸으로 바꾸는 헤드가 재생용과 완주용 두 개 있고 검색에는 재생용 벡터 두 개의 내적만 씁니다. 파라미터는 사용자 타워 79,588개, 아이템 타워 82,024개, 합계 161,612개이고 그중 영상 ID 표 두 개가 131,104개입니다."><defs><marker id="qf-mk-ta-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="qf-mk a" d="M0,0 L10,5 L0,10 z"/></marker></defs><text class="qf-tt" x="36" y="26" font-size="16">사용자 타워 — 하린(c07)</text><text class="qf-tt" x="616" y="26" font-size="16">아이템 타워 — doc08(다큐)</text><rect class="qf-cb qf-f ra" x="36" y="40" width="164" height="152"/><text class="qf-tt" x="48" y="64" font-size="15">범주 8개</text><text class="qf-ts" x="48" y="88" font-size="12.5">나이대, 성별, 기기,</text><text class="qf-ts" x="48" y="106" font-size="12.5">플랫폼, 시각, 요일,</text><text class="qf-ts" x="48" y="124" font-size="12.5">ID 종류, 공휴일</text><text class="qf-ta" x="48" y="166" font-size="12.5">임베딩 표 8개 → 38칸</text><text class="qf-tm" x="48" y="184" font-size="12">파라미터 340</text><rect class="qf-cb qf-f ra" x="208" y="40" width="244" height="152"/><text class="qf-tt" x="220" y="64" font-size="15">시청 기록 — 최근 50건까지</text><text class="qf-ta" x="220" y="166" font-size="12.5">건마다 24칸, 빈 칸 빼고 평균</text><text class="qf-tm" x="220" y="184" font-size="12">파라미터 65,600</text><text class="qf-tk" x="220" y="82" font-size="11">ent01 END</text><rect class="qf-bar" x="320" y="74" width="64" height="8"/><rect class="qf-bar soft" x="384" y="74" width="16" height="8"/><rect class="qf-bar" x="400" y="74" width="16" height="8"/><text class="qf-tk" x="220" y="96" font-size="11">ent02 END</text><rect class="qf-bar" x="320" y="88" width="64" height="8"/><rect class="qf-bar soft" x="384" y="88" width="16" height="8"/><rect class="qf-bar" x="400" y="88" width="16" height="8"/><text class="qf-tk" x="220" y="110" font-size="11">ent03 END</text><rect class="qf-bar" x="320" y="102" width="64" height="8"/><rect class="qf-bar soft" x="384" y="102" width="16" height="8"/><rect class="qf-bar" x="400" y="102" width="16" height="8"/><text class="qf-tk" x="220" y="124" font-size="11">dra05 PLAY</text><rect class="qf-bar" x="320" y="116" width="64" height="8"/><rect class="qf-bar soft" x="384" y="116" width="16" height="8"/><rect class="qf-bar" x="400" y="116" width="16" height="8"/><text class="qf-tm" x="220" y="142" font-size="11.5">영상 ID 16 + 행동 4 + 지난 시간 4</text><rect class="qf-cb qf-f ra" x="460" y="40" width="124" height="152"/><text class="qf-tt" x="472" y="64" font-size="15">외부 임베딩</text><text class="qf-tk" x="472" y="88" font-size="11.5">Linear 16 → 16</text><text class="qf-tk" x="472" y="106" font-size="11.5">+ ReLU</text><text class="qf-ts" x="472" y="124" font-size="12.5">지금은 비어 있음</text><text class="qf-ta" x="472" y="166" font-size="12.5">→ 16칸</text><text class="qf-tm" x="472" y="184" font-size="12">파라미터 272</text><rect class="qf-cb qf-f rc" x="616" y="40" width="160" height="152"/><text class="qf-tt" x="628" y="64" font-size="15">영상 ID</text><text class="qf-ts" x="628" y="88" font-size="12.5">doc08 → crc32 해시</text><text class="qf-ts" x="628" y="106" font-size="12.5">→ 2,770번 행</text><text class="qf-ts" x="628" y="124" font-size="12.5">콜드 영상은 0번 행</text><text class="qf-ta" x="628" y="166" font-size="12.5">표 4,097행 × 16칸</text><text class="qf-tm" x="628" y="184" font-size="12">파라미터 65,552</text><rect class="qf-cb qf-f rc" x="784" y="40" width="244" height="152"/><text class="qf-tt" x="796" y="64" font-size="15">범주 4개</text><text class="qf-ts" x="796" y="88" font-size="12.5">장르 8, 채널 8, 길이 4, 공개일 4</text><text class="qf-ts" x="796" y="106" font-size="12.5">채널 표는 513행 × 8칸</text><text class="qf-ta" x="796" y="166" font-size="12.5">임베딩 표 4개 → 24칸</text><text class="qf-tm" x="796" y="184" font-size="12">파라미터 4,232</text><rect class="qf-cb qf-f rc" x="1036" y="40" width="128" height="152"/><text class="qf-tt" x="1048" y="64" font-size="15">외부 임베딩</text><text class="qf-tk" x="1048" y="88" font-size="11.5">Linear 16 → 16</text><text class="qf-tk" x="1048" y="106" font-size="11.5">+ ReLU</text><text class="qf-ts" x="1048" y="124" font-size="12.5">지금은 비어 있음</text><text class="qf-ta" x="1048" y="166" font-size="12.5">→ 16칸</text><text class="qf-tm" x="1048" y="184" font-size="12">파라미터 272</text><rect class="qf-bar" x="42.0" y="200" width="152" height="12"/><rect class="qf-bar" x="282.0" y="200" width="96" height="12"/><rect class="qf-bar" x="490.0" y="200" width="64" height="12"/><rect class="qf-bar c" x="664.0" y="200" width="64" height="12"/><rect class="qf-bar c" x="858.0" y="200" width="96" height="12"/><rect class="qf-bar c" x="1068.0" y="200" width="64" height="12"/><polygon class="qf-fan a" points="42.0,212 194.0,212 306.0,252 154.0,252"/><polygon class="qf-fan a" points="282.0,212 378.0,212 402.0,252 306.0,252"/><polygon class="qf-fan a" points="490.0,212 554.0,212 466.0,252 402.0,252"/><polygon class="qf-fan c" points="664.0,212 728.0,212 842.0,252 778.0,252"/><polygon class="qf-fan c" points="858.0,212 954.0,212 938.0,252 842.0,252"/><polygon class="qf-fan c" points="1068.0,212 1132.0,212 1002.0,252 938.0,252"/><rect class="qf-bar" x="154.0" y="252" width="152" height="22"/><text class="qf-num-t" x="230.0" y="267.5" font-size="12.5" text-anchor="middle">38</text><rect class="qf-bar" x="306.0" y="252" width="96" height="22"/><text class="qf-num-t" x="354.0" y="267.5" font-size="12.5" text-anchor="middle">24</text><rect class="qf-bar" x="402.0" y="252" width="64" height="22"/><text class="qf-num-t" x="434.0" y="267.5" font-size="12.5" text-anchor="middle">16</text><path class="qf-sep" d="M306.0,252 V274"/><path class="qf-sep" d="M402.0,252 V274"/><rect class="qf-bar c" x="778.0" y="252" width="64" height="22"/><text class="qf-num-t" x="810.0" y="267.5" font-size="12.5" text-anchor="middle">16</text><rect class="qf-bar c" x="842.0" y="252" width="96" height="22"/><text class="qf-num-t" x="890.0" y="267.5" font-size="12.5" text-anchor="middle">24</text><rect class="qf-bar c" x="938.0" y="252" width="64" height="22"/><text class="qf-num-t" x="970.0" y="267.5" font-size="12.5" text-anchor="middle">16</text><path class="qf-sep" d="M842.0,252 V274"/><path class="qf-sep" d="M938.0,252 V274"/><text class="qf-ts" x="130" y="268" font-size="12.5" text-anchor="end">이어 붙이기</text><text class="qf-ts" x="1066" y="268" font-size="12.5">이어 붙이기</text><polygon class="qf-fan a" points="154.0,274 466.0,274 438,320 182,320"/><text class="qf-tk" x="310" y="294" font-size="12" text-anchor="middle">Linear 78 → 64 + ReLU</text><text class="qf-ts" x="310" y="311" font-size="12" text-anchor="middle">파라미터 5,056</text><rect class="qf-bar" x="182" y="320" width="256" height="22"/><text class="qf-num-t" x="310.0" y="335.5" font-size="12.5" text-anchor="middle">64</text><polygon class="qf-fan a" points="182,342 438,342 438,388 182,388"/><text class="qf-tk" x="310" y="362" font-size="12" text-anchor="middle">Linear 64 → 64 + ReLU</text><text class="qf-ts" x="310" y="379" font-size="12" text-anchor="middle">파라미터 4,160</text><rect class="qf-bar" x="182" y="388" width="256" height="22"/><text class="qf-num-t" x="310.0" y="403.5" font-size="12.5" text-anchor="middle">64</text><polygon class="qf-fan a" points="182,410 438,410 458,456 330,456"/><polygon class="qf-fan off" points="182,410 438,410 290,456 162,456"/><rect class="qf-bar" x="330" y="456" width="128" height="22"/><text class="qf-num-t" x="394.0" y="471.5" font-size="12.5" text-anchor="middle">32</text><rect class="qf-bar off" x="162" y="456" width="128" height="22"/><text class="qf-tm" x="226" y="471.5" font-size="12.5" text-anchor="middle">32</text><text class="qf-tt" x="394.0" y="498" font-size="13" text-anchor="middle">재생용 헤드</text><text class="qf-ta" x="394.0" y="516" font-size="12.5" text-anchor="middle">사용자 벡터 32칸</text><text class="qf-tm" x="226.0" y="498" font-size="13" text-anchor="middle">완주용 헤드</text><text class="qf-tm" x="226.0" y="516" font-size="12.5" text-anchor="middle">검색에는 안 씀</text><polygon class="qf-fan c" points="778.0,274 1002.0,274 1018,320 762,320"/><text class="qf-tk" x="890" y="294" font-size="12" text-anchor="middle">Linear 56 → 64 + ReLU</text><text class="qf-ts" x="890" y="311" font-size="12" text-anchor="middle">파라미터 3,648</text><rect class="qf-bar c" x="762" y="320" width="256" height="22"/><text class="qf-num-t" x="890.0" y="335.5" font-size="12.5" text-anchor="middle">64</text><polygon class="qf-fan c" points="762,342 1018,342 1018,388 762,388"/><text class="qf-tk" x="890" y="362" font-size="12" text-anchor="middle">Linear 64 → 64 + ReLU</text><text class="qf-ts" x="890" y="379" font-size="12" text-anchor="middle">파라미터 4,160</text><rect class="qf-bar c" x="762" y="388" width="256" height="22"/><text class="qf-num-t" x="890.0" y="403.5" font-size="12.5" text-anchor="middle">64</text><polygon class="qf-fan c" points="762,410 1018,410 870,456 742,456"/><polygon class="qf-fan off" points="762,410 1018,410 1038,456 910,456"/><rect class="qf-bar c" x="742" y="456" width="128" height="22"/><text class="qf-num-t" x="806.0" y="471.5" font-size="12.5" text-anchor="middle">32</text><rect class="qf-bar off" x="910" y="456" width="128" height="22"/><text class="qf-tm" x="974" y="471.5" font-size="12.5" text-anchor="middle">32</text><text class="qf-tt" x="806.0" y="498" font-size="13" text-anchor="middle">재생용 헤드</text><text class="qf-ta" x="806.0" y="516" font-size="12.5" text-anchor="middle">영상 벡터 32칸</text><text class="qf-tm" x="974.0" y="498" font-size="13" text-anchor="middle">완주용 헤드</text><text class="qf-tm" x="974.0" y="516" font-size="12.5" text-anchor="middle">검색에는 안 씀</text><path class="qf-axis" fill="none" d="M146,278 H140 V410 H146"/><text class="qf-tt" x="130" y="342.0" font-size="15" text-anchor="end">MLP</text><text class="qf-tm" x="130" y="361.0" font-size="12" text-anchor="end">9,216개</text><path class="qf-axis" fill="none" d="M146,416 H140 V478 H146"/><text class="qf-tt" x="130" y="445.0" font-size="15" text-anchor="end">헤드</text><text class="qf-tm" x="130" y="464.0" font-size="12" text-anchor="end">2,080개씩</text><path class="qf-axis" fill="none" d="M1050,278 H1056 V410 H1050"/><text class="qf-tt" x="1066" y="342.0" font-size="15">MLP</text><text class="qf-tm" x="1066" y="361.0" font-size="12">7,808개</text><path class="qf-axis" fill="none" d="M1050,416 H1056 V478 H1050"/><text class="qf-tt" x="1066" y="445.0" font-size="15">헤드</text><text class="qf-tm" x="1066" y="464.0" font-size="12">2,080개씩</text><path class="qf-ln a" d="M394.0,526 V572 H536" marker-end="url(#qf-mk-ta-a)"/><path class="qf-ln a" d="M806.0,526 V572 H676" marker-end="url(#qf-mk-ta-a)"/><polygon class="qf-cb qf-t rb" points="540,542 552,530 672,530 660,542"/><polygon class="qf-cb qf-s rb" points="660,542 672,530 672,590 660,602"/><rect class="qf-cb qf-f rb" x="540" y="542" width="120" height="60"/><text class="qf-tt" x="552" y="566" font-size="15">내적</text><text class="qf-ts" x="552" y="590" font-size="12.5">→ 점수</text></svg></div>
+  <p class="qf-cap">그림의 왼쪽은 사용자 타워, 오른쪽은 아이템 타워이며 막대 안의 숫자는 칸 수를 나타냅니다. 입력 상자와 사다리꼴에 적힌 파라미터에 그림 양옆 괄호의 헤드 파라미터(타워마다 2,080개씩 2개)까지 더하면 사용자 타워 79,588개, 아이템 타워 82,024개로 합계 161,612개입니다. 점선으로 그린 헤드는 이 검색 모델이 학습하지도 쓰지도 않는 완주용 헤드입니다.</p>
+  <ul class="qf-list">
+      <li><b>임베딩 표</b>: 나이대, 장르처럼 정해진 목록에서 고르는 값(범주 값)과 영상 ID를 벡터로 바꾸는 표로, 값마다 행이 하나씩 있고 행 안의 숫자는 학습하면서 정해집니다. 영상 ID는 crc32 해시로 1~4,096번 행 가운데 하나에 넣고 0번 행은 빈 값에 쓰기 때문에 표 크기는 4,097행 × 16칸이며, doc08은 그중 2,770번 행을 씁니다.</li>
+      <li><b>시청 기록 평균</b>: 하린의 시청 4건을 한 건마다 24칸(영상 ID 16, 행동 4, 지난 시간 4)으로 바꾼 뒤 빈 칸을 뺀 나머지로 평균을 냅니다(masked mean pooling). 기록이 1건이어도 50건이어도 결과는 24칸이라서 다음 층의 크기가 달라지지 않습니다.</li>
+      <li><b>이어 붙이기</b>: 입력 벡터 여러 개를 옆으로 이어 벡터 하나로 만드는 단계(concat)로, 사용자 쪽은 38 + 24 + 16 = 78칸, 영상 쪽은 16 + 24 + 16 = 56칸이 됩니다.</li>
+      <li><b>MLP</b>: 완전 연결층 2개를 쌓아 만든 부분입니다. 그중 78칸을 64칸으로 바꾸는 층에서는 출력 64칸 하나하나가 입력 78칸에 가중치를 곱해 더한 뒤 편향을 더하므로 파라미터가 78 × 64 + 64 = 5,056개입니다. 각 층 뒤에는 ReLU(음수를 0으로 바꾸는 함수)가 붙는데, 이 함수가 없으면 층을 몇 개 쌓아도 완전 연결층 하나와 같은 계산이 됩니다.</li>
+      <li><b>헤드</b>: 마지막 64칸을 32칸으로 바꾸는 완전 연결층으로 재생용과 완주용 두 개가 있습니다. 이 검색 모델(<code>retrieval_tt</code>)은 재생용 벡터만 학습해 벡터 DB에 넣고, 완주용은 같은 구조를 쓰는 <a href="lab-pipeline-contract.html">모델 API 스펙</a> 페이지의 <code>two_tower</code>가 완주 확률(p_complete)을 낼 때 씁니다.</li>
+      <li><b>파라미터가 몰린 곳</b>: 영상 ID 표 두 개(사용자 쪽 시청 기록용과 영상 쪽)가 각각 65,552개, 합쳐서 131,104개로 전체의 81%를 차지하며 MLP 두 개는 합쳐 17,024개(10.5%)입니다. 두 표는 같은 영상 ID를 받지만 학습은 따로 합니다. 이 랩은 영상 ID를 4,096행에 해시해 표 크기를 고정했지만, 영상마다 행을 하나씩 두면 표가 영상 수만큼 커지기 때문에 추천 모델에서는 층보다 ID 임베딩 표가 메모리를 더 쓰는 경우가 많습니다.</li>
+    </ul>
+  </div></details>
+</section>
+
+<section class="panel" id="sec-hist">
+  <h2>시청 기록과 임베딩 표 <span class="no">영상 ID 목록이 사용자 벡터가 되고 학습에서 고쳐지는 순서</span></h2>
+  <p class="say lead"><b>사용자 타워에 넣는 시청 기록의 임베딩 값은 밖의 저장소에서 가져오지 않고 모델 안에 있는 임베딩 표에서 꺼냅니다.</b> 이 랩의 두 투 타워는 모두 시청 기록을 사용자 타워의 입력으로 쓰는데, 사용자가 본 영상 목록을 이렇게 넣는다고 하면 「영상 ID를 어떻게 숫자로 바꾸고 그 임베딩 값은 어디서 가져오나」가 헷갈립니다. 계산 순서는 영상 ID마다 임베딩 표에서 행을 하나씩 꺼내 평균으로 벡터 하나를 만들고 그 벡터를 다른 피처와 이어 붙여 MLP에 넣는 식입니다. 임베딩 값은 모델 가중치의 일부라서 모델 파일 안에 들어 있고 학습할 때 MLP와 함께 고쳐집니다.</p>
+  <p>사람마다 길이가 다른 목록을 벡터 하나로 줄이는 계산을 풀링(pooling)이라고 하며 그중 평균으로 줄이는 방법을 mean pooling이라고 합니다. 하린의 시청 기록은 4건이고 유진의 시청 기록은 14줄로 길이가 다르지만, 평균을 거치면 둘 다 24칸이 되어 MLP에 들어가는 벡터의 길이가 같아집니다. 아래 그림에서는 후보 검색 모델 v2의 값으로 하린의 시청 기록 4건이 사용자 벡터가 되고 후보 doc08과 내적되기까지를 따라갑니다.</p>
+  <div class="lg-fig" id="tf8"></div>
+  <p class="lg-cap">위 줄은 사용자 타워를, 아래 줄은 아이템 타워를 따라가며 그림 속 숫자는 후보 검색 모델 v2의 모델 파일에서 꺼낸 값입니다. 벡터는 앞 세 칸만 적었고 회색 점선은 학습할 때만 있는 길입니다.</p>
+  <div class="tw stack"><table class="read lg-w2">
+    <thead><tr><th>순서</th><th>하는 일</th><th>하린의 실제 값</th></tr></thead>
+    <tbody>
+      <tr><td><b>1 행 번호</b></td><td data-label="하는 일">영상 ID를 crc32로 해시해 1~4,096 가운데 한 번호로 바꾸며 0번은 빈 항목에 씁니다</td><td data-label="하린의 실제 값">ent01 → 2,390, ent02 → 2,288, ent03 → 2,170, dra05 → 3,393</td></tr>
+      <tr><td><b>2 행 꺼내기</b></td><td data-label="하는 일">사용자 타워의 영상 ID 표(<code>h_vid</code>, 4,097행 × 16칸)에서 그 번호의 행을 꺼내고, 행동 표(3행 × 4칸)와 지난 시간 표(9행 × 4칸)에서도 한 행씩 꺼내 이어 붙이면 항목마다 24칸이 됩니다</td><td data-label="하린의 실제 값">ent01 행의 앞 세 칸은 [-0.828, -0.489, 0.025]. 행동 칸의 첫 칸은 END가 0.767, PLAY가 -0.272</td></tr>
+      <tr><td><b>3 평균</b></td><td data-label="하는 일">항목 4개의 24칸을 같은 칸끼리 평균하되 빈 항목은 평균에서 뺍니다</td><td data-label="하린의 실제 값">첫 칸 (-0.828 - 0.004 + 1.848 + 0.296) ÷ 4 = 0.328</td></tr>
+      <tr><td><b>4 MLP</b></td><td data-label="하는 일">범주 38칸과 평균 24칸, 외부 임베딩 16칸을 이어 붙인 78칸이 완전 연결층 78 → 64 → 64를 거쳐 재생용 헤드 64 → 32를 지납니다</td><td data-label="하린의 실제 값">사용자 벡터 [0.034, -0.187, 0.053, …] 32칸</td></tr>
+      <tr><td><b>5 내적</b></td><td data-label="하는 일">후보 영상의 벡터는 아이템 타워가 자기 임베딩 표(<code>i_vid</code>)와 MLP로 따로 만들고 이 벡터를 사용자 벡터와 내적합니다</td><td data-label="하린의 실제 값">doc08 [0.957, 0.011, 0.801, …], 내적 1.39</td></tr>
+    </tbody>
+  </table></div>
+  <p class="hint"><b>표 읽는 법</b>: 1번부터 4번까지 후보 영상이 한 번도 쓰이지 않는 데서 보듯 사용자 벡터는 후보가 무엇인지 모른 채 계산되므로, 한 번 계산한 벡터를 494편 모두와 내적할 수 있습니다. 3번의 0.328은 아래 「시청 기록 평균 계산」에 있는 단추로 다시 계산합니다.</p>
+  <h3>임베딩 값이 있는 곳</h3>
+  <p>임베딩 표는 모델 가중치의 일부라서 MLP의 가중치와 함께 모델 파일(<code>model.pt</code>)에 저장되고, 모델 서버가 모델을 올릴 때 메모리에 같이 올라옵니다. 요청이 들어오면 피처 Redis에서 읽어 오는 값은 하린이 본 영상의 ID 목록(ent01, ent02, ent03, dra05)과 행동, 시각뿐이며, 그 ID를 16칸 벡터로 바꾸는 일은 모델 서버 안에서 표의 행을 찾는 조회(lookup)로 끝납니다. 표의 숫자는 처음에 무작위로 채워 두고 학습하면서 고칩니다.</p>
+  <p>이 랩에는 영상 ID 표가 2개 있는데, 사용자 타워의 <code>h_vid</code>는 시청 기록에 나온 영상을, 아이템 타워의 <code>i_vid</code>는 후보 영상을 받으며 두 표는 따로 학습합니다. 그래서 같은 ent01의 2,390번 행 값이 <code>h_vid</code>에서는 [-0.828, -0.489, 0.025, …], <code>i_vid</code>에서는 [0.333, 1.479, 1.003, …]로 서로 다릅니다. 두 타워가 표 하나를 같이 쓰도록 만들 수도 있지만 이는 설계에서 고르는 사항이지 필수 조건은 아닙니다. 두 타워는 내적한 점수로 함께 학습했으므로 표를 따로 두더라도 사용자 벡터와 영상 벡터를 서로 내적할 수 있습니다. YouTube의 후보 생성 모델 논문도 입력에 쓰는 영상 임베딩과 출력에 쓰는 영상 임베딩을 따로 둔 구조를 설명합니다(Covington 외, 2016).</p>
+  <p class="hint">영상이 늘어날수록 표가 커지는 문제와 이 랩이 영상 ID를 4,096행에 해시해 표 크기를 고정한 방법은 위 「입력」 절의 펼쳐보기 「층마다 펼친 그림」에서 다룹니다. 해시를 쓰면 서로 다른 영상 2편이 같은 행을 쓰게 될 수도 있습니다.</p>
+  <h3>시청 기록 평균 계산</h3>
+  <p>평균이 어떤 숫자를 만드는지 확인하는 아래 단추는 항목 4건이 24칸 하나로 줄어드는지와 그 계산에 후보 영상이 들어가지 않는지, 두 가지를 숫자로 보여 줍니다. 표에 나오는 행의 값은 후보 검색 모델 v2의 모델 파일에서 꺼내 이 페이지에 적어 둔 값인데, 랩의 API에 임베딩 표의 행을 돌려주는 엔드포인트가 없기 때문에 모델의 행을 다시 받아 오지는 못합니다. 그 대신 단추가 추천 API의 검색 확인용 경로(<code>GET /retrieval/search</code>)에서 기록한 응답을 읽어 그 응답의 색인 버전과 하린의 사용자 벡터가 값을 꺼낸 때와 같은지 비교하며, 저장소의 값은 바꾸지 않습니다.</p>
+  <ol class="howto">
+    <li><b>하린의 시청 기록 평균</b> 하린의 시청 기록 4건에서 항목마다 24칸을 꺼내 같은 칸끼리 평균을 냅니다. <span class="see">항목마다 영상 ID 표의 행 번호와 영상 ID 칸의 앞 세 칸, 행동 칸과 지난 시간 칸의 첫 칸이 표로 나오고 맨 아래 행에는 평균이 나옵니다. 표 위에는 기록할 때의 모델이 이 값을 꺼낸 모델과 같은지가 표시됩니다.</span></li>
+  </ol>
+  <div class="ctl"><button class="btn" id="tt-pool" type="button">하린의 시청 기록 평균</button></div>
+  <div class="res" id="tt-pool-res"><span class="k">단추를 누르면 결과가 여기에 나옵니다.</span></div>
+  <p class="hint"><b>결과 읽는 법</b>: 평균 행의 「영상 ID 칸 1」에 나오는 0.328은 위 네 행의 값을 더해 4로 나눈 값입니다. 행동 칸에서는 END 세 건이 같은 행(0.767)을, PLAY 한 건이 다른 행(-0.272)을 쓰기 때문에 평균이 0.507이 됩니다. 지난 시간 칸은 네 건이 모두 1시간 안의 같은 구간이라 평균도 그 값(-0.258)과 같습니다. 「모델이 계산한 평균과의 차이」가 0.00001 이하라면 브라우저에서 낸 평균과 모델 안의 mean pooling이 같은 계산이라는 뜻입니다. 머리 줄에 「다른 모델」이 나오면 후보 검색 모델을 다시 학습한 상태이며 표의 값은 v2 때의 값입니다.</p>
+  <h3>학습에서 고쳐지는 행</h3>
+  <p>학습할 때는 위 순서의 끝에 손실이 붙는데, 하린의 학습 행 4(양성 dra05, 시청 기록 ent01, ent02, ent03)에서는 사용자 벡터와 dra05의 영상 벡터를 내적한 점수가 음성 영상과의 점수보다 커지도록 손실을 계산합니다(아래 「학습」 절의 in-batch softmax). 역전파(backpropagation)는 이 손실을 줄이려면 가중치마다 어느 방향으로 얼마나 고쳐야 하는지를 출력에서 입력 쪽으로 거슬러 올라가며 계산하는 방법이고, 그렇게 계산한 값을 기울기(gradient)라고 부릅니다. 손실은 내적에서, 내적은 두 타워의 출력에서 나왔으므로 기울기는 두 타워의 MLP를 지나 임베딩 표까지 내려갑니다. 이때 기울기를 받는 임베딩 표의 행은 그 학습 행이 꺼낸 행으로 한정됩니다.</p>
+  <p>후보 검색 모델 v2의 사본에 이 학습 행 하나와 무작위 음성 128편을 넣고 손실을 한 번 계산해 보면, 사용자 타워의 영상 ID 표 4,097행 가운데 기울기가 0이 아닌 행은 ent01, ent02, ent03의 3행(2,390번, 2,288번, 2,170번)뿐입니다. 아이템 타워의 영상 ID 표에서는 양성 dra05의 행에 더해 음성으로 뽑힌 영상 가운데 영상 ID 칸을 쓰는 11편의 행까지, 모두 12행이 기울기를 받습니다. 이어서 학습 코드와 같은 설정(Adam, 학습률 0.003)으로 가중치를 한 번 고치면 하린의 사용자 벡터와 dra05의 내적이 0.833에서 0.880으로 커집니다.</p>
+  <p>여기서 「ent01, ent02, ent03의 임베딩이 dra05의 임베딩과 가까워진다」고 이해하면 잘못입니다. 손실이 계산에 쓰는 값은 MLP를 거친 사용자 벡터와 아이템 타워를 거친 영상 벡터의 내적입니다. 세 영상의 행은 이 세 편을 본 사용자의 벡터와 dra05의 영상 벡터의 내적이 커지는 쪽으로 고쳐질 뿐 그 행들이 dra05의 행과 비슷한 숫자로 바뀌지는 않습니다. 이 랩은 시청 기록의 표(<code>h_vid</code>)와 후보 영상의 표(<code>i_vid</code>)를 따로 두기 때문에 두 행을 서로 비교할 수도 없습니다.</p>
+  <p>YouTube의 후보 생성 모델 논문에 적힌 방법도 이와 같습니다. 이 논문은 시청한 영상 ID의 임베딩을 평균해 고정 길이 벡터로 만들었으며 합이나 칸마다의 최댓값보다 평균이 나았다고 했습니다. 또 임베딩은 다른 가중치와 함께 역전파로 학습한다고 밝혔습니다(Covington 외, 2016).</p>
+</section>
+
+<section class="panel" id="sec-din">
+  <h2>평균과 target attention <span class="no">후보를 보지 않는 풀링과 후보마다 다시 계산하는 풀링</span></h2>
+  <p class="say lead"><b>사용자 벡터 하나로 수많은 영상을 검색하는 투 타워는 사용자 타워에 DIN 같은 target attention을 쓰지 않습니다.</b> target attention은 시청 기록을 줄일 때 후보 영상과 비교해 항목마다 다른 가중치를 주는 풀링이며 Alibaba의 광고 클릭률 모델인 DIN(Deep Interest Network)이 이 방법을 씁니다. 이렇게 후보마다 가중치가 달라지면 사용자 쪽 계산도 후보 수만큼 다시 해야 하므로 벡터 하나로 검색하는 투 타워의 구조와 맞지 않습니다. 그래서 후보 검색에서는 평균처럼 후보를 보지 않는 풀링을 쓰며 target attention은 후보가 수십, 수백 편으로 줄어든 뒤의 랭킹 단계에서 씁니다.</p>
+  <p>평균과 target attention은 둘 다 임베딩 표에서 꺼낸 행을 입력으로 받으며 영상 ID를 벡터로 바꾸는 임베딩 층은 투 타워와 랭킹 모델 어느 쪽에도 필요합니다. 두 방법은 꺼낸 행들을 줄일 때 후보를 보느냐 안 보느냐만 다릅니다.</p>
+  <div class="lg-fig" id="tf9"></div>
+  <p class="lg-cap">왼쪽이 이 랩의 사용자 타워가 쓰는 평균, 오른쪽이 target attention이고 막대는 하린의 시청 기록 4건이 각각 받는 가중치를 나타냅니다. 오른쪽에서는 후보가 ent06인 경우와 dra07인 경우의 막대가 서로 다릅니다.</p>
+  <div class="tw stack"><table class="read lg-w2">
+    <thead><tr><th>항목</th><th>평균, self-attention pooling</th><th>target attention</th></tr></thead>
+    <tbody>
+      <tr><td><b>보는 것</b></td><td data-label="평균, self-attention pooling">시청 기록만 보고 후보는 보지 않습니다. 평균은 항목마다 같은 가중치를 주므로 하린의 시청 기록 4건은 0.25씩 받고, self-attention pooling은 시청 기록의 항목끼리 비교해 가중치를 정합니다</td><td data-label="target attention">시청 기록과 후보 영상을 함께 보면서 후보와 관련 있는 항목에 큰 가중치를 줍니다</td></tr>
+      <tr><td><b>계산 횟수</b></td><td data-label="평균, self-attention pooling">요청마다 사용자 쪽 계산을 1번 하고 그렇게 만든 하린의 사용자 벡터 하나로 494편을 검색합니다</td><td data-label="target attention">후보마다 사용자 쪽 계산을 1번씩 하므로 하린이 완주한 3편을 뺀 후보 491편이면 491번, 후보 검색이 고른 30편이면 30번입니다</td></tr>
+      <tr><td><b>벡터 색인</b></td><td data-label="평균, self-attention pooling">영상 벡터를 미리 계산해 벡터 DB에 넣어 두고 사용자 벡터로 검색하는 벡터 색인을 쓸 수 있습니다</td><td data-label="target attention">풀링 결과가 후보마다 달라 검색에 보낼 사용자 벡터를 하나로 정할 수 없으므로 벡터 색인을 쓸 수 없습니다</td></tr>
+      <tr><td><b>쓰는 단계</b></td><td data-label="평균, self-attention pooling">후보 검색과 사전 랭킹의 투 타워</td><td data-label="target attention">후보가 수십, 수백 편인 랭킹 모델. Alibaba 디스플레이 광고에서 랭킹 단계를 맡는 모델이 DIN입니다</td></tr>
+      <tr><td><b>이 랩</b></td><td data-label="평균, self-attention pooling">평균은 <code>retrieval_tt</code>와 <code>two_tower</code>가 쓰고 self-attention pooling은 <code>rank_blocks</code>가 씁니다</td><td data-label="target attention">이 방법을 쓰는 모델은 없으며 아래 단추가 단순화한 계산으로 그 가중치를 보여 줍니다</td></tr>
+    </tbody>
+  </table></div>
+  <p class="hint"><b>표 읽는 법</b>: 「보는 것」 행에 따라 나머지 행이 정해집니다. 후보를 보지 않는 방법은 사용자 쪽 계산이 1번으로 끝나 벡터 색인을 쓸 수 있지만, 후보를 보는 방법은 후보 수만큼 계산해야 하므로 후보가 적은 단계에서만 쓸 수 있습니다.</p>
+  <p>시청 기록의 항목끼리만 비교하는 self-attention pooling 같은 방법은 후보를 보지 않으므로 평균처럼 사용자 타워에 쓸 수 있습니다. 이 랩에서 이 방법을 쓰는 모델은 <code>rank_blocks</code>이며 학습된 가중치는 모델 학습과 배포 페이지의 <a href="lab-pipeline-training.html#sec-blocks">랭킹 모델의 구조 블록</a> 절에서 볼 수 있습니다. DIN 논문(Zhou 외, 2018)은 기존 모델이 사용자 행동 기록의 임베딩을 합이나 평균으로 줄여서 후보 광고가 무엇이든 같은 사용자 벡터를 쓴다고 적고, 후보 광고에 따라 사용자 벡터가 달라지게 만든 점을 DIN의 차이로 설명합니다.</p>
+  <h3>후보에 따라 달라지는 가중치</h3>
+  <p>하린의 시청 기록 4건을 두고 후보를 바꿔 보면 평균은 후보를 보지 않으니 후보가 무엇이든 네 항목이 0.25씩 나눠 받고, target attention은 후보와 가까운 항목 쪽으로 가중치를 몰아 줍니다. 후보로 쓰는 세 편은 하린의 후보 검색 결과 위 10편에서 고른 다큐 doc08(1위), 예능 ent06(5위), 드라마 dra07(10위)입니다.</p>
+  <p class="hint"><b>이 단추의 전제</b>: 이 랩에는 target attention을 쓰는 모델이 없으므로 단추는 벡터 DB에 색인된 영상 벡터(후보 검색 모델 v2의 아이템 타워가 낸 32칸)를 가져다 가중치를 계산합니다. 시청 기록의 영상마다 후보 영상과의 코사인 유사도를 구하고 그 값을 온도 0.1로 나눈 뒤 softmax를 적용하면 가중치가 됩니다. 코사인 유사도는 두 벡터의 내적을 두 벡터의 길이로 나눈 값으로 두 벡터의 방향이 같을수록 1에 가까워집니다. 내적을 그대로 쓰면 벡터가 가장 긴 ent03이 어느 후보에서나 가중치를 거의 다 가져가므로 길이로 나눈 값을 썼습니다. 실제 DIN에서는 사용자 행동 기록 항목의 임베딩과 후보 광고의 임베딩을 입력으로 받는 작은 신경망(activation unit)이 학습으로 가중치를 정하며 softmax로 합을 1로 맞추지도 않습니다(Zhou 외, 2018). 이 단추는 후보가 바뀌면 가중치도 따라 바뀐다는 구조만 보여 줍니다.</p>
+  <ol class="howto">
+    <li><b>후보 doc08, 후보 ent06, 후보 dra07</b> 누른 단추의 영상을 후보로 두고 하린의 시청 기록 4건이 각각 받는 가중치를 계산합니다. <span class="see">위쪽 막대 4개는 평균의 가중치이고 아래쪽 막대 4개는 target attention의 가중치입니다. 다른 후보를 누르면 위쪽 막대는 그대로 있고 아래쪽 막대만 달라집니다. 맨 아래 줄에는 사용자 쪽 계산 횟수가 표시됩니다.</span></li>
+  </ol>
+  <div class="ctl"><button class="btn" type="button" data-cand="doc08">후보 doc08 (다큐)</button><button class="btn" type="button" data-cand="ent06">후보 ent06 (예능)</button><button class="btn" type="button" data-cand="dra07">후보 dra07 (드라마)</button></div>
+  <div class="res" id="tt-at-res"><span class="k">단추를 누르면 결과가 여기에 나옵니다.</span></div>
+  <p class="hint"><b>결과 읽는 법</b>: 후보가 예능 ent06일 때는 장르, 길이, 공개 시기가 같은 예능 ent03이 0.753을 받고 후보가 드라마 dra07일 때는 장르, 채널, 길이가 같은 드라마 dra05가 0.850을 받습니다. 후보가 다큐 doc08이면 시청 기록에 다큐가 없으므로 ent03(0.438)과 dra05(0.517)가 가중치를 나눠 받습니다. 이처럼 가중치가 후보마다 다르면 그 가중치로 줄인 벡터도 후보마다 달라지고 그 뒤의 MLP도 후보마다 다시 계산해야 합니다. 평균의 막대는 세 후보 모두에서 0.25 그대로이므로 한 번 계산한 사용자 벡터를 모든 후보에 씁니다.</p>
+</section>
+
+<section class="panel" id="sec-label">
+  <h2>레이블과 학습 데이터 <span class="no">양성만 있는 후보 검색, 노출마다 0과 1이 있는 점수 모델</span></h2>
+  <p class="say lead"><b>후보 검색 모델과 점수 모델은 맞히려는 것이 달라서 레이블도 다릅니다.</b> 후보 검색 모델은 「이 사용자가 다음에 틀 영상」을 맞히는 모델이라 실제로 튼 영상만 양성으로 쓰고, 점수 모델은 「보여 준 영상을 틀까」를 맞히는 모델이라 노출마다 틀었으면 1, 안 틀었으면 0을 레이블로 붙입니다.</p>
+  <h3>후보 검색 모델 — 첫 PLAY가 양성</h3>
+  <p>양성(positive)이란 「이 사용자는 이 영상을 원했다」는 뜻으로 쓰는 학습 행이며, 후보 검색 모델은 사용자와 영상마다 첫 PLAY 하나를 양성으로 씁니다. 학습 데이터는 레이크 play_events의 모든 파티션을 event_id로 중복 제거해 읽고 카탈로그 스냅숏(11월 10일)에 있는 영상만 남겨 만든 557행입니다. 각 행의 사용자 입력은 그 PLAY 시각 전에 있었던 그 사용자의 이벤트만으로 만들며, 레이블 시각 전의 값만 쓰는 이 규칙을 point-in-time이라고 부릅니다. 이 규칙을 어기면 레이블 뒤의 시청이 학습 데이터에 섞여 들어가 서빙에서는 재현되지 않는 점수를 배우게 됩니다(피처와 학습 데이터 페이지의 학습-서빙 불일치 절).</p>
+  <div class="lg-fig" id="tf2"></div>
+  <p class="lg-cap">하린의 이벤트 8건에서 학습 행 4개가 나옵니다. 위 줄에는 11월 10일 10:48:16부터 3분 동안 일어난 이벤트가 놓이고 아래 학습 행에서는 빨간 점이 양성 PLAY, 그 왼쪽 칸들이 그 순간까지 있었던 시청 기록입니다.</p>
+  <div class="tw"><table class="read lg-w2">
+    <thead><tr><th>행</th><th>양성 영상과 PLAY 시각<br><small>한국 시각, 11월 10일</small></th><th>사용자 입력의 시청 기록<br><small>그 PLAY 시각 전의 이벤트만</small></th></tr></thead>
+    <tbody>
+      <tr><td>1</td><td>ent01, 10:48:16</td><td>없습니다. 입력에는 범주 값만 남고 시청 기록 칸은 0입니다</td></tr>
+      <tr><td>2</td><td>ent02, 10:49:11</td><td>ent01 END</td></tr>
+      <tr><td>3</td><td>ent03, 10:49:50</td><td>ent01 END, ent02 END</td></tr>
+      <tr><td>4</td><td>dra05, 10:50:37</td><td>ent01 END, ent02 END, ent03 END</td></tr>
+    </tbody>
+  </table></div>
+  <p class="hint"><b>표 읽는 법</b>: 아래 행으로 갈수록 시청 기록이 한 건씩 늘어납니다. 학습 행마다 그 순간까지의 기록만 들어 있으므로 하린의 요청이 그 시각에 왔다면 서빙도 같은 입력을 만듭니다. 넷째 행의 dra05는 PAUSE(10:51:18)로 끝나 완주하지 않았지만 PLAY가 있으므로 양성으로 셉니다.</p>
+  <p>음성(negative)은 데이터에 들어 있지 않습니다. 「하린이 doc08을 안 봤다」는 기록이 남지 않을뿐더러 doc08이 하린의 화면에 나간 적도 없으니 하린이 싫어서 안 봤다고 판단할 근거도 없습니다. 그래서 후보 검색 모델은 학습하는 동안 같은 배치에 든 다른 행의 영상을 음성으로 삼습니다(다음 절).</p>
+  <p>후보 검색의 결과는 음성을 무엇으로 정하느냐에 따라 크게 달라집니다. Facebook 검색의 임베딩 검색 논문에 따르면 노출됐지만 클릭하지 않은 문서를 음성으로 쓴 모델은 무작위로 뽑은 문서를 음성으로 쓴 모델보다 재현율이 크게 낮았고, 사람 검색 모델에서는 절대값으로 55% 떨어졌습니다. 논문은 노출됐지만 클릭하지 않은 문서가 질의와 몇 가지가 이미 맞는 어려운 음성인 반면 색인에 든 문서 대부분은 질의와 전혀 맞지 않는 쉬운 음성이라서, 음성을 전부 어려운 것으로 채우면 학습 데이터가 실제 검색과 달라진다고 설명합니다. 논문이 내린 결론은 무작위 음성과 어려운 음성을 섞어 쓰는 것이며 이 랩이 무작위 음성 128편을 두는 이유도 같습니다.</p>
+  <p>아래 코드는 양성을 고르는 부분으로 <code>app/retrieval.py</code>에 들어 있고 학습 스크립트, 인덱서, 추천 API가 함께 씁니다.</p>
+  <pre class="lg-code"><span class="lg-k">def build_examples</span>(events, catalog_ids):
+    first = {}
+    for e in events:
+        if e["action"] != "PLAY" or e["video_id"] not in catalog_ids:   <span class="lg-c"># PLAY 이고 카탈로그에 있는 영상만</span>
+            continue
+        key = (e["user_id"], e["video_id"])
+        if key not in first or int(e["ts"]) &lt; first[key]:
+            first[key] = int(e["ts"])                                   <span class="lg-c"># 사용자와 영상마다 첫 PLAY</span>
+    return sorted(((u, v, ts) for (u, v), ts in first.items()), key=lambda x: (x[2], x[0], x[1]))
+
+<span class="lg-k">def history_from_events</span>(events, before_ts):                      <span class="lg-c"># 양성 시각 전의 이벤트만 (point-in-time)</span>
+    for e in events:
+        if int(e["ts"]) >= before_ts:
+            continue
+        …</pre>
+  <h3>점수 모델 — 노출마다 0과 1</h3>
+  <p>점수 모델은 영상 하나를 사용자 화면에 보여 준 기록인 노출(impression) 한 건을 학습 행 하나로 씁니다. 그 노출 뒤 재생했으면 play 레이블이 1이 되고 재생한 뒤 끝까지 봤으면 complete 레이블이 1이 됩니다. complete는 재생한 행에서만 1이 될 수 있으므로 <code>p_complete</code>는 「재생하고 끝까지 볼 확률」을 뜻하고 「재생했다면 끝까지 볼 확률」은 <code>p_complete ÷ p_play</code>입니다. 이 랩은 가짜 데이터로 사용자 400명에게 60번씩 노출해 24,000행을 만들었으며 재생 비율은 0.338, 완주 비율은 0.201입니다.</p>
+  <p>실무에서는 노출 로그에 재생, 클릭 로그를 노출 ID로 이어 붙여 학습 데이터를 만들고, 노출 뒤 정해 둔 시간 안에 클릭이 없으면 레이블을 0으로 확정합니다(로그 탭의 노출과 클릭의 조인 절). 이 랩에서도 클릭률 모델의 학습 데이터는 노출 로그로 만듭니다(피처와 학습 데이터 페이지의 노출 로그 학습 절).</p>
+</section>
+
+<section class="panel" id="sec-train">
+  <h2>학습 <span class="no">후보 검색은 in-batch softmax, 점수 모델은 이진 교차 엔트로피</span></h2>
+  <p class="say lead"><b>후보 검색 모델은 영상 사이의 순서를 맞히는 학습을 하고 점수 모델은 확률 값 자체를 맞히는 학습을 합니다.</b> 구체적으로 후보 검색 모델은 학습 샘플마다 「양성 영상의 점수가 같은 배치의 다른 영상들보다 크게」를 배우며, 점수 모델은 노출마다 「재생 확률이 레이블에 가깝게」를 배웁니다.</p>
+  <h3>in-batch softmax — 후보 검색 모델</h3>
+  <p>이 모델은 가중치를 한 번 고치기 전에 함께 계산하는 학습 행들, 즉 배치(batch)를 128행으로 잡습니다. 한 배치의 128행으로 사용자 벡터 128개와 양성 영상 벡터 128개를 만들어 모든 사용자와 모든 영상을 서로 내적하면 128 × 128 크기의 점수 표가 나옵니다. 대각선 칸에는 그 행의 양성이 놓이고 나머지 127칸에는 배치 안 다른 행의 양성 영상이 놓여 그 행의 음성이 됩니다. 이 127칸에는 다른 사람의 양성뿐 아니라 같은 사용자의 다른 양성 영상도 들어갈 수 있는데, 코드는 그 행의 양성과 같은 영상이 든 칸만 음성에서 빼므로 그런 영상도 음성으로 쓰입니다. 배치 안의 다른 행을 이렇게 음성으로 쓰는 방법을 in-batch 음성(in-batch negatives)이라고 부릅니다.</p>
+  <p>학습은 점수 표의 행마다 softmax로 점수를 확률로 바꾼 뒤 양성 칸의 확률이 1에 가까워지는 쪽으로 교차 엔트로피 손실을 줄여 나갑니다. softmax는 점수 여러 개를 0과 1 사이의 값으로 바꾸면서 그 합이 1이 되게 만드는 함수라서 양성 칸의 확률이 올라가면 같은 행에 있는 음성 칸의 확률은 저절로 내려갑니다.</p>
+  <div class="lg-fig" id="tf3"></div>
+  <p class="lg-cap">그림은 점수 표를 배치 4행으로 줄여 그린 것이며 실제 배치는 128행이고 무작위 음성도 128편입니다. 둘째 행과 넷째 행은 양성이 둘 다 doc08이므로 서로의 칸을 음성에서 뺍니다.</p>
+  <ul class="qf-list">
+    <li><b>무작위 음성 128편</b>: 배치 안의 음성은 누군가 본 영상뿐이므로 아무도 안 본 영상은 점수가 한 번도 내려가지 않아 모든 사용자의 결과 위쪽으로 올라옵니다. 그래서 배치마다 카탈로그 494편에서 128편을 고르게 뽑아 음성으로 더 넣고(mixed negative sampling) 한 행의 음성은 127 + 128 = 255편까지 됩니다.</li>
+    <li><b>같은 영상 빼기</b>: 한 배치의 두 행에 같은 영상이 있으면 그 칸은 음성이 아니라 다른 사람의 양성입니다. 이런 칸을 그대로 두면 모델이 그 영상의 점수를 내리는 쪽으로 배우기 때문에 값을 -∞로 바꿔 softmax에서 뺍니다.</li>
+    <li><b>온도 0.1</b>: softmax를 적용하기 전에 내적을 온도(temperature) 0.1로 나누므로 하린과 doc08의 내적 1.39는 13.9가 됩니다. 온도가 작을수록 점수 차이가 벌어지기 때문에 모델은 양성과 음성을 더 멀리 떼어 놓는 쪽으로 학습합니다.</li>
+    <li><b>ID 드롭아웃 30%</b>: 양성이 3번 미만인 영상(콜드 영상)은 색인할 때 ID 칸을 0으로 넣으므로, 학습에서도 배치마다 영상 입력의 영상 ID 칸을 30% 확률로 0으로 바꿔 ID 없이 장르, 채널, 길이, 공개 시기만으로도 뜻 있는 벡터가 나오게 합니다. 이 랩의 494편 가운데 양성이 3번 이상인 영상은 40편이고 나머지 454편은 ID 칸을 0으로 둔 채 색인됩니다.</li>
+    <li><b>숫자</b>: 557행을 128행씩 나누면 한 바퀴(epoch)에 배치가 5개이므로 100바퀴를 돌면 가중치를 500번 고치게 됩니다. 학습 전체는 CPU에서 3.66초 걸렸습니다.</li>
+  </ul>
+  <p>아래 코드는 <code>model/retrieval_model.py</code>의 학습 루프에서 배치 하나를 계산하는 부분이며 <code>logits</code>는 행이 사용자 행, 열이 영상입니다. <code>cross_entropy</code>의 정답으로 들어가는 <code>arange</code>는 「행 i의 정답은 열 i」, 다시 말해 대각선을 가리킵니다.</p>
+  <pre class="lg-code">ib["cat"][torch.rand(len(idx)) &lt; id_dropout, 0] = 0             <span class="lg-c"># ID 드롭아웃 30%</span>
+u = net.user_vec(ub)[0]                                           <span class="lg-c"># 사용자 재생용 벡터 (128, 32)</span>
+logits = u @ net.item_vec(ib)[0].T                                <span class="lg-c"># 128 × 128 내적 표</span>
+same = (vid[idx][:, None] == vid[idx][None, :]) &amp; ~torch.eye(len(idx), dtype=torch.bool)   <span class="lg-c"># 같은 영상</span>
+ridx = torch.randint(0, len(cvid), (n_random,))                   <span class="lg-c"># 카탈로그에서 무작위 128편</span>
+logits = torch.cat([logits, u @ net.item_vec({k: v[ridx] for k, v in C.items()})[0].T], dim=1)   <span class="lg-c"># 128 × 256</span>
+loss = cross_entropy((logits / temperature).masked_fill(same, float("-inf")), torch.arange(len(idx)))</pre>
+  <p>학습을 마치면 사용자마다 양성 하나를 떼어 둔 채 나머지로 학습한 모델이 떼어 둔 양성을 위 10편 안에 넣는지(recall@10) 세어 학습 기록에 남깁니다. 이 랩은 구조를 보려는 랩이라 이 숫자를 보고 배포를 막지는 않으며 평가가 끝나면 양성 557행 전부로 다시 학습한 모델을 저장합니다.</p>
+  <h3>이진 교차 엔트로피 — 점수 모델</h3>
+  <p>점수 모델은 노출마다 재생용 벡터끼리 한 번, 완주용 벡터끼리 한 번 내적을 계산하고 각 내적에 sigmoid를 적용한 확률이 레이블 0 또는 1에 가까워지도록 이진 교차 엔트로피(binary cross entropy, BCE)를 줄입니다. 이때 두 손실을 더해 한 번에 학습하기 때문에 모델 하나에서 확률 두 개가 나옵니다. 여기서 이진 교차 엔트로피는 레이블이 1인 행에서는 확률이 1에서 멀어질수록, 레이블이 0인 행에서는 0에서 멀어질수록 커지는 손실입니다.</p>
+  <pre class="lg-code">bce = nn.BCEWithLogitsLoss()                                     <span class="lg-c"># sigmoid 와 이진 교차 엔트로피를 한 번에</span>
+zp, zc = net(_sub(U, idx), _sub(I, idx))                          <span class="lg-c"># 노출마다 재생 벡터끼리 내적, 완주 벡터끼리 내적</span>
+loss = bce(zp, yp[idx]) + bce(zc, yc[idx])                        <span class="lg-c"># play 레이블과 complete 레이블</span></pre>
+  <p>두 모델은 점수를 쓰는 곳이 다르므로 손실도 서로 다릅니다. 후보 검색에서는 494편, 실무라면 수백만 편 가운데 위쪽 순서만 중요하므로 「다른 영상보다 크게」를 배우는 softmax를 씁니다. 점수 모델은 확률이 정렬 점수(qi)가 되고 광고에서는 입찰가와 곱해지므로 값 자체가 맞아야 해서 BCE를 씁니다. in-batch softmax로 학습한 내적은 순서를 매기는 데 쓰는 점수일 뿐이어서 sigmoid를 적용한다고 재생 확률이 되지는 않습니다.</p>
+</section>
+
+<section class="panel" id="sec-index">
+  <h2>색인과 검색 <span class="no">아이템 타워만 돌려 영상 벡터를 넣고 사용자 타워만 돌려 찾는 길</span></h2>
+  <p class="say lead"><b>두 타워가 마지막 내적에서만 만나는 구조여서 아이템 타워와 사용자 타워를 따로 돌려도 학습 때와 같은 점수가 나옵니다.</b> 학습이 끝나면 모델에서 아이템 타워만 떼어 카탈로그의 영상마다 돌리고 그렇게 나온 영상 벡터를 벡터 DB에 저장해 둡니다. 추천 요청이 오면 이번에는 사용자 타워만 돌려 사용자 벡터를 만든 뒤 벡터 DB에서 그 벡터와 내적이 큰 영상을 찾습니다.</p>
+  <p>이 랩의 모델 서버는 아이템 타워를 <code>/rt_item_embed</code>로, 사용자 타워를 <code>/rt_user_embed</code>로 따로 엽니다. 두 엔드포인트는 같은 모델 파일을 쓰되 하나는 <code>item_vec</code>만, 다른 하나는 <code>user_vec</code>만 불러 나머지 절반은 계산하지 않습니다. 벡터 DB는 벡터 하나를 점(point) 하나로 저장하며 이 랩에서는 그 벡터 DB로 Qdrant를 씁니다. Qdrant의 점 하나에는 영상 벡터 32칸이 들어가고 영상 ID, 장르, 제목은 payload에 담깁니다.</p>
+  <div class="lg-fig" id="tf4"></div>
+  <p class="lg-cap">그림의 위 줄은 미리 한 번 해 두는 색인 경로, 아래 줄은 요청마다 거치는 요청 경로이며 두 경로는 같은 모델 버전(v2)에서 서로 다른 타워를 부릅니다.</p>
+  <div class="tw stack"><table class="read lg-w2">
+    <thead><tr><th>단계</th><th>하는 곳과 하는 일</th><th>하린과 doc08의 실제 값</th></tr></thead>
+    <tbody>
+      <tr><td>영상 벡터</td><td data-label="하는 곳과 하는 일">인덱서(cp-indexer)가 카탈로그 행을 모델 서버의 <code>/rt_item_embed</code>로 보내면 지금 색인과 같은 버전의 아이템 타워가 영상 벡터를 계산합니다</td><td data-label="하린과 doc08의 실제 값">doc08의 벡터 [0.957, 0.011, 0.801, -0.733, …] 32칸</td></tr>
+      <tr><td>벡터 DB에 넣기</td><td data-label="하는 곳과 하는 일">Qdrant 컬렉션에는 영상 하나당 점 하나를 넣습니다. 점 ID가 영상 ID로 만든 UUID여서 같은 영상을 다시 넣으면 기존 점을 덮어씁니다</td><td data-label="하린과 doc08의 실제 값">컬렉션 <code>videos_rt_v2_1794374108</code>, 점 494개</td></tr>
+      <tr><td>사용자 벡터</td><td data-label="하는 곳과 하는 일">추천 API가 피처 Redis에 있는 시청 기록으로 사용자 입력을 만든 뒤 <code>/rt_user_embed</code>로 보냅니다</td><td data-label="하린과 doc08의 실제 값">하린의 벡터 [0.034, -0.187, 0.053, 0.011, …], 5.31ms</td></tr>
+      <tr><td>검색</td><td data-label="하는 곳과 하는 일">완주한 영상은 검색 조건(filter)으로 제외하고 내적이 큰 순서대로 30편을 받습니다</td><td data-label="하린과 doc08의 실제 값">ent01, ent02, ent03을 빼고 1위 doc08 1.39, 1.89ms</td></tr>
+    </tbody>
+  </table></div>
+  <p class="hint"><b>표 읽는 법</b>: 위의 두 줄은 미리 한 번 해 두는 일이고 아래 두 줄은 요청이 올 때마다 하는 일입니다. 「실제 값」 열의 시간은 하린의 요청 한 건에서 측정했으며 사용자 벡터의 5.31ms에는 피처 Redis를 읽는 시간과 모델 서버까지 왕복하는 시간이 함께 들어 있습니다.</p>
+  <p>벡터 DB는 보통 근사 최근접 이웃 검색(approximate nearest neighbor, ANN)으로 검색하며 모든 점과 내적하는 대신 HNSW 같은 그래프 색인을 따라가 가까운 점만 비교합니다. 그래서 점이 아주 많아도 빠르게 끝나지만 정확히 계산한 위 k 편 가운데 일부를 놓칠 수 있습니다. 이 랩의 494편은 Qdrant가 그래프를 쓰지 않고 전부 비교하는 크기여서 결과가 정확 검색과 같습니다. 근사 검색이 얼마나 놓치는지는 추천 서빙 페이지의 재현율 벤치에서 점 10만 개로 측정합니다.</p>
+  <h3>콜드 영상의 벡터</h3>
+  <p>doc117과 doc128은 학습 양성이 3번 미만이어서 영상 ID 칸을 0으로 둔 채 색인되었고 장르(docu), 채널(doc-ch2), 길이(MID), 공개 시기(RECENT)도 doc08과 같습니다. 그래서 두 영상의 벡터는 32칸 전부가 같고 하린과 내적한 값도 둘 다 1.19입니다. doc08은 양성이 3번 이상이라 영상 ID 칸이 살아 있으며 콘텐츠 피처가 같은 두 영상보다 내적이 0.20 큰 1.39가 나온 차이는 이 영상 ID 임베딩에서 생깁니다. 카탈로그에 새 영상이 들어오면 인덱서가 같은 방식으로 아이템 타워만 돌려 약 1초 안에 벡터 DB에 넣기 때문에 다시 학습하지 않아도 그 영상이 검색에 잡힙니다(추천 서빙 페이지의 「카탈로그에 영상 넣기」).</p>
+  <p>아래 코드의 위쪽은 색인 경로인 인덱서(<code>app/indexer.py</code>)이고 아래쪽은 요청 경로인 추천 API(<code>app/api.py</code>)이며 둘 다 지금 색인의 <code>version_no</code>를 모델 서버에 함께 보냅니다.</p>
+  <pre class="lg-code"><span class="lg-c"># 색인 경로 — 카탈로그 행 → 아이템 타워 → Qdrant</span>
+<span class="lg-k">def embed</span>(m, rows, version):
+    resp = m.post("/rt_item_embed", json={"items": [{k: row[k] for k in FIELDS} for row in rows], "version": int(version)})
+    …                                                             <span class="lg-c"># 받은 벡터를 payload 와 함께 upsert</span>
+
+<span class="lg-c"># 요청 경로 — 시청 기록 → 사용자 타워 → Qdrant 검색</span>
+history = retrieval.history_from_rows(rows, int(time.time()))     <span class="lg-c"># 피처 Redis 의 지금 상태</span>
+user = retrieval.user_input(user_id, history)
+resp = await S["http"].post(f"{MODEL_URL}/rt_user_embed", json={"users": [user], "version": index["version_no"]})
+uvec = resp.json()["vectors"][0]
+done = sorted(v for v, row in rows.items() if row["completed"])  <span class="lg-c"># 완주한 영상은 뺀다</span>
+hits = vectordb.search(S["qdrant"], index["collection"], uvec, limit, done, exact)</pre>
+  <p class="hint">카탈로그 DB의 변경이 아웃박스와 Kafka를 거쳐 인덱서로 넘어가는 길과 별칭을 바꿔 끼우는 순서는 추천 서빙 페이지의 <a href="lab-pipeline-serving.html#sec-ann">ANN 후보 검색</a> 절에서 다룹니다. 하린의 인기순 후보와 ANN 후보 비교, 카탈로그에 영상을 넣고 지우는 단추도 같은 절에 있습니다.</p>
+</section>
+
+<section class="panel" id="sec-heads">
+  <h2>p_play와 p_complete <span class="no">점수 모델이 벡터 4개로 확률 2개를 내는 법</span></h2>
+  <p class="say lead"><b>점수 모델 <code>two_tower</code>는 타워마다 벡터를 하나가 아니라 2개씩 내고 그 벡터로 확률 2개를 만듭니다.</b> 재생용 벡터끼리 내적한 값에 sigmoid를 적용하면 <code>p_play</code>(재생할 확률)가 되고 완주용 벡터끼리 내적한 값에 sigmoid를 적용하면 <code>p_complete</code>(재생하고 끝까지 볼 확률)가 됩니다. 내야 할 확률이 하나 늘면 두 타워의 끝에 헤드를 하나씩 추가하고 그 헤드끼리 내적합니다.</p>
+  <p>sigmoid의 식은 1 / (1 + e<sup>-x</sup>)이며 이 식에 0을 넣으면 0.5, 음수를 넣으면 0.5보다 작은 값이 나옵니다. 재생 헤드와 완주 헤드는 앞쪽의 완전 연결층 두 개(64칸까지)를 함께 쓰고 마지막 층(64 → 32)만 각자 갖기 때문에, 사용자 타워를 한 번 계산하면 두 벡터가 한꺼번에 나옵니다.</p>
+  <div class="lg-fig" id="tf5"></div>
+  <p class="lg-cap">모델 API 스펙 페이지에 있는 유진 예시(<code>POST /model-api/v1/predict</code>, 한국 시각 11월 7일 17:51)를 같은 입력으로 다시 계산해 본 값이며 벡터는 32칸 가운데 그림에는 앞 세 칸, 아래 표에는 앞 네 칸만 적었습니다.</p>
+  <div class="tw"><table class="read lg-w2">
+    <thead><tr><th>단계</th><th>유진(f39)과 SNL(m09)의 값</th></tr></thead>
+    <tbody>
+      <tr><td>1. 사용자 타워</td><td>입력은 30대, MOBILE, IOS, UTC 8시, 토요일, 시청 기록 14줄(9건의 PLAY와 완주 5건의 END). 재생 벡터 [0.045, -0.040, -0.110, -0.030, …], 완주 벡터 [0.160, -0.155, -0.137, 0.210, …]</td></tr>
+      <tr><td>2. 아이템 타워</td><td>입력은 variety, ch07, MID, NEW. 재생 벡터 [-0.134, 0.227, 0.111, -0.153, …], 완주 벡터 [-0.231, 0.137, 0.179, -0.475, …]</td></tr>
+      <tr><td>3. 재생 벡터끼리 내적</td><td>0.045 × (-0.134) + (-0.040) × 0.227 + … 앞 네 칸의 곱은 -0.006, -0.009, -0.012, 0.005이고 32칸을 모두 더하면 -0.504</td></tr>
+      <tr><td>4. sigmoid</td><td>1 / (1 + e<sup>0.504</sup>) = 0.377 → <code>p_play</code></td></tr>
+      <tr><td>5. 완주 벡터끼리 내적과 sigmoid</td><td>내적 -1.259 → 1 / (1 + e<sup>1.259</sup>) = 0.221 → <code>p_complete</code></td></tr>
+      <tr><td>6. 나누기</td><td>반올림 전 값으로 나누면 0.221098 ÷ 0.376525 = 0.587 → <code>p_complete_given_play</code>(재생했다면 끝까지 볼 확률)</td></tr>
+    </tbody>
+  </table></div>
+  <p class="hint"><b>표 읽는 법</b>: 4단계와 5단계에서 구한 값은 모델 API의 응답(<code>p_play</code> 0.376525, <code>p_complete</code> 0.221098)과 소수 여섯째 자리까지 일치합니다. 모델 API는 내적에 sigmoid를 적용한 값을 따로 보정하지 않고 그대로 응답의 확률로 내보냅니다. 아래 「기록한 값으로 확인」 절의 단추는 이 계산을 브라우저에서 한 번 더 합니다.</p>
+  <p>모델 API는 두 확률로 정렬 점수 <code>qi</code>를 정해 응답에 담습니다. 어느 확률을 쓸지는 실험 <code>rank-qi-01</code>이 정하며, 사용자 ID의 해시로 사용자를 A, B 두 버킷에 나눠 A 버킷에서는 <code>qi = p_play</code>, B 버킷에서는 <code>qi = p_complete</code>로 정렬합니다. 유진은 B 버킷에 속하므로 SNL의 qi는 0.221입니다(API Bypass 탭, 로그 탭의 serve/show 요청 하나 절). 아래 코드가 모델 API 서버의 점수 계산 전부이며 영상 벡터는 캐시에서 꺼내 쓰고 사용자 벡터만 요청마다 모델 서버에서 받아 옵니다.</p>
+  <pre class="lg-code"><span class="lg-k">def _score</span>(up, uc, ip, ic):                          <span class="lg-c"># app/contract/router.py</span>
+    p_play = _sigmoid(ip @ up)                                   <span class="lg-c"># 후보 n개의 재생 벡터 (n, 32) 와 사용자 재생 벡터 (32) 의 내적</span>
+    p_comp = _sigmoid(ic @ uc)                                   <span class="lg-c"># 완주 벡터끼리</span>
+    cvr = np.minimum(1.0, p_comp / np.maximum(p_play, 1e-9))    <span class="lg-c"># 재생했다면 끝까지 볼 확률</span>
+    return p_play, p_comp, cvr</pre>
+  <h3 id="sec-qi">정렬 점수 qi</h3>
+  <p>숫자 하나를 기준으로만 정렬할 수 있으므로 확률이 2개 나오면 그중 어느 값으로 정렬할지 따로 정해야 합니다. 이 랩은 두 확률을 가중합으로 합치는 대신 사용자가 속한 버킷에 따라 그중 하나를 그대로 정렬 점수 <code>qi</code>로 씁니다. 추천 서버 역할을 하는 <code>/model-api/v0/serve/show</code>는 <code>qi</code>가 큰 순서대로 위 k편을 고릅니다. 버킷을 정하고 <code>qi</code>를 붙여 정렬하기까지의 코드는 아래가 전부입니다.</p>
+  <pre class="lg-code">AB_EXPERIMENT = "rank-qi-01"                                      <span class="lg-c"># app/contract/rules.py</span>
+QI_BY_BUCKET = {"A": "p_play", "B": "p_complete"}                 <span class="lg-c"># 버킷마다 정렬 점수로 쓰는 값</span>
+
+<span class="lg-k">def ab_bucket</span>(user_id, exp=AB_EXPERIMENT):
+    h = int(hashlib.sha1(f"{exp}:{user_id}".encode()).hexdigest()[:8], 16)   <span class="lg-c"># 실험 이름과 사용자 ID 를 이어 해시한다</span>
+    return "A" if h % 2 == 0 else "B"                             <span class="lg-c"># 짝수면 A, 홀수면 B</span>
+
+<span class="lg-k">def with_qi</span>(items, user_id):
+    key = QI_BY_BUCKET[ab_bucket(user_id)]
+    return [{**it, "qi": it[key]} for it in items]                <span class="lg-c"># 후보마다 그 버킷의 확률을 qi 로 붙인다</span>
+
+top = sorted(model["items"], key=lambda it: -it["qi"])[:body.k]   <span class="lg-c"># app/contract/router.py 의 serve/show — qi 가 큰 순서로 위 k편</span></pre>
+  <p>유진으로 계산해 보면 <code>rank-qi-01:f39</code>를 SHA-1로 해시한 앞 8자리 <code>693a998b</code>가 10진수로 1,765,448,075라는 홀수이므로 유진은 B 버킷에 들어가고 <code>qi = p_complete</code>를 씁니다. 하린(<code>c07</code>)은 같은 계산 결과가 짝수인 1,366,435,928이어서 A 버킷입니다. 아래 표는 위의 SNL 요청에 모델 API 스펙 페이지가 저장소에 넣어 둔 샘플 영상 세 편(v0062, v0023, v0050)을 추가해 후보를 4편으로 늘려 보낸 응답입니다.</p>
+  <div class="tw"><table class="read">
+    <thead><tr><th>후보</th><th>p_play</th><th>p_complete</th><th>A 버킷 순위<br><small>qi = p_play</small></th><th>B 버킷 순위<br><small>qi = p_complete, 유진</small></th></tr></thead>
+    <tbody>
+      <tr><td>v0062</td><td class="num">0.443</td><td class="num">0.324</td><td class="num">1</td><td class="num">3</td></tr>
+      <tr><td>v0023</td><td class="num">0.433</td><td class="num">0.340</td><td class="num">2</td><td class="num">2</td></tr>
+      <tr><td>v0050</td><td class="num">0.430</td><td class="num">0.367</td><td class="num">3</td><td class="num">1</td></tr>
+      <tr><td>SNL(m09)</td><td class="num">0.377</td><td class="num">0.221</td><td class="num">4</td><td class="num">4</td></tr>
+    </tbody>
+  </table></div>
+  <p class="hint"><b>표 읽는 법</b>: 모델도 후보도 같은데 정렬 식이 달라지면 1위가 바뀝니다. <code>qi = p_play</code>로 정렬하면 v0062가 맨 위에 오고 유진이 속한 B 버킷처럼 <code>qi = p_complete</code>로 정렬하면 v0050이 맨 위에 옵니다. 실험 <code>rank-qi-01</code>은 두 버킷에서 노출 뒤의 재생률과 완주율을 비교해 어느 식이 더 나은지 확인합니다. 같은 요청은 아래 「기록한 값으로 확인」 절의 「유진의 후보 4편 정렬」 단추가 원본 랩에서 다시 보내 기록한 응답으로 보여 줍니다.</p>
+  <p>실무에서는 확률 여러 개를 식 하나로 합쳐 점수를 만드는 경우도 있습니다. YouTube의 다음 영상 랭킹 논문(Zhao 외, 2019)은 후보마다 클릭, 시청, 좋아요 같은 예측 여러 개를 가중 곱(weighted multiplication) 꼴의 식으로 합쳐 점수 하나를 만들었고 가중치는 사람이 조정했다고 적었습니다. 식을 바꿀 때는 모델을 다시 학습할 필요가 없으므로 여러 식을 온라인 실험으로 비교할 수 있으며, 이 랩의 두 버킷도 가장 단순한 식 2개(<code>p_play</code> 그대로, <code>p_complete</code> 그대로)를 같은 방법으로 비교합니다.</p>
+  <h3>광고 모델에서 같은 꼴</h3>
+  <p>광고의 클릭 확률(pCTR)도 이와 같은 꼴로 구하는 경우가 있습니다. 광고 서버가 보낸 후보 광고 수백 개를 놓고 사용자 벡터 1개와 광고 벡터 N개를 만들어 내적에 sigmoid를 적용하면 광고마다 pCTR이 나오며, 여기에 입찰가를 곱한 값으로 경매 순위를 정합니다. 교차 피처 모델, 즉 사용자와 광고를 함께 보는 모델(모델 학습과 배포 페이지의 DCN, MMoE 블록)은 더 잘 맞히는 경우가 많은 대신 후보마다 신경망 전체를 다시 계산해야 하므로 후보 수와 지연 예산을 보고 두 구조 가운데 하나를 고릅니다.</p>
+</section>
+
+<section class="panel" id="sec-cycle">
+  <h2>학습 주기와 버전 <span class="no">다시 학습할 때마다 영상 벡터 전부를 새로 계산하는 이유</span></h2>
+  <p class="say lead"><b>모델을 새로 학습하면 카탈로그의 영상 벡터 전부를 새 모델의 아이템 타워로 다시 계산해 새 컬렉션을 채우고 다 채운 다음에 검색이 보는 곳을 한 번에 옮깁니다.</b> 다시 학습하면 사용자 타워와 아이템 타워가 함께 바뀌므로 옛 모델이 만든 영상 벡터를 새 모델의 사용자 벡터와 내적해서는 뜻 있는 숫자가 나오지 않습니다.</p>
+  <div class="lg-fig" id="tf6"></div>
+  <p class="lg-cap">그림은 이 랩에서 후보 검색 모델을 한 번 다시 학습할 때 일어나는 일이고 아래 줄은 그사이 들어온 추천 요청이 어느 버전으로 검색하는지를 보여 줍니다.</p>
+  <p>버전 2개를 함께 두기 때문에 바꾸는 동안에도 검색이 끊기지 않습니다. 모델 서버는 최신 버전 두 개(예: v2, v3)를 함께 올려 두며 추천 API는 지금 색인 정보에 적힌 <code>version_no</code>로 사용자 벡터를 요청합니다. 새 컬렉션을 채우는 동안에는 옛 컬렉션을 옛 버전 사용자 벡터로 검색하고 별칭 <code>videos</code>가 새 컬렉션으로 옮겨진 뒤에 들어온 요청부터 새 버전으로 검색합니다. 별칭(alias)은 컬렉션을 가리키는 또 다른 이름이므로 검색은 언제나 같은 이름을 부르고 그 이름이 가리키는 대상만 한 번에 바뀝니다. 새 컬렉션의 점 수가 지우지 않은 카탈로그 수(494)와 같을 때만 별칭을 옮기기 때문에 덜 채워진 컬렉션으로 넘어가는 일은 없습니다.</p>
+  <div class="tw stack"><table class="read lg-w2">
+    <thead><tr><th>무엇</th><th>이 랩</th><th>실무에서 흔한 방식</th></tr></thead>
+    <tbody>
+      <tr><td><b>학습 시점</b></td><td data-label="이 랩">추천 API의 <code>POST /model/train?source=retrieval</code>을 호출할 때만 학습합니다. 화면에는 이 학습을 시작하는 단추가 없어 원본 랩에서는 API 테스트 페이지나 터미널에서 호출하며 정해진 시각에 저절로 도는 일도 없습니다</td><td data-label="실무에서 흔한 방식">날짜별로 쌓이는 로그를 가지고 정해진 주기마다 다시 학습합니다. 예를 들어 YouTube의 후보 검색 모델은 날짜별 데이터를 차례로 이어 학습한 뒤 다음 날 데이터를 기다리고, Meta의 광고 검색 모델은 몇 시간마다 새 광고 벡터를 냅니다</td></tr>
+      <tr><td><b>학습 데이터</b></td><td data-label="이 랩">레이크 play_events 전부에서 만든 양성 557행</td><td data-label="실무에서 흔한 방식">최근 며칠이나 몇 주 치 노출, 시청, 클릭 로그</td></tr>
+      <tr><td><b>영상 벡터와 색인</b></td><td data-label="이 랩">인덱서는 30초마다 모델 버전을 확인하고 버전이 바뀌었으면 494편 전부를 새 컬렉션에 넣습니다. 3.66초는 학습만 걸린 시간이며 그 뒤에 모델 서버의 /reload를 불러 새 버전을 올려야 하고 인덱서가 다음에 버전을 확인할 때까지 최대 30초를 더 기다려야 이 색인까지 마무리됩니다</td><td data-label="실무에서 흔한 방식">새 모델의 아이템 타워로 영상 벡터 전부를 다시 계산해 새 색인을 만듭니다. YouTube는 2019 논문의 실험에서 영상 약 1,000만 편의 색인을 몇 시간마다 새로 만들었고 Alibaba 광고는 매일 사용자 벡터와 광고 벡터 색인의 버전을 함께 바꿉니다</td></tr>
+      <tr><td><b>새 영상</b></td><td data-label="이 랩">그때 색인 버전의 아이템 타워로 바로 넣습니다(약 1초)</td><td data-label="실무에서 흔한 방식">이 랩과 같은 방식으로 바로 넣습니다. Pinterest의 임베딩 검색은 색인을 실시간으로 갱신해 새 콘텐츠가 몇 초 안에 검색에 잡히게 합니다. 새 영상의 벡터는 다음 학습 전까지 콘텐츠 피처만으로 정해집니다</td></tr>
+      <tr><td><b>사용자 벡터</b></td><td data-label="이 랩">시청 기록이 영상을 틀 때마다 바뀌므로 요청이 올 때마다 계산합니다(하린 5.31ms)</td><td data-label="실무에서 흔한 방식">마찬가지로 요청마다 계산합니다. Facebook 검색과 Google Cloud의 투 타워 문서 역시 문서 쪽 벡터만 미리 계산해 두고 질의 쪽 벡터는 요청이 올 때마다 계산합니다</td></tr>
+    </tbody>
+  </table></div>
+  <p class="hint"><b>표 읽는 법</b>: 「실무」 열의 회사별 주기는 아래 참고 자료의 논문과 블로그에 나온 값으로 회사마다 다르며 업계에 정해진 주기는 없습니다. 다만 모델이 바뀌면 영상 벡터 전부를 새로 계산한다는 점과 그사이 새 영상은 지금 모델의 아이템 타워로 바로 넣는다는 점, 이 두 가지는 공통입니다.</p>
+</section>
+
+<section class="panel" id="sec-why">
+  <h2>많이 쓰는 이유와 한계 <span class="no">미리 계산할 수 있는 대신 교차 피처를 못 쓰는 구조</span></h2>
+  <p class="say lead"><b>투 타워는 계산을 나눌 수 있어서 많이 쓰입니다.</b> 영상 벡터를 학습 뒤 한 번 계산해 두고 사용자 벡터를 요청마다 한 번 계산하면 요청을 처리할 때는 내적과 벡터 검색만 남습니다. 다만 같은 이유로 생기는 한계도 있어서 실무에서는 투 타워 뒤에 교차 피처를 쓰는 랭킹 단계를 둡니다.</p>
+  <div class="tw"><table class="read lg-w2">
+    <thead><tr><th>특징</th><th>장점과 단점</th></tr></thead>
+    <tbody>
+      <tr><td><b>마지막 내적에서만 만남</b></td><td>장점: 영상 벡터는 미리 계산해 두고 요청 때는 사용자 타워 한 번(하린 5.31ms)과 검색(1.89ms)만 거칩니다.<br>단점: 사용자와 영상을 함께 보는 교차 피처를 쓸 수 없으니 「이 사용자는 다큐를 몇 번 끝까지 봤나」 같은 강한 신호를 넣을 수 없습니다. 그래서 후보를 고른 다음에 랭킹 단계를 따로 둡니다</td></tr>
+      <tr><td><b>벡터 DB의 ANN 검색</b></td><td>장점: 영상이 아주 많더라도 전부와 내적하는 대신 가까운 후보만 찾아냅니다.<br>단점: 근사 검색이라 정확히 계산한 위 k 편 가운데 일부를 놓칠 수 있으며 색인도 따로 운영해야 합니다(추천 서빙 페이지의 재현율 벤치)</td></tr>
+      <tr><td><b>콘텐츠 피처가 든 아이템 타워</b></td><td>장점: 새 영상이 들어와도 다시 학습할 필요 없이 아이템 타워만 돌리면 약 1초 만에 검색에 나옵니다.<br>단점: 영상 ID 칸이 0인 콜드 영상은 콘텐츠 피처가 같으면 벡터도 같게 나와 순서를 구분할 수 없습니다(doc117, doc128이 둘 다 1.19)</td></tr>
+      <tr><td><b>in-batch 음성</b></td><td>장점: 음성을 따로 뽑아 저장할 필요 없이 배치 안의 다른 행을 음성으로 씁니다.<br>단점: 많이 본 영상일수록 다른 행의 양성으로 자주 등장해 음성으로도 자주 쓰이므로 점수가 지나치게 내려갑니다. YouTube의 투 타워는 그 영상이 배치에 뽑힐 확률의 로그를 점수에서 빼는 방식으로 이를 보정합니다(logQ 보정)</td></tr>
+      <tr><td><b>모델과 색인의 버전</b></td><td>장점: 모델과 색인의 버전을 함께 바꾸면 사용자 벡터와 영상 벡터의 뜻이 언제나 서로 맞습니다.<br>단점: 다시 학습할 때마다 영상 벡터를 전부 다시 계산하고 색인도 새로 만들어야 합니다</td></tr>
+    </tbody>
+  </table></div>
+  <p class="hint"><b>표 읽는 법</b>: 한 행의 장점과 단점은 같은 특징에서 함께 나옵니다. 첫 행의 「마지막 내적에서만 만남」을 예로 들면 이 특징 덕분에 미리 계산할 수 있고 같은 이유로 교차 피처는 쓸 수 없습니다.</p>
+</section>
+
+<section class="panel" id="sec-practice">
+  <h2>실무에서 쓰는 자리 <span class="no">후보 검색, 사전 랭킹, 광고의 점수 단계</span></h2>
+  <p class="say lead"><b>앞 단계는 후보가 많아 후보 하나에 쓸 수 있는 계산이 적으므로 투 타워는 추천과 광고의 앞쪽 단계일수록 많이 쓰입니다.</b> 추천과 광고는 후보를 여러 단계에 걸쳐 줄여 가며 고르고 뒤로 갈수록 후보가 줄어 후보마다 무거운 모델을 돌릴 여유가 생깁니다.</p>
+  <div class="tw stack"><table class="read lg-w2">
+    <thead><tr><th>단계</th><th>하는 일과 투 타워의 몫</th><th>후보 수와 공개 사례</th></tr></thead>
+    <tbody>
+      <tr><td><b>후보 검색</b><br>retrieval, matching</td><td data-label="하는 일과 투 타워의 몫">사용자에게 맞을 만한 후보를 빠르게 골라냅니다. 이 일은 주로 투 타워와 벡터 검색이 맡으며 인기순, 비슷한 영상 같은 다른 출처의 후보와 섞어서 씁니다</td><td data-label="후보 수와 공개 사례">추천은 수백만 편 → 수백 편(YouTube 2016, Google Cloud의 투 타워 문서)이고 YouTube의 투 타워(2019)는 논문 초록에 따르면 영상 수천만 편에서 개인화 후보를 찾는 시스템에 배포되었습니다. 광고에서는 Meta가 광고 수천만 개 → 수천 개로 줄이며 Meta는 광고 검색에 쓰는 임베딩 검색이 투 타워나 Siamese 망으로 벡터를 배운다고 설명합니다</td></tr>
+      <tr><td><b>사전 랭킹</b><br>pre-ranking</td><td data-label="하는 일과 투 타워의 몫">랭킹 모델로 넘기기 전에 적은 비용으로 한 번 거릅니다. 여기에는 벡터 내적 모델이 널리 쓰이며 교차 피처를 못 쓰는 한계를 넘기 위해 가벼운 교차 모델로 바꾸는 경우도 있습니다</td><td data-label="후보 수와 공개 사례">Alibaba 디스플레이 광고는 수만 개 → 수백 개(COLD 2020)</td></tr>
+      <tr><td><b>랭킹</b><br>ranking</td><td data-label="하는 일과 투 타워의 몫">후보마다 정확한 확률(pCTR, 재생 확률)을 계산합니다. 주로 교차 피처 모델이 맡으며 지연 예산이 작으면 투 타워로 확률을 내기도 합니다(이 랩의 모델 API)</td><td data-label="후보 수와 공개 사례">수백 개 → 수십 개(YouTube 2016, COLD 2020)</td></tr>
+      <tr><td><b>재랭킹과 경매</b></td><td data-label="하는 일과 투 타워의 몫">다양성, 입찰가, 노출 제한을 반영해 화면에 나갈 목록을 확정하며 이 단계에는 투 타워를 쓰지 않습니다</td><td data-label="후보 수와 공개 사례">수십 개 → 화면</td></tr>
+    </tbody>
+  </table></div>
+  <p class="hint"><b>표 읽는 법</b>: 아래 행으로 내려갈수록 후보는 줄고 후보 하나에 쓰는 계산은 늘어납니다. 셋째 열의 숫자는 각 논문과 문서가 그림이나 본문에 적어 둔 규모입니다. 단계의 이름과 개수는 회사와 서비스마다 다르고 같은 이름(예: L1, L2)이 회사에 따라 다른 단계를 가리키는 경우도 있습니다.</p>
+  <p>투 타워에서 ML 엔지니어가 맡는 일은 모델 코드 자체보다 그 앞뒤에 더 많습니다. 먼저 양성을 무엇으로 정할지(첫 PLAY, 클릭, 전환), 시청 기록을 point-in-time으로 자를지, 음성을 어떻게 뽑을지(배치 안, 무작위, 인기 보정)를 결정합니다. 그다음에는 recall@K로 오프라인 평가를 하고 모델 버전과 색인 버전이 서로 어긋나지 않도록 배포 순서를 설계합니다. 서빙 단계에서는 사용자 벡터를 만드는 데 걸리는 지연과 폴백이 일어난 이유를 지켜봅니다. 이 랩의 경우 후보 검색 모델이 없거나 색인 버전이 모델 서버에 없으면 인기순으로 폴백하며 그 이유(<code>no_history</code>, <code>no_index</code>, <code>version_missing</code> 등)를 응답에 남깁니다.</p>
+</section>
+
+<section class="panel" id="sec-try">
+  <h2>기록한 값으로 확인 <span class="no">하린의 후보 검색, 유진의 내적과 정렬</span></h2>
+  <p class="say lead"><b>위에 적은 값이 원본 랩에서 기록한 응답에서도 그대로 나오는지 아래 단추 3개로 확인합니다.</b> 이 페이지의 숫자는 글을 쓴 시점의 모델이 낸 값이라 다시 학습하면 달라지므로, 기록할 때의 모델로 같은 계산을 한 번 더 한 응답을 보면 어느 단계가 어떤 값을 만드는지 따라갈 수 있습니다.</p>
+  <p>세 단추 가운데 저장소의 값을 바꾸는 단추는 없습니다. 첫째 단추는 추천 API의 검색 확인용 경로(<code>GET /retrieval/search</code>)를 호출하며 캐시에도 쓰지 않습니다. 둘째 단추는 모델 API에 요청을 세 개, 셋째 단추는 한 개 보내며 두 단추 모두 모델 API 스펙 페이지의 「확인 / 기본값」 집계만 올립니다.</p>
+  <ol class="howto">
+    <li><b>하린의 후보 검색</b> 하린(<code>c07</code>)의 시청 기록으로 사용자 벡터를 만든 뒤 추천과 같은 근사 검색(ANN)으로 벡터 DB에서 위 10편을 찾습니다. 주소의 <code>exact=1</code>은 같은 질의를 정확 검색으로도 해서 위 30편이 몇 편 겹치는지만 세는 옵션이며 이 랩의 494편은 Qdrant가 전부 비교하는 크기라 지금은 30편이 모두 겹칩니다. <span class="see">결과에는 하린의 시청 기록, 완주해서 뺀 영상, 사용자 벡터의 앞 여덟 칸, 위 10편과 그 내적, 걸린 시간이 나오며 이 시간은 요청마다 달라서 위에 적은 값과 다릅니다. 장르, 채널, 길이, 공개 시기가 서로 같은 콜드 영상끼리는 내적도 일치합니다.</span></li>
+    <li><b>유진의 내적 계산</b> 모델 API에서 유진(<code>f39</code>)과 SNL(<code>m09</code>)의 <code>p_play</code>를 받은 다음, 같은 입력으로 사용자 벡터와 영상 벡터를 따로 받아 브라우저에서 내적과 sigmoid를 계산합니다. <span class="see">「브라우저 계산」 칸과 「API 응답」 칸의 값이 소수 여섯째 자리까지 일치하면 응답의 확률은 내적에 sigmoid를 적용해서 나온 값이라는 뜻입니다.</span></li>
+    <li><b>유진의 후보 4편 정렬</b> 유진(<code>f39</code>)과 후보 4편(v0062, v0023, v0050, SNL)을 모델 API에 보내 후보마다 <code>p_play</code>, <code>p_complete</code>, <code>qi</code>를 받은 뒤 브라우저에서 두 가지 식으로 각각 정렬합니다. <span class="see">결과 머리 줄에는 유진이 속한 버킷과 그 버킷의 정렬 점수가, 표에는 A 버킷 순위(<code>qi = p_play</code>)와 B 버킷 순위(<code>qi = p_complete</code>)가 나란히 나옵니다. 표에서는 응답의 <code>qi</code>가 유진의 버킷이 쓰는 확률과 같은 값인지도 확인합니다.</span></li>
+  </ol>
+  <div class="ctl"><button class="btn" id="tt-harin" type="button">하린의 후보 검색</button><button class="btn" id="tt-yujin" type="button">유진의 내적 계산</button><button class="btn" id="tt-rank" type="button">유진의 후보 4편 정렬</button></div>
+  <div class="res" id="tt-res"><span class="k">단추를 누르면 결과가 여기에 나옵니다.</span></div>
+  <p class="hint"><b>결과 읽는 법</b>: 하린의 1위가 doc08이 아니거나 내적이 1.39와 다르게 나왔다면 후보 검색 모델을 다시 학습해서 버전이 바뀐 것입니다. 먼저 볼 곳은 결과 머리 줄의 「색인 버전」으로, 위 본문에 적은 v2와 같은지 확인합니다. 유진의 두 칸이 서로 다르면 사용자 벡터를 만든 입력이 달랐다는 뜻이므로 결과의 「시청 기록 줄 수」(14줄)를 봅니다. 셋째 단추에서는 두 순위 열의 1위가 서로 다른지를 보는데, 이 페이지를 썼을 때는 <code>qi = p_play</code>면 v0062(0.443)가, <code>qi = p_complete</code>면 v0050(0.367)이 1위였습니다. 유진은 B 버킷이므로 응답의 <code>qi</code>는 <code>p_complete</code>와 같은 값입니다.</p>
+</section>
+
+<section class="panel ask">
+  <h2>설계 이유 <span class="no">예상 질문</span></h2>
+  <p class="sec-desc">답을 펼치기 전에 먼저 소리 내어 설명해 본 뒤 펼쳐서 빠진 근거와 숫자를 확인합니다.</p>
+  <details class="qa"><summary>투 타워로 랭킹까지 하면 안 됩니까?</summary><div>
+    <p><b>결론</b>: 할 수 있으며 실제로 광고의 pCTR을 투 타워로 내는 사례도 있습니다. 다만 교차 피처가 중요한 자리라면 교차 피처 모델이 더 잘 맞히기 때문에, 어느 쪽을 쓸지는 후보 수와 지연 예산을 보고 정합니다.</p>
+    <p><b>원리</b>: 이 랩의 모델 API는 유진의 사용자 벡터 하나를 계산하고 후보 영상 벡터는 캐시에서 꺼내 내적과 sigmoid만 적용하므로, SNL의 <code>p_play</code> 0.377이 후보 수와 거의 상관없이 곧바로 나옵니다. 반면 교차 피처 모델은 「유진이 SNL의 장르를 몇 번 끝까지 봤나」 같은 값을 입력으로 쓸 수 있는 대신 후보마다 신경망 전체를 다시 계산해야 합니다.</p>
+    <p><b>트레이드오프</b>: 투 타워로 랭킹까지 하면 지연과 비용은 작지만 정확도에는 한계가 있습니다. 그래서 후보가 많은 앞 단계에는 투 타워를, 후보가 수백 개로 줄어든 뒤에는 교차 피처 모델을 두는 식으로 나누는 구성이 흔하며, Alibaba는 사전 랭킹의 벡터 내적 모델을 가벼운 교차 모델로 바꿨습니다(COLD 2020).</p>
+  </div></details>
+  <details class="qa"><summary>사용자 벡터도 미리 계산해 두면 더 빠르지 않습니까?</summary><div>
+    <p><b>결론</b>: 미리 계산하면 빨라지기는 하지만 방금 본 영상이 벡터에 반영되지 않기 때문에, 후보 검색에 쓰는 사용자 벡터는 요청이 올 때마다 새로 계산합니다.</p>
+    <p><b>원리</b>: 하린은 10:50:37에 dra05를 틀었는데, 이 PLAY가 시청 기록의 넷째 줄로 들어가야 다음 요청에서 후보가 바뀝니다. 사용자 벡터를 요청마다 계산하면 피처 Redis를 읽고 사용자 타워를 한 번 돌리는 데 5.31ms가 걸립니다. 반면 영상 벡터는 영상의 메타가 바뀌거나 모델이 바뀔 때만 달라지므로 미리 계산해 둡니다.</p>
+    <p><b>트레이드오프</b>: 사용자 벡터를 미리 만들어 두면 요청 때 하던 계산은 사라지지만 벡터를 만든 뒤에 생긴 시청은 그 벡터에 담기지 않습니다. Facebook 검색과 Google Cloud의 투 타워 문서 역시 문서 쪽 벡터만 미리 계산해 두고 질의 쪽 타워는 요청이 올 때마다 돌립니다.</p>
+  </div></details>
+  <details class="qa"><summary>새 영상은 다시 학습하기 전까지 검색에 안 나옵니까?</summary><div>
+    <p><b>결론</b>: 다시 학습하기 전에도 검색에 나옵니다. 아이템 타워의 입력에는 영상 ID 말고도 장르, 채널, 길이, 공개 시기가 들어가기 때문에, 새 영상도 지금 모델의 아이템 타워만 돌리면 벡터가 만들어집니다.</p>
+    <p><b>원리</b>: 추천 서빙 페이지에서 예능 ent999를 카탈로그 DB에 넣으면 인덱서가 영상 ID 칸을 0으로 둔 채 아이템 타워를 돌리고, 그렇게 만든 벡터를 약 1초 안에 벡터 DB에 넣습니다. 모델이 학습 때 ID 드롭아웃(30%)으로 ID 없이도 뜻 있는 벡터를 만들도록 배웠기 때문에, 이 벡터는 장르와 채널이 비슷한 영상 근처에 놓입니다.</p>
+    <p><b>트레이드오프</b>: 콘텐츠 피처가 같은 콜드 영상끼리는 벡터도 같아서 서로의 순서를 구분하지 못하며 doc117과 doc128이 그런 경우입니다. 이런 영상도 다음 학습에서 양성이 3번 이상 쌓이면 영상 ID 칸이 살아나 자기 벡터를 갖게 됩니다.</p>
+  </div></details>
+  <details class="qa"><summary>확률을 2개 내는 모델이면 후보 검색과 정렬은 무엇으로 합니까?</summary><div>
+    <p><b>결론</b>: 후보 검색은 확률 대신 재생용 벡터 1개끼리의 내적으로 영상을 찾습니다. 확률 2개는 그 다음의 점수 단계에서 나오며 정렬에는 두 확률로 정한 점수 1개를 씁니다.</p>
+    <p><b>원리</b>: 하린의 후보 검색은 사용자 벡터 1개를 영상 벡터 494개와 내적해 값이 큰 순서로 30편을 고르며, 1위 doc08이 받은 1.39는 확률이 아니라 순서를 매기는 데 쓰는 점수입니다. 유진과 SNL에는 모델 API가 <code>p_play</code> 0.377과 <code>p_complete</code> 0.221을 내고 유진이 B 버킷이므로 <code>qi = p_complete</code>를 기준으로 정렬합니다. 후보 4편(v0062, v0023, v0050, SNL) 가운데 유진의 1위는 <code>p_complete</code>가 0.367인 v0050이고, 유진이 A 버킷이었다면 <code>p_play</code>가 0.443인 v0062가 1위가 됩니다.</p>
+    <p><b>트레이드오프</b>: 확률 하나를 그대로 정렬 점수로 쓰면 식은 단순하지만 나머지 확률은 정렬에 반영되지 않습니다. 반대로 두 확률을 식 하나로 합치면 둘 다 반영되는 대신 가중치를 정해야 하는데, YouTube의 랭킹 논문은 이 가중치를 사람이 조정했다고 적었습니다(Zhao 외, 2019). 이 랩에서는 어느 식이 나은지를 실험 <code>rank-qi-01</code>의 버킷별 재생률과 완주율로 비교합니다.</p>
+  </div></details>
+  <details class="qa"><summary>사용자가 본 영상 목록은 사용자 타워에 어떻게 넣습니까?</summary><div>
+    <p><b>결론</b>: 본 영상의 ID마다 모델 안의 임베딩 표에서 행을 하나씩 꺼내 평균한 뒤 그 벡터를 다른 피처와 이어 붙여 MLP에 넣습니다. 임베딩 표도 모델 가중치에 들어가므로 학습하는 동안 MLP와 함께 고쳐집니다.</p>
+    <p><b>원리</b>: 하린의 시청 기록 ent01, ent02, ent03, dra05는 각각 영상 ID 표의 2,390번, 2,288번, 2,170번, 3,393번 행으로 바뀌고, 여기에 행동과 지난 시간의 행을 붙여 항목마다 24칸을 만듭니다. 이 네 항목을 평균한 24칸(첫 칸 0.328)에 범주 38칸과 외부 임베딩 16칸을 이어 붙이면 78칸이 되고, 이 78칸을 MLP에 통과시킨 결과가 사용자 벡터 [0.034, -0.187, 0.053, …]입니다. 학습 행 4(양성 dra05)로 손실을 계산했을 때 표 4,097행 가운데 기울기를 받는 행은 ent01, ent02, ent03의 3행뿐입니다.</p>
+    <p><b>트레이드오프</b>: 평균은 모든 항목에 같은 가중치를 주기 때문에 어느 항목이 더 중요한지를 담지 못하며, 이 랩은 항목마다 지난 시간 칸을 붙여 얼마나 최근인지만 남깁니다. 영상마다 행을 하나씩 두면 영상 수만큼 표가 커지므로 이 랩은 영상 ID를 4,096행에 해시했고, 그 대가로 서로 다른 영상이 같은 행을 함께 쓰게 될 수 있습니다.</p>
+  </div></details>
+  <details class="qa"><summary>투 타워의 사용자 타워에 target attention을 쓰지 않는 이유는 무엇입니까?</summary><div>
+    <p><b>결론</b>: target attention은 후보마다 시청 기록에 주는 가중치가 달라지므로, 사용자 쪽 계산을 후보 수만큼 다시 해야 하고 미리 만들어 둔 벡터 색인으로는 검색할 수도 없기 때문입니다. 그래서 target attention은 랭킹 단계에서 쓰고 후보 검색에는 평균처럼 후보를 보지 않는 풀링을 씁니다.</p>
+    <p><b>원리</b>: 평균에서는 하린의 시청 기록 4건이 가중치를 0.25씩 받고 이 계산은 후보와 관계가 없으므로, 사용자 벡터 1개로 494편을 검색합니다. 이 탭의 단추로 보면 후보가 예능 ent06일 때는 ent03이 0.753을, 후보가 드라마 dra07일 때는 dra05가 0.850을 받습니다(영상 벡터의 코사인 유사도에 softmax를 적용한 단순화한 가중치). 이처럼 가중치가 후보마다 다르면 풀링 결과와 그 뒤의 MLP를 하린이 완주한 3편을 뺀 후보 491편에 1번씩, 모두 491번 계산해야 합니다.</p>
+    <p><b>트레이드오프</b>: 평균으로는 후보와 관련 있는 시청 기록을 강조할 수 없습니다. DIN 논문은 후보 광고가 무엇이든 같은 사용자 벡터를 쓴다는 점을 기존 모델의 한계로 꼽고 랭킹 단계의 클릭률 모델에 target attention을 넣었습니다(Zhou 외, 2018). 후보 검색에서 놓친 정확도는 후보가 줄어든 뒤에 랭킹 모델이 보완합니다.</p>
+  </div></details>
+</section>
+
+<section class="panel" id="sec-src">
+  <h2>참고 자료 <span class="no">이 페이지가 인용한 공개 문서</span></h2>
+  <ul class="lg-src">
+    <li>Huang 외, <a href="https://www.microsoft.com/en-us/research/wp-content/uploads/2016/02/cikm2013_DSSM_fullversion.pdf">Learning Deep Structured Semantic Models for Web Search using Clickthrough Data</a>, CIKM 2013. 질의와 문서를 같은 의미 공간의 벡터로 바꾸고 코사인 유사도로 점수를 냄, 클릭한 문서 하나와 무작위로 뽑은 클릭 안 한 문서 4개의 softmax</li>
+    <li>Covington 외, <a href="https://static.googleusercontent.com/media/research.google.com/en//pubs/archive/45530.pdf">Deep Neural Networks for YouTube Recommendations</a>, RecSys 2016. 후보 생성과 랭킹의 두 단계(수백만 → 수백 → 수십), 후보 생성의 서빙은 내적 공간의 최근접 이웃 검색, 음성 수천 개의 표본 추출, 시청한 영상 ID 임베딩의 평균과 역전파로 함께 학습하는 임베딩, 입력에 쓰는 영상 임베딩과 따로 둔 출력 영상 임베딩</li>
+    <li>Yi 외, <a href="https://storage.googleapis.com/gweb-research2023-media/pubtools/5716.pdf">Sampling-Bias-Corrected Neural Modeling for Large Corpus Item Recommendations</a>, RecSys 2019. YouTube의 투 타워, in-batch 음성, logQ 보정, 날짜별 데이터로 이어서 학습, 실험에서 영상 약 1,000만 편의 색인을 몇 시간마다 다시 만듦, 배포한 시스템은 영상 수천만 편에서 검색</li>
+    <li>Zhao 외, <a href="https://research.google/pubs/recommending-what-video-to-watch-next-a-multitask-ranking-system/">Recommending What Video to Watch Next: A Multitask Ranking System</a>, RecSys 2019. YouTube의 랭킹 모델, 후보 수백 개마다 클릭, 시청, 좋아요 같은 예측 여러 개를 내고 가중 곱 꼴의 식으로 점수 하나를 만듦, 가중치는 사람이 조정</li>
+    <li>Zhou 외, <a href="https://arxiv.org/abs/1706.06978">Deep Interest Network for Click-Through Rate Prediction</a>, KDD 2018. Alibaba 디스플레이 광고의 랭킹 단계 클릭률 모델(DIN), 기존 모델은 행동 기록을 합이나 평균으로 줄여 후보 광고와 무관한 사용자 벡터를 씀, 행동 기록 항목과 후보 광고의 임베딩을 받는 activation unit이 가중치를 내고 softmax 정규화는 하지 않음</li>
+    <li>Huang 외, <a href="https://arxiv.org/abs/2006.11632">Embedding-based Retrieval in Facebook Search</a>, KDD 2020. 질의 인코더와 문서 인코더, 무작위 음성이 노출 후 클릭 안 한 음성보다 나음, Faiss 양자화, 질의 쪽은 온라인, 문서 쪽은 Spark 배치로 계산</li>
+    <li>Wang 외, <a href="https://arxiv.org/abs/2007.16122">COLD: Towards the Next Generation of Pre-Ranking System</a>, DLP-KDD 2020. 사전 랭킹에 널리 쓰이는 벡터 내적 모델과 교차 피처를 못 쓰는 한계, 사용자 벡터와 광고 벡터 색인 버전의 매일 교체</li>
+    <li>TensorFlow Recommenders, <a href="https://www.tensorflow.org/recommenders/examples/basic_retrieval">Recommending movies: retrieval</a>와 <a href="https://www.tensorflow.org/recommenders/api_docs/python/tfrs/tasks/Retrieval">tfrs.tasks.Retrieval</a>. 서빙용 후보 모델은 ANN 색인, 기본 손실은 같은 배치의 다른 후보를 음성으로 쓰는 교차 엔트로피</li>
+    <li>Google Cloud, <a href="https://docs.cloud.google.com/architecture/implement-two-tower-retrieval-large-scale-candidate-generation">Implement two-tower retrieval for large-scale candidate generation</a>. 후보 타워로 모든 아이템의 벡터를 미리 계산해 벡터 검색 색인에 넣고 질의 타워는 온라인으로 돌림</li>
+    <li>Meta, <a href="https://arxiv.org/abs/2408.06653v1">Hierarchical Structured Neural Network for Retrieval</a>, arXiv 2024(v1). 광고 추천의 검색 단계는 투 타워나 Siamese 망으로 사용자와 광고의 벡터를 배우고 ANN으로 찾음, 광고 벡터는 몇 시간마다 새로 나옴</li>
+    <li>Meta Engineering, <a href="https://engineering.fb.com/2024/12/02/production-engineering/meta-andromeda-advantage-automation-next-gen-personalized-ads-retrieval-engine/">Meta Andromeda</a>, 2024. 광고 검색 단계가 광고 수천만 개에서 수천 개를 고름</li>
+    <li>Pinterest Engineering, <a href="https://medium.com/pinterest-engineering/evolving-pinterests-embedding-retrieval-platform-aede4e831e01">Evolving Pinterest's Embedding Retrieval Platform</a>. 새 콘텐츠가 몇 초 안에 검색되도록 색인을 실시간으로 갱신</li>
+  </ul>
+</section>
+
+<nav class="pn-nav" aria-label="이전 다음"><a href="lab-pipeline-training.html">← 이전: 모델 학습과 배포</a><a href="lab-pipeline-serving.html">다음: 추천 서빙 →</a></nav>
+<script>
+(function () {
+  const D = 12;
+  const esc = (s) => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+  const textW = (t, size) => { let w = 0; for (const ch of t) w += ch.charCodeAt(0) > 0x2e80 ? size : size * 0.62; return w; };
+  const R = (b) => b.x + b.w + D;   // 옆면까지 포함한 오른쪽 끝
+  const CX = (b) => b.x + b.w / 2;
+  const BOT = (b) => b.y + b.h;
+
+  function chip(x, y, t, cls) {
+    const w = Math.round(textW(t, 11.5) + 18);
+    return `<g class="lg-chip ${cls || ""}"><rect x="${x}" y="${y}" width="${w}" height="22"/><text x="${x + 9}" y="${y + 15}">${esc(t)}</text></g>`;
+  }
+  function cube(b) {
+    const { x, y, w, h } = b;
+    let s = `<g class="lg-cube ${b.role || ""}">` +
+      `<polygon class="lg-cb-t" points="${x},${y} ${x + D},${y - D} ${x + w + D},${y - D} ${x + w},${y}"/>` +
+      `<polygon class="lg-cb-s" points="${x + w},${y} ${x + w + D},${y - D} ${x + w + D},${y + h - D} ${x + w},${y + h}"/>` +
+      `<rect class="lg-cb-f" x="${x}" y="${y}" width="${w}" height="${h}"/>`;
+    let ty = y + 27;
+    for (const ln of b.lines) {
+      if (ln.chip) { s += chip(x + 13, ty - 12, ln.chip, ln.cls); ty += 30; continue; }
+      s += `<text class="lg-${ln.k}" x="${x + 14}" y="${ty}">${esc(ln.t)}</text>`;
+      ty += ln.k === "tt" ? 25 : 21;
+    }
+    return s + "</g>";
+  }
+  const markers = (id) => "<defs>" + ["n", "a", "b", "c"].map((k) =>
+    `<marker id="lg-mk-${id}-${k}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path class="lg-mk-${k}" d="M0,0 L10,5 L0,10 z"/></marker>`).join("") + "</defs>";
+  const arrow = (id, d, k) => `<path class="lg-ln ${k || ""}" d="${d}" marker-end="url(#lg-mk-${id}-${k || "n"})"/>`;
+  const label = (x, y, t, cls, anchor) => `<text class="lg-lbl ${cls || ""}" x="${x}" y="${y}"${anchor ? ` text-anchor="${anchor}"` : ""}>${esc(t)}</text>`;
+  function dots(pathId, d, n, dur) {
+    let s = `<path id="${pathId}" d="${d}" fill="none" stroke="none"/>`;
+    for (let i = 0; i < n; i++) {
+      // begin을 음수로 두어 처음부터 모든 점이 길 위에 있게 한다(양수면 시작 전까지 그림 왼쪽 위 원점에 보인다)
+      s += `<circle class="lg-dot" r="5.5"><animateMotion dur="${dur}s" begin="-${(i * dur / n).toFixed(2)}s" repeatCount="indefinite"><mpath href="#${pathId}"/></animateMotion></circle>`;
+    }
+    return s;
+  }
+  // 한 주기(cyc 초) 가운데 [t0, t1] 구간에서만 길을 따라 움직이고 나머지 시간에는 숨는 점. 번호 순서가 있는 흐름에 쓴다
+  function seqDot(pathId, d, t0, t1, cyc) {
+    const kt = `0;${t0};${t1};1`;
+    return `<path id="${pathId}" d="${d}" fill="none" stroke="none"/>` +
+      `<circle class="lg-dot" r="5.5" opacity="0"><animateMotion dur="${cyc}s" repeatCount="indefinite" calcMode="linear" keyPoints="0;0;1;1" keyTimes="${kt}"><mpath href="#${pathId}"/></animateMotion>` +
+      `<animate attributeName="opacity" dur="${cyc}s" repeatCount="indefinite" calcMode="discrete" values="0;1;0;0" keyTimes="${kt}"/></circle>`;
+  }
+  const badge = (x, y, n) => `<g class="lg-badge"><circle cx="${x}" cy="${y}" r="12"/><text x="${x}" y="${y + 4.5}" text-anchor="middle">${n}</text></g>`;
+  // 기록 한 장 — 머리 줄(이름과 가는 곳)과 고정폭 글 줄
+  function rec(x, y, w, h, o) {
+    let s = `<g><rect class="lg-rec ${o.cls || ""}" x="${x}" y="${y}" width="${w}" height="${h}"/>` +
+      `<rect class="lg-rec-h ${o.cls === "b" ? "b" : ""}" x="${x + 1}" y="${y + 1}" width="${w - 2}" height="31"/>` +
+      `<text class="lg-tt" x="${x + 14}" y="${y + 22}">${esc(o.title)}</text>`;
+    if (o.where) s += `<text class="lg-lbl ${o.cls === "b" ? "b" : ""}" x="${x + w - 14}" y="${y + 22}" text-anchor="end">${esc(o.where)}</text>`;
+    let ty = y + 56;
+    for (const ln of o.lines) { s += `<text class="lg-${ln.k || "tk"}" x="${x + 14}" y="${ty}">${esc(ln.t)}</text>`; ty += 20; }
+    return s + "</g>";
+  }
+
+    const put = (id, s) => { const el = document.getElementById(id); if (el) el.innerHTML = s + "</svg>"; };
+  const chipW = (t) => Math.round(textW(t, 11.5) + 18);
+  // 가운데 정렬 글 여러 줄
+  const lines = (x, y, arr) => arr.map(([t, k], i) => `<text class="lg-${k || "ts"}" x="${x}" y="${y + i * 20}" text-anchor="middle">${esc(t)}</text>`).join("");
+
+  // ── 그림 0. 내적하는 세 장면 — 학습, 후보 검색, 점수. 세 장면 모두 두 타워는 서로를 보지 않고 가운데 내적에서만 만난다 ──
+  {
+    const id = "tf0";
+    let s = `<svg viewBox="0 0 1180 520" role="img" aria-label="내적하는 세 장면입니다. 장면 1 학습에서는 학습 코드가 학습 행의 사용자 벡터와 영상 벡터를 내적하고 손실을 계산해 두 타워의 가중치를 함께 고칩니다. 장면 2 후보 검색에서는 요청 때 하린의 사용자 타워만 돌리고 영상 벡터 494개는 미리 벡터 DB에 넣어 두었으며 벡터 DB가 내적이 큰 30편을 찾아 1위는 doc08, 내적 1.39입니다. 장면 3 점수에서는 유진의 사용자 타워만 돌리고 SNL의 영상 벡터는 모델 API 서버에 캐시해 두었으며 모델 API 서버가 재생 벡터끼리 내적한 -0.504와 완주 벡터끼리 내적한 -1.259에 sigmoid를 적용해 p_play 0.377, p_complete 0.221을 냅니다.">` + markers(id);
+    const cols = [
+      { x: 20, n: 1, title: "학습", where: "학습 코드가 내적", u: ["학습 행의 사용자", "학습할 때 계산"], i: ["그 행의 영상", "학습할 때 계산"],
+        uc: "사용자 벡터 32칸", ic: "영상 벡터 32칸", dot: "점수 1개 → 손실", res: [["손실이 두 타워의 가중치를", "ts"], ["함께 고칩니다", "ts"]] },
+      { x: 410, n: 2, title: "후보 검색 (추론)", where: "벡터 DB가 내적", u: ["하린의 시청 기록", "요청 때 계산"], i: ["영상 494편", "색인할 때 미리"],
+        uc: "사용자 벡터 1개", ic: "영상 벡터 494개", dot: "494번 → 큰 순 30편", chips: ["1위 doc08, 내적 1.39"], res: [["30편이 다음 단계의 후보", "ts"]] },
+      { x: 800, n: 3, title: "점수 (추론)", where: "모델 API 서버가 내적", u: ["유진의 시청 기록", "요청 때 계산"], i: ["후보 SNL", "캐시에 미리"],
+        uc: "재생용, 완주용", ic: "재생용, 완주용", dot: "같은 용도끼리 → sigmoid", chips: ["p_play = sigmoid(-0.504) = 0.377", "p_complete = sigmoid(-1.259) = 0.221"], res: [] },
+    ];
+    for (const c of cols) {
+      const ut = { x: c.x, y: 96, w: 148, h: 84, role: "a", lines: [{ t: "사용자 타워", k: "tt" }, { t: c.u[0], k: "ts" }, { t: c.u[1], k: "ts" }] };
+      const it = { x: c.x + 190, y: 96, w: 148, h: 84, role: "a", lines: [{ t: "아이템 타워", k: "tt" }, { t: c.i[0], k: "ts" }, { t: c.i[1], k: "ts" }] };
+      s += badge(c.x + 12, 30, c.n) + label(c.x + 32, 35, `장면 ${c.n}  ${c.title}`, "big") + label(c.x + 32, 58, c.where, "a");
+      s += cube(ut) + cube(it);
+      const ux = c.x + 14, ix = c.x + 204, cy = 200;
+      s += arrow(id, `M${ux + chipW(c.uc) / 2},${BOT(ut) + 3} L${ux + chipW(c.uc) / 2},${cy - 4}`, "") + chip(ux, cy, c.uc, "");
+      s += arrow(id, `M${ix + chipW(c.ic) / 2},${BOT(it) + 3} L${ix + chipW(c.ic) / 2},${cy - 4}`, "") + chip(ix, cy, c.ic, "");
+      const bx = c.x + 44, bw = 262, by = 262, bh = 58, mx = bx + bw / 2;
+      s += arrow(id, `M${ux + chipW(c.uc) / 2},${cy + 25} V${by - 3}`, "b") + arrow(id, `M${ix + chipW(c.ic) / 2},${cy + 25} V${by - 3}`, "b");
+      s += `<rect class="lg-rec b" x="${bx}" y="${by}" width="${bw}" height="${bh}"/>` + label(mx, by + 24, "내적", "big", "middle") + label(mx, by + 45, c.dot, "b", "middle");
+      let y = by + bh + 34;
+      if (c.n === 1) {
+        // 학습만 결과가 두 타워로 되돌아간다 — 바깥쪽 가장자리를 따라 위로
+        s += arrow(id, `M${bx},${by + bh - 8} H${c.x + 5} V${BOT(ut) + 4}`, "c") + arrow(id, `M${bx + bw},${by + bh - 8} H${it.x + it.w - 5} V${BOT(it) + 4}`, "c");
+        s += label(c.x + 12, by + bh + 22, "가중치 수정", "") + label(it.x + it.w - 8, by + bh + 22, "가중치 수정", "", "end");
+        y += 14;
+      }
+      (c.chips || []).forEach((t, k) => { if (!k) s += arrow(id, `M${mx},${by + bh + 3} L${mx},${y - 16}`, "b"); s += chip(mx - chipW(t) / 2, y - 12, t, ""); y += 30; });
+      s += lines(mx, y + 6, c.res);
+    }
+    s += `<line class="lg-row" x1="20" y1="452" x2="1160" y2="452"/>`;
+    s += label(20, 480, "세 장면 모두 사용자 타워는 사용자만, 아이템 타워는 영상만 받습니다. 두 타워의 출력은 확률이 아니라 벡터이고 두 출력이 만나는 곳은 가운데 내적 하나입니다.", "big");
+    s += label(20, 504, "추론하는 장면 2와 3에서 요청 때 새로 돌리는 타워는 사용자 타워뿐이고 영상 벡터는 미리 계산해 둔 것을 씁니다.", "");
+    put(id, s);
+  }
+
+  // ── 그림 1. 추천과 광고에서 투 타워를 쓰는 자리 ──
+  {
+    const id = "tf1", h = 118;
+    const row = (y, specs) => specs.map(([x, w, role, ls]) => ({ x, y, w, h, role, lines: ls }));
+    const xs = [[20, 140], [246, 190], [522, 190], [798, 150], [1034, 110]];
+    const top = row(70, [
+      [...xs[0], "", [{ t: "카탈로그", k: "tt" }, { t: "영상 494편", k: "ts" }, { t: "실무는 수백만 편", k: "ts" }]],
+      [...xs[1], "a", [{ t: "1 후보 검색", k: "tt" }, { t: "retrieval_tt", k: "ts" }, { t: "+ 벡터 DB", k: "ts" }, { chip: "투 타워", cls: "own" }]],
+      [...xs[2], "a", [{ t: "2 점수", k: "tt" }, { t: "/serve/show는 two_tower", k: "ts" }, { t: "/recommend는 완주 모델", k: "ts" }, { chip: "투 타워", cls: "own" }]],
+      [...xs[3], "", [{ t: "3~4 정렬", k: "tt" }, { t: "점수나 qi로", k: "ts" }, { t: "위 5편", k: "ts" }]],
+      [...xs[4], "", [{ t: "화면", k: "tt" }, { t: "하린의 홈", k: "ts" }]],
+    ]);
+    const bot = row(300, [
+      [...xs[0], "", [{ t: "광고 전체", k: "tt" }, { t: "등록된 광고", k: "ts" }]],
+      [...xs[1], "a", [{ t: "후보 검색", k: "tt" }, { t: "사용자 벡터로", k: "ts" }, { t: "광고 벡터 검색", k: "ts" }, { chip: "투 타워", cls: "own" }]],
+      [...xs[2], "a", [{ t: "사전 랭킹", k: "tt" }, { t: "벡터 내적으로", k: "ts" }, { t: "싸게 한 번 거름", k: "ts" }, { chip: "벡터 내적 모델", cls: "own" }]],
+      [...xs[3], "", [{ t: "랭킹", k: "tt" }, { t: "광고마다 pCTR", k: "ts" }, { t: "교차 피처 모델", k: "ts" }, { chip: "투 타워도 씀", cls: "own" }]],
+      [...xs[4], "", [{ t: "경매", k: "tt" }, { t: "입찰가 × pCTR", k: "ts" }, { t: "노출", k: "ts" }]],
+    ]);
+    let s = `<svg viewBox="0 0 1180 440" role="img" aria-label="추천과 광고에서 투 타워를 쓰는 자리입니다. 위 줄은 이 랩의 추천으로 카탈로그 494편에서 후보 검색(투 타워와 벡터 DB)이 30편을 고르고, 점수 단계(serve/show는 투 타워 two_tower)를 거쳐 정렬한 위 5편이 화면에 나갑니다. 아래 줄은 광고 시스템으로 광고 수천만 개에서 후보 검색(투 타워)이 수만 개, 사전 랭킹(벡터 내적 모델)이 수백 개를 고르고 랭킹이 광고마다 pCTR을 낸 뒤 경매가 입찰가와 pCTR로 노출할 광고를 정합니다.">` + markers(id);
+    s += label(20, 38, "추천 — 이 랩", "big") + label(20, 268, "광고 — Alibaba 디스플레이 광고 논문(COLD 2020)의 단계와 규모", "big");
+    for (const b of [...top, ...bot]) s += cube(b);
+    const flow = (boxes, y, labs) => boxes.slice(0, -1).map((b, i) => {
+      const n = boxes[i + 1], mid = (R(b) + n.x) / 2;
+      return arrow(id, `M${R(b) + 3},${y} L${n.x - 4},${y}`, "a") + label(mid, y - 10, labs[i], "a", "middle");
+    }).join("");
+    s += flow(top, 70 + 58, ["494편", "30편", "30편", "5편"]);
+    s += flow(bot, 300 + 58, ["수천만", "수만", "수백", "수십"]);
+    put(id, s);
+  }
+
+  // ── 그림 2. 하린의 이벤트 8건이 학습 행 4줄이 되는 모양 ──
+  {
+    const id = "tf2", X0 = 210, SC = 900 / 182;
+    const X = (t) => Math.round(X0 + t * SC);
+    const ev = [["ent01", 0, 50, "END"], ["ent02", 55, 89, "END"], ["ent03", 94, 136, "END"], ["dra05", 141, 182, "PAUSE"]];
+    let s = `<svg viewBox="0 0 1180 420" role="img" aria-label="하린의 이벤트 8건과 학습 행 4개입니다. 위 줄은 11월 10일 10:48:16부터 182초 동안 ent01, ent02, ent03을 차례로 틀어 끝까지 보고 dra05를 틀었다가 멈춘 기록입니다. 아래 4개는 영상마다 첫 PLAY를 양성으로 둔 학습 행이고 각 학습 행에는 그 PLAY 전에 끝난 시청만 시청 기록으로 들어갑니다. 첫 행은 시청 기록이 없고 넷째 행은 ent01, ent02, ent03의 END 세 건입니다.">` + markers(id);
+    s += label(20, 30, "하린(c07)의 이벤트 — 11월 10일 10:48:16부터", "big");
+    s += `<line class="lg-axis" x1="${X0}" y1="118" x2="${X(182)}" y2="118"/>`;
+    for (const t of [0, 50, 100, 150, 182]) s += `<line class="lg-tick" x1="${X(t)}" y1="114" x2="${X(t)}" y2="122"/>` + label(X(t), 138, `${t}초`, "", "middle");
+    ev.forEach(([v, a, b, end]) => {
+      s += `<rect class="lg-rec" x="${X(a)}" y="62" width="${X(b) - X(a)}" height="34"/>` + label(X(a) + 8, 84, v, "big");
+      s += `<rect class="${end === "END" ? "lg-endf" : "lg-endh"}" x="${X(b) - 5}" y="57" width="10" height="10"/>`;
+      s += label(X(b), 52, end, "", "middle");
+    });
+    s += `<circle class="lg-clk" cx="${X0 - 70}" cy="79" r="6"/>` + label(X0 - 58, 84, "PLAY", "");
+    const rows = [[1, "ent01", 0, []], [2, "ent02", 55, ["ent01 END"]], [3, "ent03", 94, ["ent01 END", "ent02 END"]], [4, "dra05", 141, ["ent01 END", "ent02 END", "ent03 END"]]];
+    rows.forEach(([n, v, t, hist], i) => {
+      const y = 178 + i * 60;
+      s += label(20, y + 5, `행 ${n}  양성 ${v}`, "big");
+      if (t > 0) s += `<rect class="lg-band" x="${X0}" y="${y - 17}" width="${X(t) - X0}" height="34"/>`;
+      if (!hist.length) s += label(X0 + 18, y + 5, "시청 기록 없음", "");
+      let cx = X0 + 10;
+      for (const h of hist) { s += chip(cx, y - 11, h, "own"); cx += chipW(h) + 8; }
+      s += `<line class="lg-ln dash" x1="${X(t)}" y1="${t === 0 ? 148 : 100}" x2="${X(t)}" y2="${y - 9}"/>`;   // 0초 줄은 눈금 글자 아래에서 시작
+      s += `<circle class="lg-clk" cx="${X(t)}" cy="${y}" r="7"/>`;
+    });
+    s += label(X0, 412, "칸 = 그 행의 사용자 입력에 들어가는 시청 기록, 빨간 점 = 양성 PLAY. 점선 오른쪽의 이벤트는 그 행에 들어가지 않습니다", "");
+    put(id, s);
+  }
+
+  // ── 그림 3. 배치 안의 점수 표 — 대각선이 양성, 나머지가 음성 ──
+  {
+    const id = "tf3", X0 = 352, Y0 = 118, CW = 92, CH = 48;
+    const cols = ["dra05", "doc08", "ent02", "doc08", "무작위 1", "무작위 2", "…"];
+    const rowsL = ["행 1  하린의 dra05", "행 2  doc08을 튼 사용자", "행 3  ent02를 튼 사용자", "행 4  doc08을 튼 다른 사용자"];
+    const cx = (j) => X0 + j * CW + (j >= 4 ? 18 : 0);
+    let s = `<svg viewBox="0 0 1180 430" role="img" aria-label="배치 4행으로 줄여 그린 in-batch softmax의 점수 표입니다. 행은 배치의 사용자 행, 열은 그 배치의 양성 영상 4편과 카탈로그에서 무작위로 뽑은 영상입니다. 대각선 칸이 그 행의 양성이고 나머지 칸은 음성입니다. 행 2와 행 4는 양성이 같은 doc08이라 서로의 doc08 칸을 음성에서 뺍니다. 행마다 softmax로 양성 칸의 확률을 1에 가깝게 학습합니다.">` + markers(id);
+    s += label(X0, 40, "배치 4행의 양성 영상", "big") + label(cx(4), 40, "카탈로그에서 무작위 (실제 128편)", "big");
+    s += label(X0, 62, "칸의 점수 = 사용자 벡터와 영상 벡터의 내적 ÷ 온도 0.1", "");
+    cols.forEach((c, j) => { s += label(cx(j) + CW / 2, Y0 - 14, c, "", "middle"); });
+    rowsL.forEach((r, i) => {
+      const y = Y0 + i * CH;
+      s += label(20, y + 30, r, "");
+      cols.forEach((c, j) => {
+        const diag = i === j, same = (i === 1 && j === 3) || (i === 3 && j === 1);
+        const cls = diag ? "lg-cell pos" : same ? "lg-cell same" : "lg-cell";
+        s += `<rect class="${cls}" x="${cx(j)}" y="${y}" width="${CW}" height="${CH}"/>`;
+        if (c !== "…") s += label(cx(j) + CW / 2, y + 30, diag ? "양성" : same ? "뺌" : "음성", diag ? "b" : "", "middle");
+      });
+      const ax = cx(6) + CW + 16;
+      s += arrow(id, `M${ax},${y + 24} L${ax + 40},${y + 24}`, "") + label(ax + 50, y + 29, "softmax", "");
+    });
+    const yb = Y0 + 4 * CH + 40;
+    s += label(20, yb, "행마다 손실 = −log(그 행의 양성 칸 확률). 네 행의 평균을 줄이는 쪽으로 사용자 타워와 아이템 타워를 같이 고칩니다", "big");
+    s += label(20, yb + 28, "「뺌」 칸: 행 2와 행 4의 양성이 같은 doc08이라 다른 행의 doc08은 음성이 아닙니다. 점수를 −∞로 바꿔 softmax에서 뺍니다", "");
+    put(id, s);
+  }
+
+  // ── 그림 4. 색인 경로와 요청 경로 ──
+  {
+    const id = "tf4", h = 112;
+    const box = (x, y, w, role, ls) => ({ x, y, w, h, role, lines: ls });
+    const i1 = box(20, 62, 196, "", [{ t: "카탈로그 DB", k: "tt" }, { t: "영상 494편", k: "ts" }, { t: "doc08: docu, doc-ch2,", k: "ts" }, { t: "MID, RECENT", k: "ts" }]);
+    const i2 = box(296, 62, 164, "", [{ t: "인덱서", k: "tt" }, { t: "cp-indexer", k: "ts" }, { t: "카탈로그 행을", k: "ts" }, { t: "모델 서버로", k: "ts" }]);
+    const i3 = box(540, 62, 230, "a", [{ t: "아이템 타워만", k: "tt" }, { t: "모델 서버 /rt_item_embed", k: "ts" }, { t: "v2의 item_vec", k: "ts" }]);
+    const i4 = box(850, 62, 300, "", [{ t: "벡터 DB (Qdrant)", k: "tt" }, { t: "videos_rt_v2_1794374108", k: "ts" }, { t: "점 494개, 벡터 32칸", k: "ts" }]);
+    const q1 = box(20, 316, 196, "", [{ t: "피처 Redis", k: "tt" }, { t: "하린의 시청 기록 4건", k: "ts" }, { t: "ent01~03 END,", k: "ts" }, { t: "dra05 PLAY", k: "ts" }]);
+    const q2 = box(296, 316, 164, "", [{ t: "추천 API", k: "tt" }, { t: "cp-api", k: "ts" }, { t: "사용자 입력을", k: "ts" }, { t: "만듦", k: "ts" }]);
+    const q3 = box(540, 316, 230, "a", [{ t: "사용자 타워만", k: "tt" }, { t: "모델 서버 /rt_user_embed", k: "ts" }, { t: "v2의 user_vec, 5.31ms", k: "ts" }]);
+    const q4 = box(850, 316, 300, "", [{ t: "검색", k: "tt" }, { t: "내적이 큰 30편, 1.89ms", k: "ts" }, { t: "완주한 ent01~03은 뺌", k: "ts" }, { t: "1위 doc08, 내적 1.39", k: "ts" }]);
+    let s = `<svg viewBox="0 0 1180 470" role="img" aria-label="색인 경로와 요청 경로입니다. 위 줄의 색인 경로는 카탈로그 DB의 영상 행을 인덱서가 모델 서버의 아이템 타워에 보내 영상 벡터를 받고 벡터 DB(Qdrant)에 494개의 점으로 넣습니다. 아래 줄의 요청 경로는 피처 Redis의 하린 시청 기록 4건으로 추천 API가 사용자 입력을 만들고 모델 서버의 사용자 타워에서 사용자 벡터를 받아 같은 컬렉션에서 내적이 큰 30편을 찾습니다. doc08의 영상 벡터와 하린의 사용자 벡터를 내적하면 1.39로 1위입니다.">` + markers(id);
+    s += label(20, 34, "색인 경로 — 학습 뒤 한 번, 카탈로그가 바뀔 때마다", "big") + label(20, 288, "요청 경로 — 추천 요청마다", "big");
+    for (const b of [i1, i2, i3, i4, q1, q2, q3, q4]) s += cube(b);
+    const lr = (a, b, y, k) => arrow(id, `M${R(a) + 3},${y} L${b.x - 4},${y}`, k);
+    s += lr(i1, i2, 118, "") + lr(i2, i3, 118, "") + lr(i3, i4, 118, "");
+    s += lr(q1, q2, 372, "a") + lr(q2, q3, 372, "a") + lr(q3, q4, 372, "a");
+    s += arrow(id, `M1000,${BOT(i4) + 4} L1000,${q4.y - D - 6}`, "") + label(1012, 232, "같은 컬렉션을 검색", "");
+    const vi = "doc08 [0.957, 0.011, 0.801, …]", vu = "하린 [0.034, -0.187, 0.053, …]";
+    s += chip(552, 196, vi, "") + chip(552, 262 - 22, vu, "");
+    s += `<path class="lg-ln b" d="M${552 + chipW(vi) + 10},207 L${552 + chipW(vi) + 34},207 L${552 + chipW(vi) + 34},251 L${552 + chipW(vu) + 10},251"/>`;
+    s += label(552 + chipW(vi) + 44, 233, "내적 1.39", "b");
+    s += dots("p-tf4a", `M${R(q2) + 3},372 L${q3.x - 4},372`, 2, 2.4) + dots("p-tf4b", `M${R(i2) + 3},118 L${i3.x - 4},118`, 2, 3.2);
+    put(id, s);
+  }
+
+  // ── 그림 5. 헤드 둘 — 재생용 벡터끼리, 완주용 벡터끼리 ──
+  {
+    const id = "tf5", Y1 = 121, Y2 = 193;
+    const ut = { x: 20, y: 88, w: 210, h: 132, role: "a", lines: [{ t: "사용자 타워", k: "tt" }, { t: "유진(f39)", k: "ts" }, { t: "78칸 → 64 → 64", k: "ts" }, { t: "헤드 2개 64 → 32", k: "ts" }] };
+    const it = { x: 938, y: 88, w: 210, h: 132, role: "a", lines: [{ t: "아이템 타워", k: "tt" }, { t: "SNL(m09)", k: "ts" }, { t: "56칸 → 64 → 64", k: "ts" }, { t: "헤드 2개 64 → 32", k: "ts" }] };
+    const up = "재생 [0.045, -0.040, -0.110, …]", uc = "완주 [0.160, -0.155, -0.137, …]";
+    const ip = "재생 [-0.134, 0.227, 0.111, …]", ic = "완주 [-0.231, 0.137, 0.179, …]";
+    const ux = 268, ix = 912 - chipW(ip), mx = 590;
+    let s = `<svg viewBox="0 0 1180 380" role="img" aria-label="점수 모델의 헤드 2개입니다. 유진의 사용자 타워와 SNL의 아이템 타워가 각각 재생용 벡터와 완주용 벡터를 냅니다. 재생용 벡터끼리 내적한 -0.504에 sigmoid를 적용하면 위쪽의 p_play 0.377, 완주용 벡터끼리 내적한 -1.259에 sigmoid를 적용하면 아래쪽의 p_complete 0.221입니다. p_complete를 p_play로 나눈 값이 재생했다면 끝까지 볼 확률이며 반올림 전 값(0.221098 ÷ 0.376525)으로 나누면 0.587입니다. 유진은 B 버킷이라 정렬 점수 qi는 p_complete입니다.">` + markers(id);
+    s += cube(ut) + cube(it);
+    s += chip(ux, Y1 - 11, up, "") + chip(ux, Y2 - 11, uc, "") + chip(ix, Y1 - 11, ip, "") + chip(ix, Y2 - 11, ic, "");
+    s += arrow(id, `M${R(ut) + 3},${Y1} L${ux - 4},${Y1}`, "") + arrow(id, `M${R(ut) + 3},${Y2} L${ux - 4},${Y2}`, "");
+    s += arrow(id, `M${it.x - 3},${Y1} L${ix + chipW(ip) + 4},${Y1}`, "") + arrow(id, `M${it.x - 3},${Y2} L${ix + chipW(ic) + 4},${Y2}`, "");
+    s += label(mx, Y1 + 5, "내적 -0.504", "b", "middle") + label(mx, Y2 + 5, "내적 -1.259", "b", "middle");
+    for (const [y, a, b] of [[Y1, up, ip], [Y2, uc, ic]])
+      s += `<line class="lg-ln b" x1="${ux + chipW(a) + 6}" y1="${y}" x2="${mx - 50}" y2="${y}"/><line class="lg-ln b" x1="${mx + 50}" y1="${y}" x2="${ix - 6}" y2="${y}"/>`;
+    const r1 = "p_play = sigmoid(-0.504) = 0.377", r2 = "p_complete = sigmoid(-1.259) = 0.221", r3 = "0.221098 ÷ 0.376525 = 0.587", r4 = "qi = p_complete = 0.221";
+    s += arrow(id, `M${mx},${Y1 - 14} L${mx},${52}`, "b") + chip(mx - chipW(r1) / 2, 24, r1, "") + label(mx + chipW(r1) / 2 + 12, 40, "재생할 확률", "");
+    s += arrow(id, `M${mx},${Y2 + 12} L${mx},${240}`, "b") + chip(mx - chipW(r2) / 2, 246, r2, "") + label(mx + chipW(r2) / 2 + 12, 262, "재생하고 끝까지 볼 확률", "");
+    s += chip(mx - chipW(r3) / 2, 306, r3, "own") + label(mx, 350, "p_complete_given_play — 재생했다면 끝까지 볼 확률", "", "middle");
+    s += chip(ut.x, 306, r4, "own") + label(ut.x, 350, "유진은 B 버킷 — 이 값으로 정렬", "");
+    put(id, s);
+  }
+
+  // ── 그림 6. 다시 학습한 뒤 색인을 바꾸는 순서 ──
+  {
+    const id = "tf6", Y = 70, XS = [90, 285, 480, 675, 870, 1065];
+    const steps = [
+      ["학습", "cp-trainer, 3.66초", "레이크 양성 557행"],
+      ["모델 저장소", "retrieval_tt v3", "version_no를 1 올림"],
+      ["모델 서버 /reload", "v2, v3를", "같이 올림"],
+      ["인덱서 확인", "30초마다 버전 비교", "v3와 색인 v2가 다름"],
+      ["새 컬렉션 채움", "v3의 아이템 타워로", "494편 전부"],
+      ["별칭 옮김", "점 494 = 활성 494", "10초 뒤 옛 것 지움"],
+    ];
+    let s = `<svg viewBox="0 0 1180 360" role="img" aria-label="후보 검색 모델을 다시 학습한 뒤 색인을 바꾸는 순서입니다. 1 학습, 2 모델 저장소에 v3 저장, 3 모델 서버가 v2와 v3를 같이 올림, 4 인덱서가 30초마다 버전을 비교해 다른 것을 봄, 5 v3의 아이템 타워로 새 컬렉션에 494편을 넣음, 6 점 수가 활성 카탈로그 수와 같으면 별칭 videos를 새 컬렉션으로 옮기고 10초 뒤 옛 컬렉션을 지움. 그동안 추천 요청은 v2 사용자 벡터로 옛 컬렉션을 검색하고 별칭이 옮겨진 뒤부터 v3로 검색합니다.">` + markers(id);
+    const d = `M${XS[0]},${Y} L${XS[5]},${Y}`;
+    s += `<line class="lg-axis" x1="${XS[0]}" y1="${Y}" x2="${XS[5]}" y2="${Y}"/>`;
+    steps.forEach(([t, a, b], i) => { s += badge(XS[i], Y, i + 1) + lines(XS[i], Y + 42, [[t, "tt"], [a], [b]]); });
+    s += seqDot("p-tf6", d, 0.05, 0.85, 7);
+    const yb = 232;
+    s += `<rect class="lg-band" x="40" y="${yb}" width="${XS[5] - 40}" height="34"/>` + label(56, yb + 22, "추천 요청 — 색인 정보의 version_no가 v2라 v2 사용자 벡터로 옛 컬렉션을 검색", "");
+    s += `<rect class="lg-band2" x="${XS[5]}" y="${yb}" width="${1150 - XS[5]}" height="34"/>` + label(XS[5] + 10, yb + 22, "v3로 검색", "b");
+    s += `<line class="lg-ln dash" x1="${XS[5]}" y1="${Y + 100}" x2="${XS[5]}" y2="${yb - 4}"/>`;
+    s += label(40, 312, "그사이 카탈로그에 영상이 들어오면 인덱서는 그때 색인 버전(v2)의 아이템 타워로 벡터를 만들어 옛 컬렉션에 넣고, 새 컬렉션을 다 채운 뒤에 쌓인 변경을 새 컬렉션에 넣습니다", "");
+    put(id, s);
+  }
+
+  // ── 실제 값 상수 — 후보 검색 모델 retrieval_tt v2의 모델 파일에서 꺼낸 값(소수 다섯째 자리). 다시 학습하면 달라진다 ──
+  // HV: 하린의 시청 기록 4건. row는 사용자 타워 영상 ID 표(h_vid)의 행 번호, c는 항목마다의 24칸(영상 ID 16 + 행동 4 + 지난 시간 4)
+  // POOLED: 모델이 계산한 평균 24칸. IV: 벡터 DB에 색인된 영상 벡터(아이템 타워 출력 32칸)
+  const HV = [{"v":"ent01","a":"END","row":2390,"c":[-0.82798,-0.48906,0.0252,1.70664,0.67643,-0.51038,-0.40309,-0.31316,0.44063,0.68829,-0.52806,2.31873,-1.17287,-1.35822,-0.61817,0.64149,0.76685,-1.63683,1.23371,-0.38119,-0.25842,0.03556,-0.86159,0.23587]},{"v":"ent02","a":"END","row":2288,"c":[-0.00444,0.05735,1.02597,0.31883,1.79851,-0.09058,1.19524,-0.03281,-0.0816,-0.7283,-2.64653,-2.04125,1.32808,0.03511,0.12947,0.60025,0.76685,-1.63683,1.23371,-0.38119,-0.25842,0.03556,-0.86159,0.23587]},{"v":"ent03","a":"END","row":2170,"c":[1.84785,-0.89576,-2.28219,1.91831,-0.08868,-1.67054,2.26397,1.29988,-1.04385,1.33225,0.52509,-0.18007,-0.11895,0.69757,-0.29776,0.45806,0.76685,-1.63683,1.23371,-0.38119,-0.25842,0.03556,-0.86159,0.23587]},{"v":"dra05","a":"PLAY","row":3393,"c":[0.29609,-2.52202,1.44963,-1.54283,-1.19467,-1.7915,-0.77974,1.32577,0.84355,-0.28194,2.03546,-0.21118,-0.57825,0.00334,0.22866,-0.02274,-0.27152,0.52452,2.34176,0.4521,-0.25842,0.03556,-0.86159,0.23587]}];
+  const POOLED = [0.32788,-0.96237,0.05465,0.60024,0.2979,-1.01575,0.56909,0.56992,0.03968,0.25258,-0.15351,-0.02844,-0.1355,-0.15555,-0.13945,0.41927,0.50726,-1.09649,1.51073,-0.17287,-0.25842,0.03556,-0.86159,0.23587];
+  const IV = {"ent01":[0.4464,0.09283,-0.37536,-0.90241,-0.06766,-0.02656,0.384,0.25115,0.71301,-0.18678,-0.82438,0.75955,0.07091,0.41071,-0.02611,0.28168,-0.4266,-0.17318,0.05849,-0.4333,-0.21405,0.90629,-0.05897,0.2484,0.55417,-0.30663,0.03224,-0.60853,0.60085,-0.84961,-0.4214,-0.49695],"ent02":[1.5779,0.46347,-0.26592,-0.24315,0.01281,-0.53129,-0.16021,-0.58863,0.80156,-0.93312,0.16006,0.3356,0.69031,-0.26133,0.07274,0.36734,1.1672,0.38642,-0.4051,0.02239,-0.51294,0.79273,-0.12875,0.19034,0.49412,0.01305,0.65515,-1.26168,0.93004,-1.19232,0.00689,-0.80579],"ent03":[1.45894,0.38532,0.0091,-0.97096,0.32264,-0.05381,1.00967,1.44095,0.71516,0.17862,0.77007,0.74083,1.00174,-0.25927,-0.19193,0.36041,1.52597,1.14098,-0.56511,-0.2897,-0.36871,1.80012,-0.17092,1.15747,1.58709,0.77726,-0.05355,-1.27689,0.50118,-1.80953,-0.38778,-1.5967],"dra05":[0.08745,0.17536,-0.06722,-0.9211,0.03618,0.19946,-0.0339,0.10573,0.88792,0.45646,0.73362,1.28937,-0.47113,-0.42598,0.34707,0.29023,0.50716,0.0457,0.20015,0.59598,0.37959,1.54603,0.3667,0.57847,0.2878,0.0089,0.71522,-0.56782,0.81311,-0.51659,-0.85072,0.12368],"doc08":[0.95748,0.01102,0.80123,-0.7334,0.71171,0.03108,0.55214,1.00394,1.02329,1.28909,1.47098,1.34894,0.10803,-0.89115,0.3735,-0.24,-0.25065,0.73028,0.01841,0.6467,0.27811,2.04399,-0.13977,2.14108,0.88656,0.9944,0.23477,-1.22358,1.38613,-1.40135,-1.41494,-0.86721],"ent06":[0.75748,0.56,0.10267,-1.37513,0.07192,-0.21235,0.35262,0.85748,1.4824,0.30239,1.05435,1.03021,0.33368,0.01599,0.21833,0.57036,1.36892,0.68868,-0.31014,0.06753,-0.48163,1.47092,0.05009,1.30873,0.79728,0.36894,-0.27544,-1.31551,0.66244,-0.7787,-0.48203,-0.96639],"dra07":[0.04865,0.23456,0.05306,-1.04219,0.21161,-0.27505,-0.10393,0.18735,1.53743,0.31687,0.36987,0.89848,-0.2489,0.10159,0.71367,0.61272,0.68149,0.47263,-0.01632,0.44469,0.19914,1.22567,-0.28707,0.72109,1.20152,0.05879,0.42247,0.09778,0.83271,-0.05463,-0.83779,-0.20534]};
+  const UVEC4 = [0.034, -0.187, 0.053, 0.011];   // 하린의 사용자 벡터 앞 네 칸(v2). 지금 모델이 같은 모델인지 비교할 때 쓴다
+  const HMEAN = HV[0].c.map((_, i) => HV.reduce((s, h) => s + h.c[i], 0) / HV.length);   // 브라우저에서 계산한 평균 24칸
+  const vdot = (a, b) => a.reduce((s, x, i) => s + x * b[i], 0);
+  const vcos = (a, b) => vdot(a, b) / Math.sqrt(vdot(a, a) * vdot(b, b));   // 코사인 유사도 = 내적 ÷ 두 벡터의 길이
+  const TEMP = 0.1;   // 후보 검색 모델을 학습할 때 쓴 온도와 같은 값
+  // 단순화한 target attention — 시청 기록의 영상과 후보 영상의 코사인 유사도를 온도로 나눠 softmax. DIN의 가중치는 학습된 신경망이 낸다
+  function attWeights(cand) {
+    const cs = HV.map((h) => vcos(IV[h.v], IV[cand]));
+    const mx = Math.max(...cs), ex = cs.map((c) => Math.exp((c - mx) / TEMP)), sum = ex.reduce((s, x) => s + x, 0);
+    return { cos: cs, w: ex.map((x) => x / sum) };
+  }
+  const p3 = (x) => (x < 0 ? "" : " ") + x.toFixed(3);   // 고정폭 글자에서 음수와 양수의 자리를 맞춘다
+  const v3 = (arr) => "[" + arr.slice(0, 3).map((x) => x.toFixed(3)).join(", ") + ", …]";
+  const comma = (n) => n.toLocaleString("en-US");
+
+  // ── 그림 7. 확률 두 개를 내는 단계 — 후보 검색은 내적 1개, 점수는 확률 2개, 정렬은 점수 1개 ──
+  {
+    const id = "tf7", y = 100, h = 118, w = 224;
+    const mk = (x, role, ls) => ({ x, y, w, h, role, lines: ls });
+    const bs = [
+      mk(20, "a", [{ t: "1 후보 검색", k: "tt" }, { t: "retrieval_tt + 벡터 DB", k: "ts" }, { t: "재생용 벡터끼리 내적", k: "ts" }, { t: "큰 순서로 30편", k: "ts" }]),
+      mk(316, "a", [{ t: "2 점수", k: "tt" }, { t: "two_tower (모델 API)", k: "ts" }, { t: "재생용끼리, 완주용끼리", k: "ts" }, { t: "내적하고 sigmoid", k: "ts" }]),
+      mk(612, "", [{ t: "3 정렬", k: "tt" }, { t: "추천 서버 (serve/show)", k: "ts" }, { t: "qi가 큰 순서로", k: "ts" }, { t: "위 k편", k: "ts" }]),
+      mk(908, "", [{ t: "4 A/B 테스트", k: "tt" }, { t: "버킷마다 다른 정렬 식", k: "ts" }, { t: "노출 뒤의 재생률과", k: "ts" }, { t: "완주율을 비교", k: "ts" }]),
+    ];
+    const outs = [["출력: 영상마다 내적 1개", "확률이 아니라 순서를 매기는 점수"], ["출력: 후보마다 확률 2개", "p_play와 p_complete"],
+      ["출력: 후보마다 점수 1개", "정렬 점수 qi"], ["비교: 버킷별 재생률, 완주율", "어느 정렬 식이 나은지"]];
+    const vals = [["하린: 494편 → 30편", "1위 doc08, 내적 1.39"], ["유진과 SNL: p_play 0.377", "p_complete 0.221"],
+      ["유진은 B 버킷: qi = p_complete", "SNL의 qi = 0.221"], ["A 버킷: qi = p_play", "B 버킷: qi = p_complete"]];
+    const flows = [["후보", "a"], ["확률 2개", "a"], ["노출 로그", ""]];
+    let s = `<svg viewBox="0 0 1180 420" role="img" aria-label="확률 두 개를 내는 단계입니다. 1 후보 검색은 retrieval_tt와 벡터 DB가 재생용 벡터끼리의 내적이 큰 순서로 30편을 고르고 출력은 영상마다 내적 1개이며 확률이 아닙니다. 하린은 494편에서 30편을 받고 1위 doc08의 내적은 1.39입니다. 2 점수는 모델 API의 two_tower가 재생용끼리, 완주용끼리 내적하고 sigmoid를 적용해 후보마다 확률 2개를 냅니다. 유진과 SNL은 p_play 0.377, p_complete 0.221입니다. 3 정렬은 추천 서버가 정렬 점수 qi가 큰 순서로 위 k편을 고르고 유진은 B 버킷이라 qi는 p_complete인 0.221입니다. 4 A/B 테스트는 버킷마다 다른 정렬 식을 두고 노출 뒤의 재생률과 완주율을 비교하며 A 버킷은 qi가 p_play, B 버킷은 qi가 p_complete입니다.">` + markers(id);
+    bs.forEach((b, i) => {
+      s += label(b.x, 40, outs[i][0], "big") + label(b.x, 62, outs[i][1], "a") + cube(b);
+      if (i < 3) s += arrow(id, `M${b.x + 40},${BOT(b) + 3} L${b.x + 40},246`, "b");
+      vals[i].forEach((t, k) => { s += chip(b.x, 250 + k * 30, t, i === 3 ? "own" : ""); });
+      if (i < 3) {
+        const n = bs[i + 1], mid = (R(b) + n.x) / 2;
+        s += arrow(id, `M${R(b) + 3},${y + 59} L${n.x - 4},${y + 59}`, flows[i][1]) + label(mid, y + 49, flows[i][0], flows[i][1], "middle");
+      }
+    });
+    s += `<line class="lg-row" x1="20" y1="330" x2="1160" y2="330"/>`;
+    s += label(20, 358, "벡터 검색이 쓰는 값은 1번의 내적 하나입니다. p_play와 p_complete는 2번에서 처음 나오고 정렬에는 두 확률로 정한 점수 하나만 씁니다.", "big");
+    s += label(20, 382, "이 랩에서 1번은 /recommend?retrieval=ann 경로이고 2~4번은 모델 API의 /model-api/v0/serve/show 경로입니다. 두 경로는 한 요청으로 이어져 있지 않습니다.", "");
+    put(id, s);
+  }
+
+  // ── 그림 8. 시청 기록 4건이 사용자 벡터가 되는 순서 — 영상 ID, 임베딩 표의 행, 평균, MLP, 내적. 학습할 때만 손실과 역전파 ──
+  {
+    const id = "tf8";
+    const uv = `하린 [${UVEC4.slice(0, 3).map((x) => x.toFixed(3)).join(", ")}, …]`, iv = `doc08 ${v3(IV.doc08)}`;
+    const m1 = { x: 958, y: 68, w: 190, h: 126, role: "a", lines: [{ t: "사용자 타워 MLP", k: "tt" }, { t: "38 + 24 + 16 = 78칸", k: "ts" }, { t: "→ 64 → 64 → 32칸", k: "ts" }, { t: "학습에서 같이 고쳐짐", k: "ts" }] };
+    const m2 = { x: 958, y: 424, w: 190, h: 84, role: "a", lines: [{ t: "아이템 타워 MLP", k: "tt" }, { t: "56칸 → 64 → 64 → 32칸", k: "ts" }, { t: "학습에서 같이 고쳐짐", k: "ts" }] };
+    let s = `<svg viewBox="0 0 1180 584" role="img" aria-label="하린의 시청 기록 4건이 사용자 벡터가 되는 순서입니다. 피처 Redis에서 읽은 시청 기록 ent01 END, ent02 END, ent03 END, dra05 PLAY의 영상 ID를 해시한 번호로 사용자 타워 안의 임베딩 표 h_vid(4,097행, 16칸)에서 2,390번, 2,288번, 2,170번, 3,393번 행을 꺼내고 행동 4칸과 지난 시간 4칸을 붙여 항목마다 24칸을 만듭니다. 네 건을 같은 칸끼리 평균한 24칸은 0.328, -0.962, 0.055로 시작하고 이 계산에 후보 영상은 쓰지 않습니다. 평균을 범주 38칸, 외부 임베딩 16칸과 이어 붙인 78칸이 사용자 타워 MLP를 지나 사용자 벡터 0.034, -0.187, 0.053이 됩니다. 아래 줄에서 후보 doc08은 아이템 타워 안의 다른 임베딩 표 i_vid의 2,770번 행과 범주 칸을 아이템 타워 MLP에 넣어 영상 벡터 0.957, 0.011, 0.801이 되고 두 벡터의 내적은 1.39입니다. 학습할 때만 내적에서 손실을 계산하고 역전파가 MLP와 임베딩 표의 꺼낸 행을 고칩니다.">` + markers(id);
+    s += label(20, 34, "사용자 타워 — 하린(c07)", "big") + label(20, 394, "아이템 타워 — 후보 doc08", "big");
+    s += rec(20, 56, 200, 150, { title: "시청 기록 4건", where: "피처 Redis", lines: HV.map((h) => ({ t: `${h.v}  ${h.a}` })) });
+    s += rec(260, 56, 380, 150, { cls: "b", title: "임베딩 표 h_vid", where: "사용자 타워 안, 4,097행 × 16칸",
+      lines: [...HV.map((h) => ({ t: `${comma(h.row)}번 행  [${h.c.slice(0, 3).map(p3).join(", ")}, …]` })), { t: "+ 행동 4칸, 지난 시간 4칸 → 항목마다 24칸", k: "ts" }] });
+    s += rec(680, 56, 230, 150, { cls: "b", title: "평균", where: "mean pooling",
+      lines: [{ t: "같은 칸끼리 4건을 평균", k: "ts" }, { t: v3(HMEAN), k: "tkb" }, { t: "24칸. 후보 영상은 쓰지 않음", k: "ts" }] });
+    s += cube(m1) + cube(m2);
+    s += arrow(id, "M223,131 L256,131", "") + arrow(id, "M643,131 L676,131", "") + arrow(id, "M913,131 L954,131", "");
+    s += arrow(id, `M1053,${BOT(m1) + 3} L1053,218`, "b") + chip(1160 - chipW(uv), 222, uv, "");
+    s += arrow(id, "M1053,247 L1053,266", "b");
+    s += `<rect class="lg-rec b" x="958" y="270" width="190" height="56"/>` + label(1053, 293, "내적", "big", "middle") + label(1053, 314, "1.39", "b", "middle");
+    s += arrow(id, "M1053,349 L1053,330", "b") + chip(1160 - chipW(iv), 352, iv, "");
+    s += arrow(id, `M1053,${m2.y - D - 3} L1053,378`, "b");
+    s += rec(20, 408, 200, 108, { title: "후보 영상", where: "카탈로그 DB", lines: [{ t: "doc08" }, { t: "docu, doc-ch2," }, { t: "MID, RECENT" }] });
+    s += rec(260, 408, 380, 108, { cls: "b", title: "임베딩 표 i_vid", where: "아이템 타워 안, 4,097행 × 16칸",
+      lines: [{ t: `doc08 → ${comma(2770)}번 행` }, { t: "+ 장르 8칸, 채널 8칸, 길이 4칸, 공개 시기 4칸", k: "ts" }, { t: "h_vid와 따로 학습하는 표", k: "ts" }] });
+    s += arrow(id, "M223,462 L256,462", "") + arrow(id, "M643,462 L954,462", "") + label(798, 452, "영상 ID 16칸 + 범주 24칸 + 외부 임베딩 16칸 = 56칸", "", "middle");
+    // 학습할 때만 — 내적에서 손실, 손실에서 두 임베딩 표의 꺼낸 행으로
+    s += `<rect class="lg-rec c" x="680" y="270" width="230" height="56"/>` + label(795, 293, "손실 (학습할 때만)", "big", "middle") + label(795, 314, "양성 영상과의 내적이 커지게", "", "middle");
+    s += arrow(id, "M954,298 L914,298", "c") + arrow(id, "M676,298 H450 V210", "c") + arrow(id, "M450,298 V404", "c");
+    s += label(563, 288, "역전파", "", "middle") + label(462, 250, "꺼낸 행만 기울기를 받습니다", "") + label(462, 366, "아이템 타워의 행도 같은 방법으로 고쳐집니다", "");
+    s += label(20, 250, "요청 때 피처 Redis에서는 영상 ID 목록만 읽습니다", "big") + label(20, 274, "ID를 벡터로 바꾸는 표는 모델 파일 안에 있습니다", "");
+    s += `<line class="lg-row" x1="20" y1="538" x2="1160" y2="538"/>`;
+    s += label(20, 564, "서빙에서는 내적까지만 계산합니다. 회색 점선은 학습할 때만 있는 길이고 손실의 기울기가 MLP와 임베딩 표의 꺼낸 행까지 내려갑니다.", "");
+    put(id, s);
+  }
+
+  // ── 그림 9. 평균과 target attention — 왼쪽은 후보를 보지 않는 평균, 오른쪽은 후보마다 가중치가 달라지는 target attention ──
+  {
+    const id = "tf9", BW = 110;   // 가중치 1.0일 때의 막대 길이
+    const wrow = (x, y, name, w, cls) => label(x, y + 12, name, "") + `<rect class="lg-wtrack" x="${x + 100}" y="${y}" width="${BW}" height="14"/>` +
+      `<rect class="lg-wbar ${cls}" x="${x + 100}" y="${y}" width="${(w * BW).toFixed(1)}" height="14"/>` + label(x + 100 + BW + 10, y + 12, w.toFixed(3), cls === "b" ? "b" : "a");
+    const group = (x, title, ws, cls) => label(x, 96, title, "") + HV.map((h, i) => wrow(x, 110 + i * 26, `${h.v} ${h.a}`, ws[i], cls)).join("");
+    const a1 = attWeights("ent06").w, a2 = attWeights("dra07").w, n = HV.length;
+    const cand = { x: 350, y: 110, w: 170, h: 84, role: "", lines: [{ t: "후보 영상", k: "tt" }, { t: "ent06, dra07, …", k: "ts" }, { t: "풀링에 들어가지 않음", k: "ts" }] };
+    let s = `<svg viewBox="0 0 1180 356" role="img" aria-label="평균과 target attention의 비교입니다. 왼쪽 평균은 투 타워의 사용자 타워가 쓰는 방법으로 후보 영상을 보지 않고 하린의 시청 기록 ent01, ent02, ent03, dra05 네 건에 0.25씩 같은 가중치를 줍니다. 풀링 결과가 1개라서 사용자 벡터 1개를 후보 491편에 같이 쓰고 사용자 쪽 계산은 1번입니다. 오른쪽 target attention은 랭킹 모델이 쓰는 방법으로 후보와 비교해 항목마다 가중치를 정합니다. 후보가 예능 ent06이면 ent03이 ${a1[2].toFixed(3)}, 후보가 드라마 dra07이면 dra05가 ${a2[3].toFixed(3)}을 받습니다. 풀링 결과가 후보마다 달라 후보가 491편이면 사용자 쪽 계산이 491번이고 벡터 색인으로 검색할 수 없습니다.">` + markers(id);
+    s += label(20, 34, "평균 — 투 타워의 사용자 타워", "big") + label(20, 58, "후보를 보지 않고 줄입니다", "a");
+    s += group(20, "하린의 시청 기록 4건이 받는 가중치", HV.map(() => 1 / n), "") + cube(cand);
+    s += arrow(id, "M175,210 L175,236", "");
+    s += `<rect class="lg-rec" x="20" y="240" width="500" height="58"/>` + label(34, 264, "풀링 결과 1개, 사용자 벡터 1개", "big") + label(34, 285, "후보 491편에 같은 벡터를 씁니다. 사용자 쪽 계산 1번", "");
+    s += `<line class="lg-row" x1="580" y1="20" x2="580" y2="300"/>`;
+    s += label(620, 34, "target attention — 랭킹 모델", "big") + label(620, 58, "후보와 비교해 항목마다 가중치를 정합니다", "a");
+    s += group(620, "후보가 예능 ent06일 때", a1, "b") + group(900, "후보가 드라마 dra07일 때", a2, "b");
+    s += arrow(id, "M775,210 L775,236", "b") + arrow(id, "M1055,210 L1055,236", "b");
+    s += `<rect class="lg-rec b" x="620" y="240" width="540" height="58"/>` + label(634, 264, "풀링 결과가 후보마다 다릅니다", "big") + label(634, 285, "후보가 491편이면 사용자 쪽 계산 491번. 벡터 색인으로 검색할 수 없습니다", "");
+    s += label(20, 334, "오른쪽 가중치는 색인된 영상 벡터의 코사인 유사도에 softmax를 적용해 만든 값입니다. DIN의 가중치는 학습된 작은 신경망이 정합니다.", "");
+    put(id, s);
+  }
+
+  // ── 지금 값으로 확인 — 하린의 후보 검색, 유진의 내적 ──
+  const res = document.getElementById("tt-res");
+  const f6 = (x) => (x === null || x === undefined ? "-" : Number(x).toFixed(6));
+  const f3 = (x) => Number(x).toFixed(3);
+  // 블로그 판: 기록 재생이 답하지 않은 요청(409 lab_not_recorded)이면 길잡이 데이터의 안내를 오류 글로 쓴다(고르는 방식은 실험 카드와 같다)
+  const labRecNote = (resp, n) => (resp && resp.reason === "settings" && n.recSettings) || n.notRecorded || "";
+  async function failed(url, r) {
+    res.removeAttribute("data-lab-rec");
+    const t = await r.text();
+    let d = null;
+    try { d = JSON.parse(t); } catch (e) { d = null; }
+    const note = r.status === 409 && d && d.error === "lab_not_recorded" ? labRecNote(d, (window.LabGuide || {}).notices || {}) : "";
+    return new Error(note || `${url} ${r.status} ${t.slice(0, 160)}`);
+  }
+  async function jget(url) { const r = await fetch(url, { cache: "no-store" }); if (!r.ok) throw await failed(url, r); return r.json(); }
+  async function jpost(url, body) {
+    const r = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+    if (!r.ok) throw await failed(url, r);
+    return r.json();
+  }
+  // 블로그 판: 기록 재생은 문서 끝의 스크립트가 깐다. 요청을 보내는 단추 넷은 DOMContentLoaded 뒤에 이어 요청이 기록 재생으로 가게 한다
+  document.addEventListener("DOMContentLoaded", () => {
+  const btnH = document.getElementById("tt-harin"), btnS = document.getElementById("tt-yujin");
+  if (btnH) btnH.addEventListener("click", async () => {
+    btnH.disabled = true; res.innerHTML = `<span class="k">검색하는 중입니다...</span>`;
+    try {
+      const d = await jget("/retrieval/search?user_id=c07&exact=1");
+      if (d.source !== "ann") throw new Error(`ANN을 쓰지 못했습니다(${d.reason || "이유 없음"}). 추천 서빙 페이지의 색인 상태를 봅니다`);
+      const hist = (d.history || []).map((h) => `${esc(h.video_id)} ${esc(h.action)} ${h.age_sec}초 전`).join(", ");
+      const rows = (d.results || []).slice(0, 10).map((r, i) => `<tr><td class="num">${i + 1}</td><td><code>${esc(r.video_id)}</code></td><td>${esc(r.genre || "")}</td><td class="num">${Number(r.ann_score).toFixed(4)}</td></tr>`).join("");
+      res.innerHTML = `<b>색인 버전 v${esc(d.index_version)}</b>, 컬렉션 <code>${esc(d.collection)}</code>. 사용자 벡터 ${esc(d.timings.user_embed_ms)}ms, 검색 ${esc(d.timings.ann_ms)}ms<br>` +
+        `<span class="k">시청 기록 ${(d.history || []).length}건: ${hist}. 완주해서 뺀 영상: ${(d.excluded || []).map(esc).join(", ") || "없음"}</span><br>` +
+        `<span class="k">사용자 벡터 앞 여덟 칸: [${(d.user_vector || []).slice(0, 8).map(f3).join(", ")}, …] ${(d.user_vector || []).length}칸</span>` +
+        `<div class="tw"><table class="read"><thead><tr><th>순위</th><th>영상</th><th>장르</th><th>내적</th></tr></thead><tbody>${rows}</tbody></table></div>` +
+        `<p class="hint"><b>표 읽는 법</b>: 「내적」은 하린의 벡터와 그 영상 벡터를 칸마다 곱해 더한 값이고 클수록 위입니다. 내적이 같은 줄은 장르, 채널, 길이, 공개 시기가 같은 콜드 영상이라 벡터가 같습니다.</p>`;
+      // 블로그 판: 기록한 응답을 그린 칸이라 data-lab-rec="1"을 달고 틀이 바로 아래에 notices.rec 줄을 둔다
+      res.setAttribute("data-lab-rec", "1");
+    } catch (e) { res.innerHTML = `<span class="no">실패</span> ${esc(e.message)}`; }
+    finally { btnH.disabled = false; }
+  });
+  if (btnS) btnS.addEventListener("click", async () => {
+    btnS.disabled = true; res.innerHTML = `<span class="k">모델 API에 요청 세 개를 보내는 중입니다...</span>`;
+    try {
+      const ts = 1794041460;   // 한국 시각 2026-11-07 17:51 (UTC 08:51). 모델 API 스펙 페이지의 유진 예시와 같은 시각
+      const ctx = { age_group: "30", device_type: "MOBILE", platform: "IOS", request_ts: ts };
+      const snl = { video_id: "m09", genre: "variety", channel_id: "ch07", duration_bucket: "MID", release_bucket: "NEW" };
+      const p = await jpost("/model-api/v1/predict?debug=1", { user_id: "f39", user_id_type: "ID", candidates: [snl], context: ctx });
+      const user = p.debug.user, it = p.items[0];
+      const hist = user.history.map((h) => ({ video_id: h.video_id, action: h.action, ts: ts - h.age_sec }));
+      const [ue, ie] = await Promise.all([
+        jpost("/model-api/v0/user-embedding", { users: [{ user_id: "f39", user_id_type: "ID", context: { ...ctx, history: hist } }] }),
+        jpost("/model-api/v0/item-embedding", { items: [snl] }),
+      ]);
+      const up = ue.user_play_embeddings[0], uc = ue.user_complete_embeddings[0], ip = ie.item_play_embeddings[0], ic = ie.item_complete_embeddings[0];
+      const dot = (a, b) => a.reduce((s, x, i) => s + x * b[i], 0), sig = (z) => 1 / (1 + Math.exp(-z));
+      const zp = dot(up, ip), zc = dot(uc, ic), pp = sig(zp), pc = sig(zc), cvr = Math.min(1, pc / Math.max(pp, 1e-9));
+      const row = (k, a, b) => `<tr><td>${k}</td><td class="num">${a}</td><td class="num">${b}</td></tr>`;
+      res.innerHTML = `<b>모델 ${esc(p.model_version)}</b>, 시청 기록 줄 수 ${user.history.length}줄, SNL 벡터 출처 ${esc(it.source)}<br>` +
+        `<span class="k">사용자 재생 벡터 앞 네 칸 [${up.slice(0, 4).map(f3).join(", ")}, …], SNL 재생 벡터 앞 네 칸 [${ip.slice(0, 4).map(f3).join(", ")}, …]</span><br>` +
+        `<span class="k">재생 벡터끼리 내적 ${zp.toFixed(4)}, 완주 벡터끼리 내적 ${zc.toFixed(4)}</span>` +
+        `<div class="tw"><table class="read"><thead><tr><th>값</th><th>브라우저 계산<br><small>내적에 sigmoid</small></th><th>API 응답<br><small>/model-api/v1/predict</small></th></tr></thead><tbody>` +
+        row("p_play", f6(pp), f6(it.p_play)) + row("p_complete", f6(pc), f6(it.p_complete)) + row("p_complete_given_play", f6(cvr), f6(it.p_complete_given_play)) +
+        `</tbody></table></div><p class="hint"><b>표 읽는 법</b>: 두 열이 같으면 모델 API의 확률이 벡터 두 개의 내적에 sigmoid를 적용한 값 그대로라는 뜻입니다. 브라우저 계산은 소수 다섯째 자리로 반올림한 벡터로 하므로 일곱째 자리부터는 조금 다를 수 있습니다.</p>`;
+      // 블로그 판: 기록한 응답(API 응답 열과 위 줄)을 그린 칸이라 data-lab-rec="1"을 단다. 표의 「브라우저 계산」 열은 이 브라우저가 계산한 값이다
+      res.setAttribute("data-lab-rec", "1");
+    } catch (e) { res.innerHTML = `<span class="no">실패</span> ${esc(e.message)}`; }
+    finally { btnS.disabled = false; }
+  });
+
+  // ── 유진의 후보 4편 정렬 — 같은 응답을 qi = p_play와 qi = p_complete 두 식으로 정렬해 본다 ──
+  const btnR = document.getElementById("tt-rank");
+  if (btnR) btnR.addEventListener("click", async () => {
+    btnR.disabled = true; res.innerHTML = `<span class="k">모델 API에 요청을 보내는 중입니다...</span>`;
+    try {
+      const ctx = { age_group: "30", device_type: "MOBILE", platform: "IOS", request_ts: 1794041460 };   // 유진의 내적 계산과 같은 요청 시각
+      const cands = [{ video_id: "v0062" }, { video_id: "v0023" }, { video_id: "v0050" },
+        { video_id: "m09", genre: "variety", channel_id: "ch07", duration_bucket: "MID", release_bucket: "NEW" }];
+      const p = await jpost("/model-api/v1/predict", { user_id: "f39", user_id_type: "ID", candidates: cands, context: ctx });
+      const bp = JSON.parse(p.bypass || "{}");
+      const rank = (key) => { const o = [...p.items].sort((a, b) => b[key] - a[key]); return (it) => o.indexOf(it) + 1; };   // 그 값이 큰 순서의 순위
+      const rp = rank("p_play"), rc = rank("p_complete");
+      const name = (v) => (v === "m09" ? "SNL(m09)" : v);
+      const rows = p.items.map((it) => `<tr><td>${esc(name(it.video_id))}</td><td class="num">${f6(it.p_play)}</td><td class="num">${f6(it.p_complete)}</td>` +
+        `<td class="num">${f6(it.qi)}</td><td class="num">${rp(it)}</td><td class="num">${rc(it)}</td></tr>`).join("");
+      const top = [...p.items].sort((a, b) => b.qi - a.qi)[0];
+      const skipped = p.skipped_unknown || [];
+      res.innerHTML = `<b>모델 ${esc(p.model_version)}</b>, 유진은 ${esc(bp.bucket || "-")} 버킷, 정렬 점수 qi = ${esc(bp.qi || "-")}. qi가 가장 큰 후보는 ${esc(name(top.video_id))} (${f6(top.qi)})` +
+        (skipped.length ? `<br><span class="no">빠진 후보</span> ${skipped.map(esc).join(", ")}. 모델 API의 영상 저장소에 없는 영상입니다. 모델 API 스펙 페이지에서 샘플 영상을 넣고 다시 누릅니다` : "") +
+        `<div class="tw"><table class="read"><thead><tr><th>후보</th><th>p_play</th><th>p_complete</th><th>응답의 qi</th><th>A 버킷 순위<br><small>qi = p_play</small></th><th>B 버킷 순위<br><small>qi = p_complete</small></th></tr></thead><tbody>${rows}</tbody></table></div>` +
+        `<p class="hint"><b>표 읽는 법</b>: 「응답의 qi」 열은 유진의 버킷이 쓰는 확률 열과 같은 값입니다. 두 순위 열의 1위가 다르면 정렬 식에 따라 맨 위에 나가는 영상이 달라진다는 뜻입니다.</p>`;
+      // 블로그 판: 기록한 응답을 그린 칸이라 data-lab-rec="1"을 단다. 두 순위 열은 이 브라우저가 응답으로 계산한 값이다
+      res.setAttribute("data-lab-rec", "1");
+    } catch (e) { res.innerHTML = `<span class="no">실패</span> ${esc(e.message)}`; }
+    finally { btnR.disabled = false; }
+  });
+
+  // ── 시청 기록 평균 — 위 상수로 평균을 계산한다. 지금 모델이 상수를 꺼낸 모델(v2)과 같은지만 API로 확인한다 ──
+  const poolBtn = document.getElementById("tt-pool"), poolRes = document.getElementById("tt-pool-res");
+  if (poolBtn) poolBtn.addEventListener("click", async () => {
+    poolBtn.disabled = true; poolRes.innerHTML = `<span class="k">계산하는 중입니다...</span>`;
+    let live;
+    try {
+      const d = await jget("/retrieval/search?user_id=c07&exact=1");
+      const hist = d.history || [], uvec = d.user_vector || [];
+      const same = d.source === "ann" && Number(d.index_version) === 2 && hist.length === HV.length &&
+        hist.every((h, i) => h.video_id === HV[i].v && h.action === HV[i].a) && UVEC4.every((x, i) => Math.abs(x - uvec[i]) < 0.0006);
+      live = same
+        ? `<span class="ok">같은 모델</span> 기록한 응답의 색인 버전 v${esc(d.index_version)}, 하린의 시청 기록 ${hist.length}건, 사용자 벡터 앞 네 칸 [${uvec.slice(0, 4).map(f3).join(", ")}]. 아래 값을 꺼낸 때와 같습니다`
+        : `<span class="no">다른 모델</span> 기록한 응답의 색인 버전 v${esc(d.index_version === undefined ? "-" : d.index_version)}, 하린의 시청 기록 ${hist.length}건. 아래 행의 값은 v2 때 꺼낸 값입니다`;
+    } catch (e) { live = `<span class="no">확인 못 함</span> 기록한 응답에서 모델 버전을 읽지 못했습니다(${esc(e.message)}). 아래 행의 값은 v2 때 꺼낸 값입니다`; }
+    const COLS = [0, 1, 2, 16, 20];   // 영상 ID 칸 1~3, 행동 칸 1, 지난 시간 칸 1
+    const cell = (x) => `<td class="num">${x.toFixed(3)}</td>`;
+    const rows = HV.map((h) => `<tr><td>${esc(h.v)} ${esc(h.a)}</td><td class="num">${comma(h.row)}</td>${COLS.map((i) => cell(h.c[i])).join("")}</tr>`).join("");
+    const meanRow = `<tr><td>평균</td><td class="num">-</td>${COLS.map((i) => cell(HMEAN[i])).join("")}</tr>`;
+    const diff = Math.max(...HMEAN.map((x, i) => Math.abs(x - POOLED[i])));
+    poolRes.innerHTML = `${live}` +
+      `<div class="tw"><table class="read"><thead><tr><th>항목</th><th>행 번호</th><th>영상 ID<br>칸 1</th><th>영상 ID<br>칸 2</th><th>영상 ID<br>칸 3</th><th>행동<br>칸 1</th><th>지난 시간<br>칸 1</th></tr></thead><tbody>${rows}${meanRow}</tbody></table></div>` +
+      `<span class="k">평균 24칸: [${HMEAN.slice(0, 6).map(f3).join(", ")}, …]. 모델이 계산한 평균과의 차이는 가장 큰 칸이 ${diff.toFixed(5)}입니다. 이 계산에 후보 영상은 들어가지 않았습니다.</span>` +
+      `<p class="hint"><b>표 읽는 법</b>: 한 행이 시청 기록 한 건이고 24칸 가운데 5칸만 보입니다. 맨 아래 행의 값이 같은 열의 위 네 값을 평균한 값입니다.</p>`;
+    poolBtn.disabled = false;
+  });
+  });
+
+  // ── 후보에 따라 달라지는 가중치 — 평균은 후보를 보지 않는다. 단순화한 target attention은 후보마다 다르다 ──
+  const atRes = document.getElementById("tt-at-res");
+  const CAND = { doc08: "다큐 doc08", ent06: "예능 ent06", dra07: "드라마 dra07" };
+  document.querySelectorAll("button[data-cand]").forEach((btn) => btn.addEventListener("click", () => {
+    const c = btn.dataset.cand, a = attWeights(c), n = HV.length;
+    const bar = (lab, v, note, cls) => `<div class="cmp"><span>${esc(lab)}</span><span class="bb"><span class="${cls}" style="width:${(v * 100).toFixed(1)}%"></span></span><span class="num">${esc(note)}</span></div>`;
+    atRes.innerHTML = `<b>후보 ${esc(CAND[c])}</b>, 하린의 시청 기록 ${n}건이 받는 가중치` +
+      `<div><b>평균</b> 후보를 보지 않습니다. 어느 후보에서도 항목마다 ${(1 / n).toFixed(3)}</div>` +
+      HV.map((h) => bar(`${h.v} ${h.a}`, 1 / n, `가중치 ${(1 / n).toFixed(3)}`, "a")).join("") +
+      `<div><b>target attention</b> 후보 ${esc(c)}과의 코사인 유사도에 softmax를 적용한 단순화한 값</div>` +
+      HV.map((h, i) => bar(`${h.v} ${h.a}`, a.w[i], `가중치 ${a.w[i].toFixed(3)}, 코사인 ${a.cos[i].toFixed(3)}`, "")).join("") +
+      `<span class="k">사용자 쪽 계산 횟수: 평균은 후보 491편에 1번, target attention은 후보마다 1번이라 491번</span>`;
+  }));
+})();
+</script>
+  </main>
+
+  <footer>
+    <div class="footer-content">
+      <p class="footer-text">&copy; 2026 Ad Tech Blog. 한국어로 읽는 애드테크 기술 블로그.</p>
+    </div>
+  </footer>
+
+  <script src="js/main.js"></script>
+  <script src="js/lab-seed-pipeline.js"></script>
+  <script src="js/lab-model-pipeline.js"></script>
+  <script src="js/lab-rec-pipeline.js"></script>
+  <script src="js/lab-rec-pipeline-b.js"></script>
+  <script src="js/lab-sim-pipeline.js"></script>
+  <script src="js/lab-backend.js"></script>
+  <script src="js/lab-guide-data.js"></script>
+  <script src="js/lab-shell.js"></script>
+  <script src="js/lab-pipeline-ui.js"></script>
+  <script src="js/lab-pipeline-depth.js"></script>
+</body>
+
+</html>

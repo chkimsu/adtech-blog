@@ -16,10 +16,17 @@ const store = () => { const m = {}; return { getItem: (k) => (k in m ? m[k] : nu
 
 const P = G.labs[0];
 eq('페이지 25개가 차례에 한 번씩', P.groups.flatMap((g) => g[1]).sort(), Object.keys(P.pages).sort());
-eq('준비된 페이지 17개', Object.keys(P.pages).filter((k) => P.pages[k].ready).sort(), ['bypass', 'concepts', 'console', 'depth', 'easy', 'experiments', 'glossary', 'index', 'inspect', 'interview', 'latency', 'logs', 'monitor', 'platform', 'redis', 'system-design', 'trace']);
+eq('준비된 페이지 25개', Object.keys(P.pages).filter((k) => P.pages[k].ready).sort(), ['batch', 'bypass', 'concepts', 'console', 'contract', 'deploy', 'depth', 'easy', 'experiments', 'features', 'flink', 'glossary', 'index', 'inspect', 'interview', 'latency', 'logs', 'monitor', 'platform', 'redis', 'serving', 'system-design', 'trace', 'training', 'two-tower']);
 eq('API 테스트는 가상 랩 페이지이고 꺼 두는 조작부가 없다', [P.pages.console.ready, P.pages.console.src, P.pages.console.hold], [true, 'sim', []]);
 eq('지연 분석은 기록 재생 페이지이고 꺼 두는 조작부가 없다', [P.pages.latency.ready, P.pages.latency.src, P.pages.latency.hold], [true, 'rec', []]);
 eq('모니터링은 기록 재생 페이지이고 꺼 두는 조작부가 없다', [P.pages.monitor.ready, P.pages.monitor.src, P.pages.monitor.hold], [true, 'rec', []]);
+eq('Flink 는 가상 랩 페이지이고 꺼 두는 조작부가 없다', [P.pages.flink.ready, P.pages.flink.src, P.pages.flink.hold], [true, 'sim', []]);
+eq('배치는 기록 재생 페이지이고 준비 중으로 꺼 두는 조작부가 없다', [P.pages.batch.ready, P.pages.batch.src, P.pages.batch.hold], [true, 'rec', []]);
+eq('피처와 학습 데이터는 기록 재생 페이지이고 준비 중으로 꺼 두는 조작부가 없다', [P.pages.features.ready, P.pages.features.src, P.pages.features.hold], [true, 'rec', []]);
+eq('모델 학습과 배포는 기록 재생 페이지이고 준비 중으로 꺼 두는 조작부가 없다', [P.pages.training.ready, P.pages.training.src, P.pages.training.hold], [true, 'rec', []]);
+eq('모델 API 스펙은 기록 재생 페이지이고 준비 중으로 꺼 두는 조작부가 없다', [P.pages.contract.ready, P.pages.contract.src, P.pages.contract.hold], [true, 'rec', []]);
+eq('추천 서빙은 기록 재생 페이지이고 준비 중으로 꺼 두는 조작부가 없다', [P.pages.serving.ready, P.pages.serving.src, P.pages.serving.hold], [true, 'rec', []]);
+eq('투 타워는 기록 재생 페이지이고 준비 중으로 꺼 두는 조작부가 없다', [P.pages['two-tower'].ready, P.pages['two-tower'].src, P.pages['two-tower'].hold], [true, 'rec', []]);
 eq('지연 분석의 카드 넷은 기록 재생이고 준비됨', ['lat_budget', 'lat_ladder', 'lat_serial', 'lat_workers'].map((k) => L.cardState(G, 'pipeline', k)),
   [0, 1, 2, 3].map(() => ({ src: 'rec', ready: true })));
 eq('지연 분석의 카드는 실험 목록에 들지 않는다', ['lat_budget', 'lat_ladder', 'lat_serial', 'lat_workers'].filter((k) => k in G.exps.pipeline), []);
@@ -33,12 +40,42 @@ eq('길잡이에 있는 카드의 출처와 준비', L.cardState(G, 'pipeline', 
 eq('기록 재생 카드의 출처와 준비', L.cardState(G, 'pipeline', 'coalesce'), { src: 'rec', ready: true });
 eq('길잡이에 없는 카드는 준비 중', L.cardState(G, 'pipeline', 'no_such'), { src: null, ready: false });
 eq('개요에서 꺼 두는 조작부가 없다', P.pages.index.hold, []);
-eq('기록 안내 줄을 붙이는 페이지는 실험, API 테스트, 지연 분석, 모니터링', (G.recPages || {}).pipeline, ['experiments', 'console', 'latency', 'monitor']);
+eq('기록 안내 줄을 붙이는 페이지는 실험, API 테스트, 지연 분석, 모니터링, Flink, 배치, 피처와 학습 데이터, 모델 학습과 배포, 투 타워, 추천 서빙, 모델 API 스펙', (G.recPages || {}).pipeline, ['experiments', 'console', 'latency', 'monitor', 'flink', 'batch', 'features', 'training', 'two-tower', 'serving', 'contract', 'deploy']);
 const nt = G.notices || {};
 eq('안내 칸 일곱에 글이 있다', ['storage', 'resetFailed', 'rec', 'recPage', 'notRecorded', 'recSettings', 'notListed'].map((k) => typeof nt[k] === 'string' && nt[k].length > 0), [true, true, true, true, true, true, true]);
-eq('안내 칸은 이 일곱뿐이다', Object.keys(nt).sort(), ['notListed', 'notRecorded', 'rec', 'recPage', 'recSettings', 'resetFailed', 'storage']);
+eq('안내 칸은 이 일곱과 새 네 칸(originOnly, recOrder, recReset, recResetTip)이다', Object.keys(nt).sort(), ['notListed', 'notRecorded', 'originOnly', 'rec', 'recOrder', 'recPage', 'recReset', 'recResetTip', 'recSettings', 'resetFailed', 'storage']);
+eq('되돌리기 단추의 글과 title 은 새 문구 그대로다', [nt.recReset, nt.recResetTip], ['누르기 전으로 되돌리기', '이 랩의 기록 재생 단추를 누르기 전 처음 화면으로 돌아갑니다. 가상 랩에 보낸 이벤트와 체크한 기록은 남습니다.']);
+eq('없앤 조작부 옆 글(originOnly)과 기록한 순서 줄의 글(recOrder)은 새 문구 그대로다', [nt.originOnly, nt.recOrder], ['원본 랩에서만', '이 페이지의 단추는 원본 랩에서 순서대로 한 번씩 눌러 기록한 것이라 순서를 건너뛰어 누르면 앞 단추의 결과가 이미 든 화면이 나옵니다.']);
+const isPlain = (x) => !!x && typeof x === 'object' && !Array.isArray(x);
+const OO = (G.offOrigin || {}).pipeline, RP = (G.recPart || {}).pipeline;
+eq('offOrigin.pipeline 은 페이지마다 선택자 글자의 배열이다', isPlain(OO) && Object.keys(OO).every((k) => Array.isArray(OO[k]) && OO[k].every((s) => typeof s === 'string' && s !== '')), true);
+eq('recPart.pipeline 은 recPages 의 페이지마다 0 이상의 정수다', isPlain(RP) && Object.keys(RP).every((k) => G.recPages.pipeline.indexOf(k) >= 0 && Number.isInteger(RP[k]) && RP[k] >= 0), true);
+// Flink 는 「찍고 멈추기」를 없앤 조작부로 두고, 맨 위 줄은 둘째 기록 파일의 날짜와 양을 쓴다. 데이터 단추가 가상 랩이라 기록한 순서 줄은 없다
+eq('Flink 의 없앤 조작부, 맨 위 줄의 기록 파일 번호, 기록한 순서 줄', [OO.flink, RP.flink, ((G.scenePages || {}).pipeline || []).indexOf('flink')], [['#fo-sp-stop'], 1, -1]);
+// 배치는 백필 단추만 없앤 조작부로 올린다(안내 글이 선택자마다 하나씩 생기므로 날짜 입력 둘은 화면 코드가 끈다). 단추를 기록한 순서가 화면에 드러나는 장면 페이지다
+eq('배치의 없앤 조작부, 맨 위 줄의 기록 파일 번호, 기록한 순서 줄', [OO.batch, RP.batch, ((G.scenePages || {}).pipeline || []).indexOf('batch') >= 0], [['#b-backfill'], 1, true]);
+// 피처와 학습 데이터는 없앤 조작부가 없고 맨 위 줄은 둘째 기록 파일의 값을 쓴다. 단추 넷이 장면(ctr)을 옮기므로 기록한 순서 줄이 있다
+eq('피처와 학습 데이터의 없앤 조작부, 맨 위 줄의 기록 파일 번호, 기록한 순서 줄', [OO.features, RP.features, ((G.scenePages || {}).pipeline || []).indexOf('features') >= 0], [undefined, 1, true]);
+// 모델 학습과 배포는 없앤 조작부가 없고 맨 위 줄은 둘째 기록 파일의 값을 쓴다. 단추가 장면(model, blocks)을 옮기므로 기록한 순서 줄이 있다
+eq('모델 학습과 배포의 없앤 조작부, 맨 위 줄의 기록 파일 번호, 기록한 순서 줄', [OO.training, RP.training, ((G.scenePages || {}).pipeline || []).indexOf('training') >= 0], [['#m-reset-stats'], 1, true]);
+// 투 타워는 없앤 조작부가 없고 맨 위 줄은 둘째 기록 파일의 날짜와 양을 쓴다. 단추가 장면을 옮기지 않으므로 기록한 순서 줄은 없다
+eq('투 타워의 없앤 조작부, 맨 위 줄의 기록 파일 번호, 기록한 순서 줄', [OO['two-tower'], RP['two-tower'], ((G.scenePages || {}).pipeline || []).indexOf('two-tower')], [undefined, 1, -1]);
+// 추천 서빙은 없앤 조작부가 없고 맨 위 줄은 둘째 기록 파일의 값을 쓴다. 영상 넣기, 지우기, 다시 색인이 장면(ann)을 옮기므로 기록한 순서 줄이 있다
+eq('추천 서빙의 없앤 조작부, 맨 위 줄의 기록 파일 번호, 기록한 순서 줄', [OO.serving, RP.serving, ((G.scenePages || {}).pipeline || []).indexOf('serving') >= 0], [undefined, 1, true]);
+// 모델 API 스펙은 집계 지우기와 노출 로그 비우기를 없앤 조작부로 두고(그 뒤의 화면이 기록에 없다) 맨 위 줄은 둘째 기록 파일의 값을 쓴다.
+// 영상 저장소, 횟수, 노출 로그가 장면(store, count, serve)을 옮기므로 기록한 순서 줄이 있고, 없앤 두 경로는 gone 에 있다
+eq('모델 API 스펙의 없앤 조작부, 맨 위 줄의 기록 파일 번호, 기록한 순서 줄', [OO.contract, RP.contract, ((G.scenePages || {}).pipeline || []).indexOf('contract') >= 0], [['#f-reset', '#sv-clear'], 1, true]);
+eq('없앤 두 조작부가 부르는 경로는 gone 에 있다', ['/model-api/v0/features/reset', '/model-api/v0/serve/clear'].map((p) => G.gone.pipeline.some((g) => g[0] === 'POST' && g[1] === p)), [true, true]);
+// recOrder 줄은 recPage 줄 다음에만 그리므로 scenePages 의 페이지는 recPages 에도 있어야 한다. 장면이 없는 deploy, two-tower 는 넣지 않는다
+const SP = (G.scenePages || {}).pipeline;
+eq('scenePages.pipeline 은 recPages 에 있는 페이지 id 의 배열이고 deploy, two-tower 는 없다',
+  [Array.isArray(SP) && SP.every((k) => typeof k === 'string' && G.recPages.pipeline.indexOf(k) >= 0), Array.isArray(SP) && ['deploy', 'two-tower'].filter((k) => SP.indexOf(k) >= 0).length], [true, 0]);
 eq('recPage 의 자리 셋이 하나씩 있다', ['{date}', '{kafka}', '{pairs}'].map((t) => (nt.recPage || '').split(t).length - 1), [1, 1, 1]);
-eq('준비된 회차는 1, 2, 3회차이고 4, 5회차는 단계 수만 둔다', P.rounds.map((r) => [r.n, r.ready, r.steps ? r.steps.length : r.count]), [[1, true, 6], [2, true, 7], [3, true, 11], [4, false, 7], [5, false, 13]]);
+eq('회차 다섯이 모두 준비되었고 단계 수는 6, 7, 11, 7, 13이다', P.rounds.map((r) => [r.n, r.ready, r.steps.length, 'count' in r]), [[1, true, 6, false], [2, true, 7, false], [3, true, 11, false], [4, true, 7, false], [5, true, 13, false]]);
+eq('4, 5회차는 다른 회차와 같은 모양(ready, say, steps)이다', [P.rounds[3], P.rounds[4]].map((r) => [r.ready, typeof r.say === 'string' && r.say.length > 0, Array.isArray(r.steps)]), [[true, true, true], [true, true, true]]);
+eq('4회차 단계 id 와 페이지', P.rounds[3].steps.map((s) => s.id + ':' + s.page), ['4a:flink', '4b:flink', '4c:flink', '4d:flink', '4e:batch', '4f:batch', '4g:batch']);
+eq('5회차 단계 id 와 페이지(5f, 5g가 5h 뒤에 온다)', P.rounds[4].steps.map((s) => s.id + ':' + s.page),
+  ['5a:training', '5b:training', '5c:training', '5d:training', '5e:training', '5h:contract', '5i:contract', '5j:contract', '5k:contract', '5f:platform', '5g:interview', '5m:system-design', '5l:system-design']);
 eq('준비된 단계마다 do, see, short, href 가 비어 있지 않다', P.rounds.filter((r) => r.ready).every((r) => r.steps.every((s) => ['do', 'see', 'short', 'href'].every((k) => typeof s[k] === 'string' && s[k].length > 0))), true);
 eq('준비된 단계의 page 는 준비된 페이지이고 href 는 그 페이지 파일로 시작한다', P.rounds.filter((r) => r.ready).every((r) => r.steps.every((s) => P.pages[s.page] && P.pages[s.page].ready && s.href.indexOf(P.pages[s.page].file) === 0)), true);
 eq('2, 3회차 단계 id 는 2a부터 2g, 3a부터 3k', [P.rounds[1], P.rounds[2]].map((r) => (r.steps || []).map((s) => s.id).join('')), ['2a2b2c2d2e2f2g', '3a3b3c3d3e3f3g3h3i3j3k']);
@@ -53,14 +90,22 @@ const fitsAny = (rows, x) => rows.some(([m, p]) => C.recFits(m + ' ' + p, [[x.me
 const waitP = PR.items.filter((x) => fitsAny((G.pending || {}).pipeline || [], x));
 const readyP = PR.items.filter((x) => waitP.indexOf(x) < 0);
 const simP = readyP.filter((x) => fitsAny(S.ROUTES || [], x));
-const recP = readyP.filter((x) => simP.indexOf(x) < 0 && C.recFits(x.method + ' ' + bare(x.path), C.recPaths(R.items)));
 eq('콘솔의 예시 35개를 읽는다', [PR.items.length, PR.fails], [35, []]);
-eq('준비 중 예시는 정확히 3단계 경로 7개', waitP.map((x) => x.method + ' ' + x.path), ['POST /model/predict-pair', 'POST /model/predict', 'GET /model/info',
-  'POST /model/train', 'GET /model/runs', 'POST /model/reload', 'POST /model-api/v0/score-all?debug=1']);
-eq('준비된 예시 28개는 엔진 26개와 기록 2개로 남김없이 나뉜다', [readyP.length, simP.length, recP.length], [28, 26, 2]);
-eq('기록이 답하는 예시 2개는 기록 항목과 메서드, 경로, 쿼리까지 같다',
-  recP.map((x) => [x.method + ' ' + x.path, R.items.some((it) => it.m === x.method && it.p === x.path)]),
+eq('준비 중 예시는 없다', waitP.map((x) => x.method + ' ' + x.path), []);
+// 장면이 든 둘째 기록 파일도 함께 읽어 기록이 답하는 예시를 센다
+const RB = require('../js/lab-rec-pipeline-b.js');
+const recAll = C.recPaths(R.items.concat(RB.items));
+const recP = readyP.filter((x) => simP.indexOf(x) < 0 && C.recFits(x.method + ' ' + bare(x.path), recAll));
+eq('예시 35개는 엔진 26개와 기록 9개로 남김없이 나뉜다', [readyP.length, simP.length, recP.length], [35, 26, 9]);
+eq('gone.pipeline 은 [메서드, 경로] 줄이고 pending 과 겹치지 않는다',
+  [Array.isArray((G.gone || {}).pipeline) && G.gone.pipeline.every((r) => Array.isArray(r) && r.length === 2 && r.every((x) => typeof x === 'string')), G.gone.pipeline.filter(([m, p]) => fitsAny((G.pending || {}).pipeline || [], { method: m, path: p })).length], [true, 0]);
+eq('gone 의 경로는 예시 목록에 없다(「준비 중」을 붙이는 데 쓰지 않는다)', PR.items.filter((x) => fitsAny((G.gone || {}).pipeline || [], x)).length, 0);
+eq('기록 파일 A 가 답하는 예시 2개는 기록 항목과 메서드, 경로, 쿼리까지 같다',
+  recP.filter((x) => R.items.some((it) => it.m === x.method && bare(it.p) === bare(x.path))).map((x) => [x.method + ' ' + x.path, R.items.some((it) => it.m === x.method && it.p === x.path)]),
   [['POST /experiment/single-vs-batch?n=100', true], ['POST /chaos/burst?n=200&concurrency=50&client=noisy&quiet_n=20', true]]);
+eq('기록 파일 B 가 답하는 예시 7개는 모델 예시 7개이고 경로가 기록 항목에 있다',
+  [recP.filter((x) => RB.items.some((it) => it.m === x.method && bare(it.p) === bare(x.path)) && !R.items.some((it) => it.m === x.method && bare(it.p) === bare(x.path))).map((x) => x.method + ' ' + x.path)],
+  [['POST /model/predict-pair', 'POST /model/predict', 'GET /model/info', 'POST /model/train', 'GET /model/runs', 'POST /model/reload', 'POST /model-api/v0/score-all?debug=1']]);
 eq('페이지 맨 위 안내의 자리 셋', ['{date}', '{kafka}', '{pairs}'].map((p) => (nt.recPage || '').split(p).length - 1), [1, 1, 1]);
 
 // 페이지 맨 위 줄은 자리만 있는 틀 글로 본다
@@ -71,6 +116,31 @@ eq('기록이 없으면 빈 문자열', L.recPageLine('{date}', undefined), '');
 eq('기록 안내 줄의 수는 천 단위로 끊는다', L.recPageLine('{kafka} {pairs}', { at: '2026-12-09', lab: { feature_pairs: 708, kafka_end_total: 5340 } }), '5,340 708');
 eq('기록 안내 줄의 날짜는 앞의 0을 뺀다', L.recPageLine('{date}', { at: '2026-12-09', lab: { feature_pairs: 1, kafka_end_total: 1 } }), '2026년 12월 9일');
 eq('날짜나 양이 깨졌으면 빈 문자열', [L.recPageLine('{date}', { at: '12/09', lab: REC.lab }), L.recPageLine('{kafka}', { at: REC.at, lab: { feature_pairs: 5 } }), L.recPageLine('{pairs}', { at: REC.at })], ['', '', '']);
+
+// 페이지 맨 위 줄이 쓰는 기록 파일: recPart 에 적힌 번호의 LabRec.parts 값이고 적지 않았으면 0(첫 파일)이다
+const REC2 = { at: '2026-01-01', lab: REC.lab, parts: [{ at: '2026-01-01', lab: REC.lab }, { at: '2026-02-03', lab: { feature_pairs: 3, kafka_end_total: 7 } }] };
+const GP = { recPages: { pipeline: ['experiments', 'flink'] }, recPart: { pipeline: { flink: 1, bad: 2, neg: -1 } } };
+eq('recPart: 적힌 번호의 파일 값, 없으면 첫 파일', [L.recPart(GP, 'pipeline', 'flink', REC2), L.recPart(GP, 'pipeline', 'experiments', REC2)],
+  [{ at: '2026-02-03', lab: { feature_pairs: 3, kafka_end_total: 7 } }, { at: '2026-01-01', lab: REC.lab }]);
+eq('recPart: 없는 파일 번호, 음수, 기록이 없으면 null', [L.recPart(GP, 'pipeline', 'bad', REC2), L.recPart(GP, 'pipeline', 'neg', REC2), L.recPart(GP, 'pipeline', 'flink', undefined)], [null, null, null]);
+eq('recPart: parts 가 없는 기록은 첫 파일만 LabRec 의 at, lab', [L.recPart(GP, 'pipeline', 'experiments', REC), L.recPart(GP, 'pipeline', 'flink', REC)], [{ at: REC.at, lab: REC.lab }, null]);
+eq('recPart: 길잡이에 recPart 칸이 없으면 첫 파일', L.recPart({}, 'pipeline', 'flink', REC2), { at: '2026-01-01', lab: REC.lab });
+eq('recPart 로 고른 파일의 날짜와 양으로 맨 위 줄을 채운다', L.recPageLine('{date} {kafka} {pairs}', L.recPart(GP, 'pipeline', 'flink', REC2)), '2026년 2월 3일 7 3');
+// 기록한 순서 줄(recOrder)은 scenePages 에 있는 페이지만 그린다. 어느 기록 파일을 쓰는지(recPart)와는 상관없다
+const GS = Object.assign({}, GP, { scenePages: { pipeline: ['experiments', 'flink'] } });
+eq('recOrder 줄은 scenePages 에 있는 페이지만', ['flink', 'experiments', 'bad', 'nope', 'constructor'].map((p) => L.recOrderPage(GS, 'pipeline', p)), [true, true, false, false, false]);
+eq('recPart 가 1 이어도 scenePages 에 없거나 칸이 배열이 아니면 그리지 않는다', [L.recOrderPage(GP, 'pipeline', 'flink'), L.recOrderPage({ scenePages: { pipeline: 'flink' } }, 'pipeline', 'flink'), L.recOrderPage(GS, 'search', 'flink')],
+  [false, false, false]);
+// 장면만 되돌리는 단추(notices.recReset)는 장면이 있는 페이지이고 단추 글이 있을 때만 그린다
+const GR = Object.assign({}, GS, { notices: { recReset: '되돌리기' } });
+eq('recResetShown: 장면이 있는 페이지이고 글이 있을 때만', [L.recResetShown(GR, 'pipeline', 'flink'), L.recResetShown(GR, 'pipeline', 'experiments')], [true, true]);
+eq('recResetShown: 글이 비었거나 칸이 없으면 그리지 않는다', [L.recResetShown(Object.assign({}, GS, { notices: { recReset: '' } }), 'pipeline', 'flink'), L.recResetShown(GS, 'pipeline', 'flink'), L.recResetShown(Object.assign({}, GS, { notices: { recReset: 3 } }), 'pipeline', 'flink')], [false, false, false]);
+eq('recResetShown: scenePages 에 없는 페이지(가상 랩, 장면 없는 기록 재생)는 그리지 않는다', [L.recResetShown(GR, 'pipeline', 'bad'), L.recResetShown(GR, 'pipeline', 'two-tower'), L.recResetShown(GR, 'search', 'flink'), L.recResetShown(GP, 'pipeline', 'flink')], [false, false, false, false]);
+// 블로그 판에서 없앤 조작부(offOrigin)의 선택자 목록. 문자열만 남기고 없으면 빈 배열이다
+const GO = { offOrigin: { pipeline: { batch: ['#a-btn', '', 3, '#b-btn'], flink: 'x' } } };
+eq('offOrigin: 페이지의 선택자 목록', [L.originControls(GO, 'pipeline', 'batch'), L.originControls(GO, 'pipeline', 'flink'), L.originControls(GO, 'pipeline', 'nope'), L.originControls({}, 'pipeline', 'batch'), L.originControls(GO, 'pipeline', 'constructor')],
+  [['#a-btn', '#b-btn'], [], [], [], []]);
+eq('offOrigin: 돌려준 목록을 고쳐도 길잡이 데이터는 그대로', (L.originControls(GO, 'pipeline', 'batch').push('#c'), GO.offOrigin.pipeline.batch.length), 4);
 const recCard = L.cardState(G, 'pipeline', 'batch'), simCard = L.cardState(G, 'pipeline', 'recommend');
 eq('기록 재생 카드에 기록 표시가 있으면 안내 줄을 보인다', L.recNoteShown(recCard, '1'), true);
 eq('기록 표시가 없거나 다른 값이면 안내 줄을 숨긴다', [null, '', '0', 'true', undefined].map((m) => L.recNoteShown(recCard, m)), [false, false, false, false, false]);
@@ -92,7 +162,11 @@ const G3 = JSON.parse(JSON.stringify(G));
 G3.labs[0].rounds[1] = { n: 2, title: 'x', ready: true, steps: [{ id: '2a', page: 'experiments', href: 'lab-pipeline-experiments.html#exp-duplicate', short: 's', do: 'd', see: 'e' }] };
 eq('표지 탭: 고른 회차를 보인다', L.coverRound(G3, 'pipeline', prog([], 1), 2), 2);
 eq('표지 탭: 고른 것이 없으면 하던 회차', L.coverRound(G3, 'pipeline', prog([], 1), null), 1);
-eq('표지 탭: 준비 안 된 회차는 고르지 않는다', L.coverRound(G3, 'pipeline', prog([], 1), 4), 1);
+// 4회차가 열려 있으므로 준비 안 된 회차는 길잡이 데이터를 복사해 4회차를 닫은 것으로 본다
+const G4 = JSON.parse(JSON.stringify(G3));
+G4.labs[0].rounds[3] = { n: 4, title: 'x', ready: false, count: 7 };
+eq('표지 탭: 준비 안 된 회차는 고르지 않는다(4회차를 닫은 복사본)', L.coverRound(G4, 'pipeline', prog([], 1), 4), 1);
+eq('표지 탭: 4회차가 열려 있으면 고를 수 있다', L.coverRound(G3, 'pipeline', prog([], 1), 4), 4);
 let m = L.strip(G, 'pipeline', 'index', prog([]));
 eq('처음 개요', [m.mode, m.round.n, m.cells.map((c) => c.label + ':' + c.state).join(' '), m.prev, m.next.href], ['round', 1, '1-1:now 1-2:todo 1-3:todo 1-4:todo 1-5:todo 1-6:todo', null, 'lab-pipeline-trace.html#sec-trace']);
 m = L.strip(G, 'pipeline', 'index', prog(['1a', '1b', '1c']));
@@ -101,7 +175,10 @@ eq('세 단계 뒤 개요는 1-4가 지금', [m.cells.find((c) => c.state === 'n
 m = L.strip(G, 'pipeline', 'glossary', prog(['1a', '1b', '1c', '1d', '1e']));
 eq('마지막 단계의 다음은 표지', m.next.href, 'labs.html#guide');
 eq('1회차를 끝내면 다음 할 일은 2회차 2a다', (L.nextStep(G, 'pipeline', prog(['1a', '1b', '1c', '1d', '1e', '1f'])) || {}).id, '2a');
-eq('세 회차를 다 끝내면 다음 할 일이 없다', L.nextStep(G, 'pipeline', prog(P.rounds.filter((r) => r.ready).flatMap((r) => r.steps.map((s) => s.id)))), null);
+eq('2회차를 끝내면 다음 할 일은 3회차 3a다', (L.nextStep(G, 'pipeline', prog(P.rounds[0].steps.concat(P.rounds[1].steps).map((s) => s.id))) || {}).id, '3a');
+const idsTo = (n) => P.rounds.filter((r) => r.n <= n).flatMap((r) => r.steps.map((s) => s.id));
+eq('3회차를 끝내면 다음 할 일은 4a, 4회차를 끝내면 5a다', [3, 4].map((n) => (L.nextStep(G, 'pipeline', prog(idsTo(n))) || {}).id), ['4a', '5a']);
+eq('다섯 회차를 다 끝내면 다음 할 일이 없다', L.nextStep(G, 'pipeline', prog(P.rounds.filter((r) => r.ready).flatMap((r) => r.steps.map((s) => s.id)))), null);
 const st = store(); L.setDone(st, 'pipeline:1a', true); L.setDone(st, 'pipeline:1b', true); L.setDone(st, 'pipeline:1a', false);
 eq('체크와 해제', L.read(st).done, ['pipeline:1b']);
 eq('저장이 깨졌으면 빈 기록', L.read({ getItem: () => '{oops' }), { done: [], round: {} });
@@ -110,11 +187,11 @@ eq('저장이 깨졌으면 빈 기록', L.read({ getItem: () => '{oops' }), { do
 const G2 = JSON.parse(JSON.stringify(G));
 G2.labs[0].rounds[0].steps = G2.labs[0].rounds[0].steps.filter((s) => s.page !== 'glossary');
 m = L.strip(G2, 'pipeline', 'glossary', prog([]));
-eq('회차 밖 페이지는 차례 모드', [m.mode, m.index, m.total, m.back.href], ['toc', 16, 17, 'lab-pipeline-index.html#sec-arch']);
+eq('회차 밖 페이지는 차례 모드', [m.mode, m.index, m.total, m.back.href], ['toc', 24, 25, 'lab-pipeline-index.html#sec-arch']);
 m = L.strip(G, 'pipeline', 'latency', prog([]));
-eq('1회차를 보는 중 지연 분석은 1회차 단계가 없어 차례 모드의 열째', [m.mode, m.index, m.total], ['toc', 10, 17]);
+eq('1회차를 보는 중 지연 분석은 1회차 단계가 없어 차례 모드의 열일곱째', [m.mode, m.index, m.total], ['toc', 17, 25]);
 m = L.strip(G, 'pipeline', 'monitor', prog([]));
-eq('1회차를 보는 중 모니터링은 1회차 단계가 없어 차례 모드의 열한째', [m.mode, m.index, m.total], ['toc', 11, 17]);
+eq('1회차를 보는 중 모니터링은 1회차 단계가 없어 차례 모드의 열아홉째', [m.mode, m.index, m.total], ['toc', 19, 25]);
 
 // 표지의 「가기」로 2회차에 들어간 뒤(setRound 로 흉내 낸다) 실험 페이지의 띠
 const stR = store(); L.setRound(stR, 'pipeline', 2);
@@ -144,8 +221,11 @@ m = L.strip(G, 'pipeline', 'glossary', prog(['1a', '1b', '1c', '1d', '1e']));
 eq('표지 링크는 단계가 없고 cover 표시가 있다', [m.next.label, m.next.cover, 'step' in m.next], ['표지의 회차 길잡이', true, false]);
 m = L.strip(G2, 'pipeline', 'glossary', prog(['1a', '1b']));
 eq('차례 모드의 돌아가기', [m.back.lab, m.back.step, m.back.label, m.back.href], ['파이프라인', '1-3', '예제 보내고 검증', 'lab-pipeline-experiments.html#exp-sample']);
-m = L.strip(G, 'pipeline', 'flink', prog([]));
-eq('준비 안 된 페이지의 차례 순서는 null', [m.mode, m.index, m.total], ['toc', null, 17]);
+// 모든 페이지가 열려 있으므로 준비 안 된 페이지는 코어와 배포를 준비 안 됨으로 바꾼 사본으로 본다
+const GNR = JSON.parse(JSON.stringify(G));
+GNR.labs[0].pages.deploy.ready = false;
+m = L.strip(GNR, 'pipeline', 'deploy', prog([]));
+eq('준비 안 된 페이지의 차례 순서는 null', [m.mode, m.index, m.total], ['toc', null, 24]);
 
 // 한 페이지의 단계를 다 끝내면 그 페이지의 마지막 단계가 지금 칸이다
 m = L.strip(G, 'pipeline', 'index', prog(['1a', '1d', '1e']));
@@ -182,7 +262,27 @@ eq('표지 탭: 하던 1회차를 다 끝냈으면 다음 할 일이 있는 2회
 eq('표지 탭: 하던 회차를 다 끝냈어도 고른 회차가 먼저다', L.coverRound(G, 'pipeline', prog(round1, 1), 1), 1);
 eq('표지 탭: 하던 회차에 남은 단계가 있으면 하던 회차다', L.coverRound(G, 'pipeline', prog(round1.slice(0, 5), 1), null), 1);
 const allSteps = P.rounds.filter((r) => r.ready).flatMap((r) => r.steps.map((s) => s.id));
-eq('표지 탭: 세 회차를 다 끝내 다음 할 일이 없으면 하던 회차다', L.coverRound(G, 'pipeline', prog(allSteps, 2), null), 2);
+eq('표지 탭: 다섯 회차를 다 끝내 다음 할 일이 없으면 하던 회차다', L.coverRound(G, 'pipeline', prog(allSteps, 2), null), 2);
+
+// 4, 5회차의 띠. 4a는 이전이 없고 5회차 마지막 단계의 다음은 표지다
+m = L.strip(G, 'pipeline', 'flink', prog([], 4));
+eq('4회차 첫 단계 4a의 띠는 이전이 없고 다음은 4b다', [m.mode, m.round.n, m.cells.length, nowOf(m), m.prev, stepOf(m.next)], ['round', 4, 7, '4-1', null, '4-2']);
+m = L.strip(G, 'pipeline', 'batch', prog([], 4));
+eq('4회차의 배치 페이지는 4e가 지금 칸이고 이전은 4d다', [nowOf(m), stepOf(m.prev), stepOf(m.next)], ['4-5', '4-4', '4-6']);
+m = L.strip(G, 'pipeline', 'system-design', prog(['5m', '5l'], 5));
+eq('5회차 마지막 단계는 설계 면접 페이지에 있고 다음은 표지다', [m.mode, m.round.n, m.cells.length, nowOf(m), m.next.cover, m.next.href], ['round', 5, 13, '5-13', true, 'labs.html#guide']);
+// 학습 페이지의 5회차 단계 다섯은 닻 셋에 나뉜다(한 닻에 둘, 다른 닻에 둘, 또 다른 닻에 하나)
+const trainSteps = P.rounds[4].steps.filter((s) => s.page === 'training');
+const trainAnchors = trainSteps.map((s) => s.href.split('#')[1]);
+const anchorGroups = trainAnchors.filter((a, i) => trainAnchors.indexOf(a) === i).map((a) => trainSteps.filter((s) => s.href.split('#')[1] === a));
+eq('학습 페이지의 5회차 단계는 한 닻에 둘, 한 닻에 둘, 한 닻에 하나다', anchorGroups.map((g) => g.length).sort(), [1, 2, 2]);
+const nowAt = (done, a) => nowOf(L.strip(G, 'pipeline', 'training', prog(done, 5), a));
+anchorGroups.forEach((g) => {
+  const a = '#' + g[0].href.split('#')[1], label = (s) => '5-' + (P.rounds[4].steps.indexOf(s) + 1);
+  const ids = g.map((s) => s.id);
+  eq('학습 페이지의 닻 ' + a + ': 체크하지 않은 첫 단계가 지금이고 모두 체크했으면 마지막이다',
+    [nowAt([], a), nowAt(ids.slice(0, 1), a), nowAt(ids, a)], [label(g[0]), label(g[g.length > 1 ? 1 : 0]), label(g[g.length - 1])]);
+});
 
 // 지연 분석 페이지(lab-pipeline-latency.html)가 보내는 /latency/ 요청과 읽는 기록 측정값. 화면 코드(js/lab-pipeline-ui.js)와
 // 페이지의 인라인 스크립트를 그대로 읽는다. 첫 인자가 /latency/ 로 시작하는 문자열이나 템플릿인 post(, api(, fetch(, exchange( 를 모으고,
@@ -358,7 +458,7 @@ eq('409 의 안내: 설정이 달라서 온 답(reason settings)이면 recSettin
   recNoteF && [recNoteF({ error: 'lab_not_recorded', reason: 'settings' }, nt), recNoteF({ error: 'lab_not_recorded' }, nt), recNoteF({ error: 'lab_not_recorded', reason: 'other' }, nt)],
   [nt.recSettings, nt.notRecorded, nt.notRecorded]);
 eq('409 의 안내: recSettings 글이 없으면 notRecorded 를 찍고 둘 다 없으면 빈 글', recNoteF && [recNoteF({ reason: 'settings' }, { notRecorded: 'x' }), recNoteF({ reason: 'settings' }, {}), recNoteF(null, {})], ['x', '', '']);
-eq('결과 칸과 API 테스트 상태 줄이 모두 labRecNote 로 안내를 고른다', (uiSrc.match(/labRecNote\(rec\.resp, \(window\.LabGuide \|\| \{\}\)\.notices \|\| \{\}\)/g) || []).length, 2);
+eq('결과 칸, API 테스트 상태 줄, 모델 상자가 모두 labRecNote 로 안내를 고른다', (uiSrc.match(/labRecNote\(rec\.resp, \(window\.LabGuide \|\| \{\}\)\.notices \|\| \{\}\)/g) || []).length, 3);
 eq('화면 코드가 notices.notRecorded 를 직접 읽는 자리는 없다', /notices \|\| \{\}\)\.notRecorded/.test(uiSrc), false);
 
 // ---- 그리기 부분: 작은 가짜 DOM 에서 틀을 그대로 돌린다 ----
@@ -402,6 +502,8 @@ function fakeDom() {
     set id(v) { this.attrs.id = String(v); }
     get hidden() { return 'hidden' in this.attrs; }
     set hidden(v) { if (v) this.attrs.hidden = ''; else delete this.attrs.hidden; }
+    get disabled() { return 'disabled' in this.attrs; }
+    set disabled(v) { if (v) this.attrs.disabled = ''; else delete this.attrs.disabled; }
     get classList() {
       const list = () => (this.attrs.class || '').split(/\s+/).filter(Boolean), put = (l) => { this.attrs.class = l.join(' '); };
       const api = { contains: (c) => list().indexOf(c) >= 0, add: (c) => { if (!api.contains(c)) put(list().concat(c)); }, remove: (c) => put(list().filter((x) => x !== c)),
@@ -454,7 +556,7 @@ function runShell(o) {
   const doc = { documentElement: html, body: body, activeElement: body, readyState: 'complete', hidden: false, visibilityState: 'visible',
     createElement: (tag) => new El(tag, HTML), createElementNS: (ns, tag) => new El(tag, ns), createTextNode: (t) => new Text(t),
     getElementById: (id) => html.querySelector('#' + id), querySelector: (sel) => html.querySelector(sel), querySelectorAll: (sel) => html.querySelectorAll(sel), addEventListener: hear(docOn) };
-  const win = { document: doc, LabGuide: o.guide || G, LAB_BACKEND: o.backend, localStorage: o.storage,
+  const win = { document: doc, LabGuide: o.guide || G, LAB_BACKEND: o.backend, LabRec: o.rec, localStorage: o.storage,
     location: { search: '', hash: o.hash || '', href: 'http://lab.test/page.html', origin: 'http://lab.test', reload: () => { reloads.n += 1; } },
     addEventListener: hear(on), setTimeout: () => 0, clearTimeout: () => {}, clearInterval: () => {}, setInterval: (fn) => { ticks.push(fn); return 0; }, fetch: () => Promise.resolve({ ok: false }) };
   new Function('window', 'self', 'module', shellSrc)(win, win, undefined);
@@ -474,6 +576,15 @@ console.log('그리기 부분 — 표지와 랩 페이지의 안내 줄, 되돌�
   eq('표지에서 저장이 막혔으면 길잡이 상자 바로 위에 저장 안내 줄을 그린다', [v.all('.lab-note[data-notice="storage"]').length, v.text('.lab-note[data-notice="storage"]'),
     sec.kids.map((k) => k.getAttribute('data-notice') || k.getAttribute('class'))], [1, G.notices.storage, ['lab-maph', 'storage', 'lab-gd']]);
   eq('표지의 길잡이는 저장이 막혀도 그려진다(회차 탭 다섯, 1회차 단계 여섯)', [v.all('#lab-gd .lab-rt button').length, v.all('#lab-gd .lab-gr').length], [5, 6]);
+  // 5개 회차가 모두 열려 있으므로 4회차를 닫은 길잡이 데이터 복사본으로 「준비 안 된 회차는 단계 수만 보인다」를 본다
+  const Gn = JSON.parse(JSON.stringify(G));
+  Gn.labs[0].rounds[3] = { n: 4, title: Gn.labs[0].rounds[3].title, ready: false, count: 7 };
+  v = runShell({ html: { 'data-lab': 'cover' }, body: coverBody, storage: store(), guide: Gn });
+  const tab4 = v.one('#lab-rt-4'), tab5 = v.one('#lab-rt-5');
+  eq('4회차를 닫은 복사본: 4회차 탭은 꺼져 있고 0/7과 준비 중만 보이며 5회차 탭은 열려 있다',
+    [tab4.disabled, tab4.textContent.indexOf('0/7') >= 0, tab4.textContent.indexOf('준비 중') >= 0, tab5.disabled, tab5.textContent.indexOf('0/13') >= 0], [true, true, true, false, true]);
+  v = runShell({ html: { 'data-lab': 'cover' }, body: coverBody, storage: store() });
+  eq('회차 다섯이 모두 열린 표지: 탭 다섯이 모두 켜져 있고 준비 중 표시가 없다', [v.all('#lab-gd .lab-rt button').filter((b) => b.disabled).length, v.all('#lab-gd .lab-rt .lab-src-w').length], [0, 0]);
   v = runShell({ html: { 'data-lab': 'cover' }, body: coverBody, storage: store() });
   eq('표지에서 저장이 되면 저장 안내 줄이 없다', [v.all('.lab-note').length, v.all('#lab-gd .lab-gr').length], [0, 6]);
 
@@ -515,6 +626,63 @@ console.log('그리기 부분 — 표지와 랩 페이지의 안내 줄, 되돌�
   v.fire('hashchange');
   eq('닻이 2c의 것으로 바뀌면 띠가 따라와 2-3 지금, 이전 2-2, 다음 2-4', bar(), ['2-3 지금', '← 2-2', '다음 2-4']);
   eq('닻이 바뀌어도 「지금 할 일」 상자의 글은 같다', [v.text('.lab-todo') === todo, v.all('.lab-todo .lab-todo-r').length], [true, 5]);
+}
+
+console.log('그리기 부분 — 기록 파일 번호로 고른 맨 위 줄, 기록한 순서 줄, 없앤 조작부');
+{
+  // recOrder 글을 바꾸거나 비운 경우와 originOnly 를 비운 경우를 길잡이 사본으로 본다
+  const fake = (o) => { const g = JSON.parse(JSON.stringify(G)); Object.assign(g.notices, o.notices || {}); g.recPart = o.recPart || {}; g.offOrigin = o.offOrigin || {}; g.scenePages = o.scenePages || {}; return g; };
+  const scene = { pipeline: ['experiments'] };
+  const recB = { at: '2026-01-01', lab: { kafka_end_total: 5110, feature_pairs: 358 },
+    parts: [{ at: '2026-01-01', lab: { kafka_end_total: 5110, feature_pairs: 358 } }, { at: '2026-02-03', lab: { kafka_end_total: 6000, feature_pairs: 700 } }] };
+  const bodyOf = (v) => v.one('main.lab-doc').kids.filter((k) => k.tagName).map((k) => k.getAttribute('data-notice') || k.getAttribute('class') || k.tagName.toLowerCase());
+  const want = G.notices.recPage.split('{date}').join('2026년 2월 3일').split('{kafka}').join('6,000').split('{pairs}').join('700');
+
+  let v = runShell({ html: expPage, body: labBody, storage: store(), rec: recB, guide: fake({ notices: { recOrder: '순서 안내' }, recPart: { pipeline: { experiments: 1 } }, scenePages: scene }) });
+  eq('recPart 가 1 인 페이지는 둘째 파일의 날짜와 양으로 맨 위 줄을 그린다', v.text('.lab-note[data-notice="recPage"]'), want);
+  eq('scenePages 의 페이지는 recOrder 줄을 recPage 줄 바로 다음에 한 번', [bodyOf(v), v.all('.lab-note[data-notice="recOrder"]').map((e) => [e.getAttribute('class'), e.textContent])],
+    [['lab-todo', 'recPage', 'recOrder', 'h1'], [['lab-note', '순서 안내']]]);
+  v = runShell({ html: expPage, body: labBody, storage: store(), rec: recB, guide: fake({ notices: { recOrder: '순서 안내' }, recPart: { pipeline: { experiments: 1 } } }) });
+  eq('recPart 가 1 이어도 scenePages 에 없는 페이지(deploy 같은)는 recOrder 줄이 없다', [bodyOf(v), v.text('.lab-note[data-notice="recPage"]')], [['lab-todo', 'recPage', 'h1'], want]);
+  v = runShell({ html: expPage, body: labBody, storage: store(), rec: recB, guide: fake({ notices: { recOrder: '' }, recPart: { pipeline: { experiments: 1 } }, scenePages: scene }) });
+  eq('recOrder 글이 비면 그 줄을 그리지 않는다', bodyOf(v), ['lab-todo', 'recPage', 'h1']);
+  v = runShell({ html: expPage, body: labBody, storage: store(), rec: recB, guide: fake({ notices: { recOrder: '순서 안내' }, scenePages: scene }) });
+  eq('recPart 가 없는 scenePages 의 페이지는 첫 파일 값의 맨 위 줄 다음에 recOrder 줄', [bodyOf(v), v.text('.lab-note[data-notice="recPage"]').indexOf('2026년 1월 1일') >= 0], [['lab-todo', 'recPage', 'recOrder', 'h1'], true]);
+  v = runShell({ html: expPage, body: labBody, storage: store(), rec: { at: '2026-01-01', lab: recB.lab, parts: recB.parts.slice(0, 1) }, guide: fake({ notices: { recOrder: '순서 안내' }, recPart: { pipeline: { experiments: 1 } }, scenePages: scene }) });
+  eq('그 번호의 파일을 읽지 못해 맨 위 줄이 없으면 scenePages 의 페이지라도 recOrder 줄이 없다', bodyOf(v), ['lab-todo', 'h1']);
+
+  // 장면만 되돌리는 단추: recOrder 줄 안에 한 개, 누르면 resetScenes 만 부르고(reset 은 아님) 새로 고친다
+  const sb = () => { const b = { scenes: 0, resets: 0, info: () => ({ storageOk: true, unhandled: [] }), reset: () => { b.resets += 1; }, resetScenes: () => { b.scenes += 1; } }; return b; };
+  const sg = (n) => fake({ notices: Object.assign({ recOrder: '순서 안내' }, n || {}), recPart: { pipeline: { experiments: 1 } }, scenePages: scene });
+  const bk = sb();
+  v = runShell({ html: expPage, body: labBody, storage: store(), rec: recB, backend: bk, guide: sg({ recReset: '되돌리기', recResetTip: '설명' }) });
+  const rb = v.all('.lab-note[data-notice="recOrder"] button');
+  eq('장면이 있는 페이지의 recOrder 줄 안에 단추가 하나, 글과 title 이 길잡이 데이터 그대로', [rb.length, rb[0] && rb[0].textContent, rb[0] && rb[0].getAttribute('title'), rb[0] && rb[0].getAttribute('type')], [1, '되돌리기', '설명', 'button']);
+  rb[0].fire('click');
+  eq('누르면 장면만 되돌리고(reset 아님) 새로 고친다', [bk.scenes, bk.resets, v.reloads.n], [1, 0, 1]);
+  v = runShell({ html: expPage, body: labBody, storage: store(), rec: recB, backend: sb(), guide: sg({ recReset: '' }) });
+  eq('단추 글이 비면 단추를 그리지 않는다', v.all('.lab-note[data-notice="recOrder"] button').length, 0);
+  v = runShell({ html: expPage, body: labBody, storage: store(), rec: recB, backend: sb(), guide: fake({ notices: { recOrder: '순서 안내', recReset: '되돌리기' }, recPart: { pipeline: { experiments: 1 } } }) });
+  eq('scenePages 에 없는 페이지에는 단추가 없다(가상 랩 띠의 단추는 따로다)', [v.all('.lab-note button').length, v.all('.lab-vs button').length], [0, 1]);
+  v = runShell({ html: expPage, body: labBody, storage: store(), rec: recB, guide: sg({ recReset: '되돌리기' }) });
+  eq('가상 랩 백엔드가 없으면 단추를 그리지 않는다', v.all('.lab-note[data-notice="recOrder"] button').length, 0);
+
+  // 없앤 조작부: 끄고(disabled, aria-disabled) 바로 뒤에 originOnly 글을 작은 줄로 붙인다. 글이 비면 끄기만 한다
+  const ctlBody = [['div', { id: 'lab-strip' }], ['main', { class: 'lab-doc' }, ['h1', {}, '실험'],
+    ['div', { class: 'row' }, ['button', { id: 'x-go' }, '보내기'], ['button', { id: 'x-keep' }, '그대로'], ['a', { id: 'x-link', href: '#top' }, '링크']]]];
+  const origin = { pipeline: { experiments: ['#x-go', '#x-missing', '#x-link'] } };
+  v = runShell({ html: expPage, body: ctlBody, storage: store(), guide: fake({ notices: { originOnly: '원본 랩에서만' }, offOrigin: origin }) });
+  const row = v.one('.row').kids.map((k) => [k.id || k.getAttribute('data-notice'), k.getAttribute('aria-disabled')]);
+  eq('없앤 조작부를 끄고 바로 뒤에 originOnly 줄을 붙인다. 다른 조작부는 그대로다', [row, v.one('#x-go').disabled, v.one('#x-keep').disabled],
+    [[['x-go', 'true'], ['originOnly', null], ['x-keep', null], ['x-link', 'true'], ['originOnly', null]], true, false]);
+  eq('originOnly 줄은 「준비 중」 표시와 같은 계열(lab-src)이되 점선 표시(lab-src-w)가 아니고 글이 있다',
+    v.all('[data-notice="originOnly"]').map((t) => [t.tagName, t.getAttribute('class'), t.textContent]),
+    [0, 1].map(() => ['SPAN', 'lab-src lab-src-o', '원본 랩에서만']));
+  eq('없앤 조작부에는 「준비 중」 title 을 달지 않는다', [v.one('#x-go').getAttribute('title'), v.one('#x-go').hasAttribute('data-lab-origin')], [null, true]);
+  v = runShell({ html: expPage, body: ctlBody, storage: store(), guide: fake({ notices: { originOnly: '' }, offOrigin: origin }) });
+  eq('originOnly 글이 비면 끄기만 하고 줄은 그리지 않는다', [v.one('#x-go').disabled, v.one('#x-go').getAttribute('aria-disabled'), v.all('[data-notice="originOnly"]').length, v.all('.lab-src').length], [true, 'true', 0, 0]);
+  v = runShell({ html: expPage, body: ctlBody, storage: store(), guide: fake({ notices: { originOnly: '원본 랩에서만' }, offOrigin: { pipeline: { index: ['#x-go'] } } }) });
+  eq('다른 페이지의 offOrigin 은 이 페이지의 조작부를 끄지 않는다', [v.one('#x-go').disabled, v.all('[data-notice="originOnly"]').length], [false, 0]);
 }
 
 console.log(fail ? `\n✗ ${fail}건 실패 (통과 ${pass}건)` : `\n✓ 전부 통과 (${pass}건)`);

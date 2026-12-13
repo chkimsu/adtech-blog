@@ -19,8 +19,8 @@
 
   // 한 번에 보내는 시계의 상한(초). 오래 비운 탭이 돌아와도 이만큼만 간다.
   const MAX_STEP_SEC = 10;
-  // 페이지의 data-lab 값마다 엔진, 시드, 기록 파일이 놓이는 전역 이름
-  const LABS = { pipeline: { engine: 'LabSimPipeline', seed: 'LAB_SEED_PIPELINE', rec: 'LAB_REC_PIPELINE' } };
+  // 페이지의 data-lab 값마다 엔진, 시드, 기록 파일이 놓이는 전역 이름. 기록 파일은 여럿이고 이 순서로 읽는다
+  const LABS = { pipeline: { engine: 'LabSimPipeline', seed: 'LAB_SEED_PIPELINE', rec: ['LAB_REC_PIPELINE', 'LAB_REC_PIPELINE_B'] } };
 
   function safeDecode(s) {
     try { return decodeURIComponent(s); } catch (err) { return s; }
@@ -56,6 +56,13 @@
   }
   const queryKey = (pairs) => JSON.stringify(sortedPairs(pairs).map((p) => [p.key, p.value]));
 
+  // JSON 값을 객체의 키를 정렬한 JSON 글자로 쓴다. 기록 항목의 q 와 요청 본문을 이 글자로 맞대 보므로 키 순서와 \u 이스케이프는 따지지 않는다
+  function canon(x) {
+    if (Array.isArray(x)) return '[' + x.map(canon).join(',') + ']';
+    if (x && typeof x === 'object') return '{' + Object.keys(x).sort().map((k) => JSON.stringify(k) + ':' + canon(x[k])).join(',') + '}';
+    return JSON.stringify(x);
+  }
+
   // 엔진의 경로 표(ROUTES)에 맞는 요청인지 본다. 표의 {x} 는 비지 않은 경로 한 마디다.
   // 표를 내보내지 않는 엔진이면 알 수 없으므로 true 로 보고 엔진에 묻는다
   function routed(engineApi, method, path) {
@@ -75,21 +82,38 @@
   //                     13번 실험은 한도를 끌 때 이 값을 3 으로 남기므로, 견주면 13번을 누른 뒤의 17번과 18번이 기록을 보여 주지 못한다.
   const REC_FREE = ['model_backend', 'rate_limit_burst'];
 
-  // 원본 랩에서 기록한 응답(LAB_REC_PIPELINE 모양)을 메서드, 경로, 쿼리, when 으로 찾는다.
+  // 원본 랩에서 기록한 응답을 메서드, 경로, 쿼리, 본문, when, 장면으로 찾는다. parts 는 기록 파일(LAB_REC_PIPELINE 모양)의 배열이고
+  // items 는 파일 순서대로 이어 붙이고 series 와 topics 는 합친다. 두 파일에 같은 이름이 있으면 던진다.
   // clock 은 가상 시계(초)를 읽는 함수다. find 의 switches 는 엔진의 지금 스위치 값(ctl().api)이고 값은 문자열이다.
   // initial 은 엔진의 처음 스위치 값을 돌려주는 함수다. 주지 않으면 처음 값과 견주지 않는다.
+  // store 는 장면 저장의 { read, write } 다. read 는 저장을 읽을 수 없으면 undefined, 저장이 없거나 깨졌으면 null 을 돌려준다.
   // 알림 타임라인을 재생 중이면 GET /monitor/alerts 의 규칙 상태를 그 타임라인의 지난 시간에 맞춰 바꾼다.
-  // 재생 상태는 이 객체 안에만 있고 저장하지 않는다.
-  function recorder(data, clock, initial) {
+  // 알림 타임라인의 재생 상태와 frames 를 읽은 자리는 이 객체 안에만 있고 저장하지 않는다.
+  function recorder(parts, clock, initial, store) {
     const own = (o, k) => !!o && typeof o === 'object' && Object.prototype.hasOwnProperty.call(o, k);
     const copy = (x) => (x === undefined ? null : JSON.parse(JSON.stringify(x)));
-    const series = data.series && typeof data.series === 'object' ? data.series : {};
-    // 항목마다 메서드와 풀어 쓴 경로, 정렬한 쿼리(맞대 볼 열쇠와 보여 줄 글자)를 미리 만든다
-    const items = (Array.isArray(data.items) ? data.items : []).filter((it) => it && typeof it.m === 'string' && typeof it.p === 'string').map((it) => {
-      const a = splitUrl(it.p);
-      return { m: it.m.toUpperCase(), path: a.path, key: queryKey(a.pairs), query: sortedPairs(a.pairs).map((p) => p.raw).join('&'),
-        when: it.when && typeof it.when === 'object' ? it.when : {}, status: it.status, body: it.body };
+    const isObj = (x) => !!x && typeof x === 'object' && !Array.isArray(x);
+    // 파일마다의 칸을 하나로 합친다. 프로토타입이 없는 객체라 constructor 같은 이름은 기록에 있을 때만 읽힌다
+    const merge = (name) => {
+      const out = Object.create(null);
+      parts.forEach((d) => {
+        const box = isObj(d[name]) ? d[name] : {};
+        Object.keys(box).forEach((k) => {
+          if (k in out) throw new Error(`기록 파일 둘의 ${name} 이름이 겹칩니다: ${k}`);
+          out[k] = box[k];
+        });
+      });
+      return out;
+    };
+    const series = merge('series');
+    // 주제마다 장면 이름을 기록한 순서대로 둔다. 첫 이름이 처음 장면이다. 이름 목록이 비었거나 글자가 아닌 주제는 쓰지 않는다
+    const topics = merge('topics');
+    Object.keys(topics).forEach((t) => {
+      if (!Array.isArray(topics[t]) || !topics[t].length || !topics[t].every((x) => typeof x === 'string')) delete topics[t];
     });
+    const topicNames = Object.keys(topics);
+    // 장면 저장의 판. 장면이 든 기록 파일의 recorded_at 이라 그 파일을 다시 기록하면 저장해 둔 옛 장면을 버린다
+    const version = parts.filter((d) => isObj(d.topics) && Object.keys(d.topics).length).map((d) => String(d.recorded_at)).join('|');
     let playing = null, start = 0;
 
     // 재생 중인 타임라인에서 지난 시간 이하의 가장 늦은 줄. 첫 줄 전이면 null 이다
@@ -129,24 +153,144 @@
       return Object.keys(base).some((k) => !own(when, k) && REC_FREE.indexOf(k) < 0 && !(own(switches, k) && sameValue(switches[k], base[k])));
     }
 
-    // 기록에 그 메서드와 경로가 없으면 null 이다. 있으면 쿼리와 when 이 모두 맞는 항목의 답, 없으면 409 의 본문을 돌려준다.
-    // when 이 있는 항목은 when 에 없는 스위치가 처음 값일 때만 답하고, 아니면 409 의 본문에 reason: 'settings' 를 더한다.
-    // when 이 빈 항목은 스위치와 상관없이 답한다
-    function find(method, addr, switches) {
+    // 알림 타임라인을 재생하는 동안 답을 바꾸는 경로. 키는 '메서드 경로'이고 값은 기록한 본문을 받아 지금 보일 본문을 돌려주는 함수다
+    const LIVE = { 'GET /monitor/alerts': alerts };
+
+    // 본문 열쇠(q)는 JSON 으로 읽어 키를 정렬한 글자로 둔다. JSON 이 아니면 글자 그대로다
+    const bodyKey = (q) => { try { return canon(JSON.parse(q)); } catch (err) { return q; } };
+
+    // 항목마다 기록 파일 번호(part), 메서드와 풀어 쓴 경로, loose 의 키를 뺀 정렬한 쿼리(맞대 볼 열쇠)와 보여 줄 쿼리 글자,
+    // 본문 열쇠, 장면 칸(sc, at, to), 타임라인 재생 중에 답을 바꾸는 함수(live)를 미리 만든다
+    const items = [];
+    parts.forEach((d, part) => (Array.isArray(d.items) ? d.items : []).forEach((it) => {
+      if (!it || typeof it.m !== 'string' || typeof it.p !== 'string') return;
+      const a = splitUrl(it.p), m = it.m.toUpperCase();
+      const loose = Array.isArray(it.loose) ? it.loose.map(String) : [];
+      items.push({
+        n: items.length, part: part, m: m, path: a.path, loose: loose,
+        key: queryKey(a.pairs.filter((p) => loose.indexOf(p.key) < 0)), query: sortedPairs(a.pairs).map((p) => p.raw).join('&'),
+        q: typeof it.q === 'string' ? bodyKey(it.q) : null,
+        when: it.when && typeof it.when === 'object' ? it.when : {}, status: it.status, body: it.body,
+        frames: Array.isArray(it.frames) && it.frames.length ? it.frames : null,
+        sc: typeof it.sc === 'string' ? it.sc : null, at: typeof it.at === 'string' ? it.at : null, to: typeof it.to === 'string' ? it.to : null,
+        over: it.over === true, live: own(LIVE, m + ' ' + a.path) ? LIVE[m + ' ' + a.path] : null,
+      });
+    }));
+    // over 항목이 있는 '메서드 경로'. 엔진이 답하는 경로 가운데 이것만 엔진보다 먼저 기록을 본다
+    const overs = new Set(items.filter((it) => it.over).map((it) => it.m + ' ' + it.path));
+
+    // ---- 장면 ----
+    // scenes 는 주제마다 지금 장면 이름이다. fresh 는 그 장면을 이 탭의 동작이 옮겼는지이고, 그런 장면의 frames 만 처음부터 답한다.
+    // seen 은 항목 번호마다 frames 를 읽은 횟수다
+    const scenes = Object.create(null), fresh = Object.create(null), seen = new Map();
+    function startScenes() {
+      topicNames.forEach((t) => { scenes[t] = topics[t][0]; fresh[t] = false; });
+      seen.clear();
+    }
+    startScenes();
+    const forget = (topic) => items.forEach((it) => { if (it.sc === topic) seen.delete(it.n); });
+
+    // 저장된 장면을 읽어 다른 탭이나 앞 페이지가 옮긴 장면을 따른다. 저장을 읽을 수 없으면 메모리의 장면 그대로다.
+    // 저장이 없거나(다른 탭이 처음으로 되돌렸다) 판이 다르거나 모르는 이름이면 처음 장면이다. 바뀐 주제는 마지막 frame 을 답한다
+    function pull() {
+      if (!topicNames.length || !store) return;
+      const got = store.read();
+      if (got === undefined) return;
+      const at = isObj(got) && got.v === version && isObj(got.at) ? got.at : {};
+      topicNames.forEach((t) => {
+        const want = own(at, t) && topics[t].indexOf(at[t]) >= 0 ? at[t] : topics[t][0];
+        if (want === scenes[t]) return;
+        scenes[t] = want;
+        fresh[t] = false;
+        forget(t);
+      });
+    }
+
+    // 장면을 옮기고 저장한다. byAction 이면 이 탭의 동작이 옮긴 장면이라 그 장면의 frames 를 처음부터 답한다
+    function moveTo(topic, name, byAction) {
+      scenes[topic] = name;
+      fresh[topic] = byAction;
+      forget(topic);
+      if (!store) return;
+      const at = {};
+      topicNames.forEach((t) => { at[t] = scenes[t]; });
+      store.write({ v: version, at: at });
+    }
+
+    // 장면으로 고를 때의 순위. at 이 지금 장면과 같으면 가장 높고, 지금 장면보다 앞선 장면이면 늦은 장면일수록 높고, at 이 없으면 0 이다.
+    // 지금 장면보다 뒤의 장면이거나 모르는 주제, 모르는 장면이면 -1 이라 고르지 않는다
+    function rank(it) {
+      if (it.at === null) return 0;
+      const list = it.sc !== null && own(topics, it.sc) ? topics[it.sc] : null;
+      const at = list ? list.indexOf(it.at) : -1;
+      if (at < 0) return -1;
+      const now = list.indexOf(scenes[it.sc]);
+      return at === now ? list.length + 1 : at < now ? at + 1 : -1;
+    }
+
+    // 메서드와 경로가 같은 항목(same)과 그 가운데 찾는 순서대로 고른 항목(hit, 없으면 null)을 돌려준다.
+    // 기록에 그 메서드와 경로가 없으면 null 이다. body 는 요청 본문을 읽은 값이고 없으면 null 이다
+    function pick(method, addr, switches, body) {
       const same = items.filter((it) => it.m === method && it.path === addr.path);
       if (!same.length) return null;
-      const key = queryKey(addr.pairs);
-      const hit = same.filter((it) => it.key === key && Object.keys(it.when).every((k) => own(switches, k) && String(switches[k]) === String(it.when[k])))[0];
-      const listed = same.map((it) => ({ query: it.query, when: copy(it.when) }));
+      // 쿼리는 항목의 loose 키를 양쪽에서 빼고 견준다
+      let cands = same.filter((it) => it.key === queryKey(addr.pairs.filter((p) => it.loose.indexOf(p.key) < 0)));
+      // q 가 있는 항목은 본문이 같을 때만 후보다. 그런 후보가 있으면 q 가 없는 후보는 버린다
+      const text = body === null || body === undefined ? null : canon(body);
+      const byBody = cands.filter((it) => it.q !== null && it.q === text);
+      cands = byBody.length ? byBody : cands.filter((it) => it.q === null);
+      // when 은 엔진의 스위치 값과 모두 같아야 한다
+      cands = cands.filter((it) => Object.keys(it.when).every((k) => own(switches, k) && String(switches[k]) === String(it.when[k])));
+      // 순위가 가장 높은 것, 순위가 같으면 앞의 것이다. 장면이 없는 항목끼리는 기록 순서의 첫 항목이다
+      let hit = null, best = -1;
+      cands.forEach((it) => {
+        const r = rank(it);
+        if (r > best) { hit = it; best = r; }
+      });
+      return { same: same, hit: hit };
+    }
+
+    // 고른 항목의 답 한 벌. frames 는 이 탭의 동작이 옮긴 지금 장면의 항목이면 읽을 때마다 다음 것을, 끝에서는 마지막 것을 답한다.
+    // 앞선 장면의 항목이거나 저장에서 읽어 온 장면이면 마지막 것이다
+    function frameOf(it) {
+      if (!it.frames) return { status: it.status, body: it.body };
+      const last = it.frames.length - 1;
+      if (it.sc === null || !own(topics, it.sc) || !fresh[it.sc] || it.at !== scenes[it.sc]) return it.frames[last];
+      const k = seen.get(it.n) || 0;
+      seen.set(it.n, k + 1);
+      return it.frames[Math.min(k, last)];
+    }
+
+    // 고른 항목으로 답하고, to 가 그 주제의 장면 이름이면 장면을 옮긴다
+    function answer(it) {
+      const f = frameOf(it);
+      const body = it.live ? it.live(f.body) : f.body;
+      if (it.to !== null && it.sc !== null && own(topics, it.sc) && topics[it.sc].indexOf(it.to) >= 0) moveTo(it.sc, it.to, true);
+      return { status: f.status, body: body, source: 'rec' };
+    }
+
+    // 기록에 그 메서드와 경로가 없으면 null 이다. 있으면 찾는 순서대로 고른 항목의 답, 고른 것이 없으면 409 의 본문을 돌려준다.
+    // 첫 파일의 when 이 있는 항목은 when 에 없는 스위치가 처음 값일 때만 답하고, 아니면 409 의 본문에 reason: 'settings' 를 더한다.
+    // 둘째 파일부터의 항목은 이 확인을 하지 않는다. 그 파일의 단추는 모델 서버 쪽 스위치만 바꾸고 답이 다른 스위치에 기대지 않는다.
+    // when 이 빈 항목은 스위치와 상관없이 답한다. overOnly 이면 over 항목을 고른 때만 답하고 그 밖에는 아무것도 바꾸지 않고 null 이다
+    function find(method, addr, switches, body, overOnly) {
+      pull();
+      const p = pick(method, addr, switches, body);
+      if (!p) return null;
+      const hit = p.hit;
+      const settings = !!hit && hit.part === 0 && Object.keys(hit.when).length > 0 && others(hit.when, switches);
+      if (overOnly) return hit && hit.over && !settings ? answer(hit) : null;
+      const listed = p.same.map((it) => ({ query: it.query, when: copy(it.when) }));
       if (!hit) return { status: 409, body: { error: 'lab_not_recorded', recorded: listed }, source: 'none' };
-      if (Object.keys(hit.when).length && others(hit.when, switches)) return { status: 409, body: { error: 'lab_not_recorded', reason: 'settings', recorded: listed }, source: 'none' };
-      const body = method === 'GET' && addr.path === '/monitor/alerts' ? alerts(hit.body) : hit.body;
-      return { status: hit.status, body: body, source: 'rec' };
+      if (settings) return { status: 409, body: { error: 'lab_not_recorded', reason: 'settings', recorded: listed }, source: 'none' };
+      return answer(hit);
     }
 
     const face = {
-      at: data.recorded_at,
-      lab: copy(data.lab),
+      at: parts[0].recorded_at,
+      lab: copy(parts[0].lab),
+      // 기록 파일마다 기록한 날과 그때 랩에 쌓여 있던 양. 파일 순서대로다
+      parts: parts.map((d) => ({ at: d.recorded_at, lab: copy(d.lab) })),
       series: (name) => (own(series, name) ? copy(series[name]) : null),
       // 알림 타임라인을 지금부터 재생한다. watch 줄이 없는 이름이면 false 이고 아무것도 바꾸지 않는다
       play: (name) => {
@@ -156,8 +300,22 @@
         return true;
       },
       playing: () => playing,
+      // 그 주제의 지금 장면 이름. 모르는 주제면 null 이다
+      scene: (topic) => {
+        if (typeof topic !== 'string' || !own(topics, topic)) return null;
+        pull();
+        return scenes[topic];
+      },
+      // 장면을 바꾸고 저장한다. 화면 코드가 엔진이 답하는 경로(POST /events, POST /ctl/api) 뒤에 부른다.
+      // 모르는 주제나 이름이면 false 이고 아무것도 바꾸지 않는다. 기록의 동작이 옮긴 장면이 아니므로 그 장면의 frames 는 마지막 것을 답한다
+      setScene: (topic, name) => {
+        if (typeof topic !== 'string' || !own(topics, topic) || topics[topic].indexOf(name) < 0) return false;
+        pull();
+        moveTo(topic, name, false);
+        return true;
+      },
     };
-    return { face: face, find: find };
+    return { face: face, find: find, hasOver: (method, path) => overs.has(method + ' ' + path), resetScenes: startScenes };
   }
 
   function owns(url) {
@@ -216,16 +374,16 @@
   }
 
   // ---- 백엔드 ----------------------------------------------------------
-  // 저장 키는 lab:<랩>:state(엔진 snapshot)와 lab:<랩>:meta({ v, rev, wall, clock }).
+  // 저장 키는 lab:<랩>:state(엔진 snapshot)와 lab:<랩>:meta({ v, rev, wall, clock }), 기록 재생의 장면 lab:<랩>:scenes({ v, at }).
   // state 를 먼저 쓰고 meta 를 나중에 써서 다른 탭이 옛 state 를 가리키는 새 meta 를 읽지 않게 한다.
   function create(opts) {
     const engineApi = opts.engine, seed = opts.seed, wall = opts.wall;
     const storage = opts.storage || null;
-    const KEY_STATE = `lab:${opts.lab}:state`, KEY_META = `lab:${opts.lab}:meta`;
+    const KEY_STATE = `lab:${opts.lab}:state`, KEY_META = `lab:${opts.lab}:meta`, KEY_SCENES = `lab:${opts.lab}:scenes`;
     // 저장을 쓸 수 있는지는 여기서 한 번 본다. 요청과 reset 은 다시 보지 않고, 쓰다가 실패하면 그때 false 로 바꾼다
     let storageOk = probe(storage);
     let eng = null, savedRev = 0, lastWall = 0, unhandled = [];
-    // 기록 파일을 받았을 때만 기록 재생을 한다. 알림 타임라인의 지난 시간은 가상 시계(now)의 차이다
+    // 기록 파일을 받았을 때만 기록 재생을 한다. rec 이 배열이면 기록 파일 여럿이고 그 순서로 읽는다. 알림 타임라인의 지난 시간은 가상 시계(now)의 차이다
     // 처음 스위치 값은 엔진이 시드에서 만든 처음 상태에서 한 번 읽어 둔다. 스위치를 내보내지 않는 엔진이면 null 이다
     let firstCtl;
     const initialCtl = () => {
@@ -235,7 +393,19 @@
       }
       return firstCtl;
     };
-    const rec = opts.rec && typeof opts.rec === 'object' ? recorder(opts.rec, () => now(), initialCtl) : null;
+    // 장면 저장. 저장을 쓸 수 없으면 읽기는 undefined 이고 쓰기는 하지 않으므로 장면은 메모리에만 남는다. 쓰다가 실패하면 엔진 저장과 함께 그만둔다
+    const sceneStore = {
+      read: () => {
+        if (!storageOk) return undefined;
+        try { return parse(storage.getItem(KEY_SCENES)); } catch (err) { storageOk = false; return undefined; }
+      },
+      write: (value) => {
+        if (!storageOk) return;
+        try { storage.setItem(KEY_SCENES, JSON.stringify(value)); } catch (err) { storageOk = false; }
+      },
+    };
+    const recParts = (Array.isArray(opts.rec) ? opts.rec : [opts.rec]).filter((x) => !!x && typeof x === 'object');
+    const rec = recParts.length ? recorder(recParts, () => now(), initialCtl, sceneStore) : null;
 
     function readRaw(key) {
       if (!storageOk) return null;
@@ -320,12 +490,13 @@
       return base + Math.min(Math.max(wall() - (meta ? meta.wall : lastWall), 0), MAX_STEP_SEC);
     }
 
-    // 기록에서 답을 찾는다. 기록이 없거나 그 메서드와 경로를 기록하지 않았으면 null 이다.
-    // 다른 탭이 바꾼 스위치 값을 읽으려고 state 는 다시 읽지만 엔진을 부르거나 시계를 보내거나 저장하지 않는다
-    function replay(method, addr) {
+    // 기록에서 답을 찾는다. 기록이 없거나 그 메서드와 경로를 기록하지 않았으면 null 이다. overOnly 이면 over 항목의 답만 낸다.
+    // 다른 탭이 바꾼 스위치 값을 읽으려고 state 는 다시 읽지만 엔진을 부르거나 시계를 보내거나 엔진 상태를 저장하지 않는다.
+    // 저장하는 것은 동작이 옮긴 장면뿐이다
+    function replay(method, addr, body, overOnly) {
       if (!rec) return null;
       follow();
-      const r = rec.find(method, addr, typeof eng.ctl === 'function' ? eng.ctl().api : {});
+      const r = rec.find(method, addr, typeof eng.ctl === 'function' ? eng.ctl().api : {}, body, overOnly);
       return r ? reply(r.status, r.body, r.source) : null;
     }
 
@@ -336,9 +507,9 @@
       }
       const addr = splitUrl(url), m = String(method).toUpperCase(), listed = routed(engineApi, m, addr.path);
 
-      // 경로 표에 없는 경로는 엔진이 답하지 않으므로 먼저 기록에서 찾는다
-      if (rec && !listed) {
-        const r = replay(m, addr);
+      // 경로 표에 없는 경로는 엔진이 답하지 않으므로 먼저 기록에서 찾는다. 경로 표에 있는 경로는 기록의 over 항목을 고른 때만 엔진보다 먼저 답한다
+      if (rec && (!listed || rec.hasOver(m, addr.path))) {
+        const r = replay(m, addr, body, listed);
         if (r) return r;
       }
 
@@ -351,7 +522,7 @@
       let out;
       if (res === null) {
         // 경로 표에 있어도 엔진이 답하지 않은 요청은 기록에서 찾고, 기록에도 없으면 501 이다
-        out = listed ? replay(m, addr) : null;
+        out = listed ? replay(m, addr, body, false) : null;
         if (!out) {
           if (unhandled.indexOf(addr.path) < 0) unhandled.push(addr.path);
           out = reply(501, { error: 'lab_route_not_ready', path: addr.path }, 'none');
@@ -393,14 +564,26 @@
       };
     }
 
+    // 처음 상태로 되돌린다. 기록 재생의 장면도 저장과 메모리 모두 처음 장면으로 돌린다
     function reset() {
       storageOk = !!storage;
       unhandled = [];
       const stored = storedRev();
       if (storageOk) {
-        try { storage.removeItem(KEY_STATE); storage.removeItem(KEY_META); } catch (err) { storageOk = false; }
+        try { storage.removeItem(KEY_STATE); storage.removeItem(KEY_META); storage.removeItem(KEY_SCENES); } catch (err) { storageOk = false; }
       }
+      if (rec) rec.resetScenes();
       fresh(stored);
+    }
+
+    // 기록 재생의 장면만 처음으로 되돌린다. 저장된 장면 값도 지우고 가상 랩의 상태와 시계는 건드리지 않는다. 기록 재생이 없으면 아무 일도 하지 않는다
+    function resetScenes() {
+      if (!rec) return;
+      storageOk = !!storage;   // 앞서 저장이 막혔어도 처음 되돌리기처럼 다시 시도한다
+      if (storageOk) {
+        try { storage.removeItem(KEY_SCENES); } catch (err) { storageOk = false; }
+      }
+      rec.resetScenes();
     }
 
     function info() {
@@ -409,7 +592,7 @@
 
     const l = load();
     if (l) { eng = l.eng; savedRev = eng.rev(); lastWall = l.meta.wall; } else fresh(storedRev());
-    const out = { owns: owns, request: request, reset: reset, info: info, now: now };
+    const out = { owns: owns, request: request, reset: reset, resetScenes: resetScenes, info: info, now: now };
     if (rec) out.rec = rec.face;
     return out;
   }
@@ -425,11 +608,11 @@
 
     let storage = null;
     try { storage = win.localStorage || null; } catch (err) { storage = null; }
-    // 기록 파일(LAB_REC_PIPELINE)을 읽은 페이지에서만 기록 재생을 켠다
-    const recData = names.rec && win[names.rec] && typeof win[names.rec] === 'object' ? win[names.rec] : null;
+    // 기록 파일(LAB_REC_PIPELINE, LAB_REC_PIPELINE_B)을 읽은 페이지에서만 기록 재생을 켠다. 읽지 않은 파일은 건너뛴다
+    const recData = (Array.isArray(names.rec) ? names.rec : [names.rec]).map((n) => win[n]).filter((x) => !!x && typeof x === 'object');
     const backend = create({
       lab: lab, engine: win[names.engine], seed: win[names.seed], storage: storage,
-      wall: () => Date.now() / 1000, rec: recData,
+      wall: () => Date.now() / 1000, rec: recData.length ? recData : null,
     });
 
     const original = win.fetch;
@@ -454,7 +637,7 @@
     win.LAB_BACKEND = backend;
     // 화면 코드는 window.LabBackend.now() 로 가상 시계(초)를 읽는다
     api.now = backend.now;
-    // 화면 코드는 window.LabRec 으로 기록한 날, 그때의 양, 측정값, 알림 타임라인을 읽는다
+    // 화면 코드는 window.LabRec 으로 기록한 날, 그때의 양, 측정값, 알림 타임라인, 기록 파일마다의 날과 양(parts), 장면을 읽는다
     if (backend.rec) win.LabRec = backend.rec;
     return backend;
   }

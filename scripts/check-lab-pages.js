@@ -5,24 +5,125 @@
 //   1. 준비된 페이지의 파일이 있고 <html> 의 data-lab, data-lab-page 가 데이터와 같다
 //   2. 준비된 회차의 단계마다 href 의 파일이 있고 #닻의 id 가 그 파일에 있다
 //   3. 표지 지도의 data-go 가운데 준비된 페이지로 가는 것도 2와 같다
-//   4. 랩 페이지에 js/main.js 뒤로 js/lab-*.js 9개가 정해진 순서로 있고 #lab-strip 과 main.lab-doc 이 있다
+//   4. 랩 페이지에 js/main.js 뒤로 js/lab-*.js 9개(둘째 기록 파일이 있으면 10개)가 정해진 순서로 있고 #lab-strip 과 main.lab-doc 이 있다
 //   5. 랩 페이지와 js/lab-*.js, css/lab-*.css 에 원본 랩의 흔적이 없다
 //   6. css/lab-*.css 와 랩 페이지의 <style> 이 쓰는 var(--이름) 이 모두 정의되어 있다
 //   7. css/lab-shell.css 가 정의한 클래스를 다른 랩 CSS 와 랩 페이지의 <style> 이 다시 정의하지 않는다
 //   8. 랩 페이지 본문 안의 인라인 스크립트가 fetch( 를 부르면 그 스크립트 안에 DOMContentLoaded 가 있다(주석은 지우고 본다)
-//   9. 준비된 페이지의 hold 는 선택자 배열이고, 선택자는 모두 #id 꼴이며 그 id 가 페이지 HTML 에 정확히 하나 있다
+//   9. 준비된 페이지의 hold 와 offOrigin 은 선택자 배열이고, 선택자는 모두 #id 꼴이며 그 id 가 페이지 HTML 에 정확히 하나 있다
 //  10. 준비된 페이지가 1개 이상이고, 폴더의 lab-<랩>-*.html 파일은 모두 길잡이의 준비된 페이지다
 //  11. 준비된 페이지의 [data-exp] 카드는 길잡이의 exps 나 cards 에 있고, 실험 페이지의 카드와 exps 의 키는 양쪽으로 같다
 //  12. css/style.css 와 랩 CSS 가 같은 클래스를 정의하면, 블로그 규칙이 정한 속성을 랩의 .lab-doc .<클래스> 규칙이 모두 다시 정한다
 //  13. scripts/lab-generated.json 에 적힌 파일의 sha256 이 표와 같고, 표에 없는 lab-<랩>-*.html 이 없다
 //  14. js/lab-pipeline-ui.js 와 준비된 페이지의 인라인 스크립트가 브라우저 시간(performance.now, Date.now)을 읽는 횟수가 허용 수와 같다
 //  15. 준비된 페이지, 표지, 화면 코드가 만드는 랩 페이지 링크는 길잡이 데이터의 페이지로 가고, 준비된 페이지로 가는 #닻은 그 파일에 있다
+//  16. 준비된 페이지 안의 href="#닻" 은 그 페이지에 그 id 가 있다(화면 코드가 ${…} 로 채우는 닻은 건너뛴다)
+//  17. 랩 페이지와 js/lab-pipeline-ui.js 에 모델 API 의 옛 경로 이름(v0 접두어, v1 predict 경로, 영상 전체 점수 이름)이 없다
+//
+// 다른 파일이 부르면(require) 아래 순수 함수만 내보내고 검사는 돌리지 않는다. 시험은 scripts/test-check-lab-pages.js.
 //
 //   node scripts/check-lab-pages.js
 const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
 const root = path.join(__dirname, '..');
+
+// ---- 시험이 부르는 순수 함수 -----------------------------------------------------
+// 주석을 공백으로, 문자열 안의 글자를 공백으로 바꾼다. 템플릿 문자열의 ${…} 안은 코드라서 남긴다.
+function maskCode(code) {
+  let out = '', i = 0;
+  const stack = []; // 템플릿 ${ 안에 들어갔을 때의 중괄호 깊이
+  let depth = 0;
+  const blank = (c) => (c === '\n' ? '\n' : ' ');
+  while (i < code.length) {
+    const c = code[i];
+    if (c === '/' && code[i + 1] === '/') {
+      const j = code.indexOf('\n', i);
+      const end = j < 0 ? code.length : j;
+      out += ' '.repeat(end - i); i = end;
+    } else if (c === '/' && code[i + 1] === '*') {
+      const j = code.indexOf('*/', i + 2);
+      const end = j < 0 ? code.length : j + 2;
+      for (let k = i; k < end; k++) out += blank(code[k]);
+      i = end;
+    } else if (c === '/' && /(?:[(,=:[!&|?{};]|\breturn)\s*$/.test(out.slice(-12))) {
+      // 정규식 글자: 같은 줄에서 닫는 / 까지 안의 글자를 공백으로 바꾼다([…] 안의 /, 이스케이프는 건너뛴다)
+      out += c; i += 1;
+      let cls = false;
+      while (i < code.length && code[i] !== '\n' && (cls || code[i] !== '/')) {
+        if (code[i] === '\\') { out += ' '; i += 1; }
+        else if (code[i] === '[') cls = true;
+        else if (code[i] === ']') cls = false;
+        out += ' '; i += 1;
+      }
+      if (i < code.length && code[i] === '/') { out += '/'; i += 1; }
+    } else if (c === '"' || c === "'") {
+      out += c; i += 1;
+      while (i < code.length && code[i] !== c && code[i] !== '\n') {
+        if (code[i] === '\\') { out += ' '; i += 1; }
+        out += blank(code[i]); i += 1;
+      }
+      if (i < code.length) { out += code[i]; i += 1; }
+    } else if (c === '`' || (c === '}' && stack.length && stack[stack.length - 1] === depth)) {
+      // 템플릿 글자 부분의 시작(` 또는 ${…} 가 닫힌 자리)
+      if (c === '}') stack.pop(); else out += c;
+      if (c === '}') out += c;
+      i += 1;
+      while (i < code.length && code[i] !== '`') {
+        if (code[i] === '\\') { out += ' '; i += 1; out += blank(code[i] || ' '); i += 1; continue; }
+        if (code[i] === '$' && code[i + 1] === '{') { out += '${'; i += 2; stack.push(depth); break; }
+        out += blank(code[i]); i += 1;
+      }
+      if (i < code.length && code[i] === '`') { out += '`'; i += 1; }
+    } else {
+      if (c === '{') depth += 1;
+      if (c === '}') depth -= 1;
+      out += c; i += 1;
+    }
+  }
+  return out;
+}
+// 주석과 문자열 밖에서 call(예: Date.now) 이 나온 횟수
+function countCalls(code, call) {
+  const esc = call.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  return (maskCode(code).match(new RegExp(esc + '(?![\\w$])', 'g')) || []).length;
+}
+// 같은 페이지 안의 링크(href="#닻") 가운데 그 페이지에 id 가 없는 것의 문구 목록. ${…} 가 들어간 닻은 읽을 수 없어 건너뛰고, allow 에 적힌 id 는 통과시킨다.
+function sameDocLinkFails(src, allow) {
+  const ids = new Set([...src.matchAll(/\bid\s*=\s*[\\"']*([^"'`\\\s>]+)/g)].map((m) => m[1]));
+  const out = [];
+  for (const m of src.matchAll(/\bhref\s*=\s*[\\"'`]*#([^"'`\\\s>]*)/g)) {
+    if (!m[1] || m[1].indexOf('$') >= 0 || (allow && allow.indexOf(m[1]) >= 0)) continue;
+    if (!ids.has(m[1])) out.push(`href="#${m[1]}" 가 가리키는 id 가 이 페이지에 없습니다`);
+  }
+  return out;
+}
+// lab-<랩>-<id>.html 로 가는 href 하나를 본다. 랩 페이지로 가는 링크가 아니면 checked 가 false 다.
+function pageLinkProblem(href, guideData, readFile) {
+  for (const lab of guideData.labs) {
+    const m = new RegExp(`^lab-${lab.id}-([a-z0-9-]+)\\.html(?:\\?[^#]*)?(?:#(.*))?$`).exec(href);
+    if (!m) continue;
+    const page = lab.pages ? lab.pages[m[1]] : null;
+    if (!page) return { checked: true, problem: `길잡이 데이터에 없는 페이지로 가는 링크입니다: ${href}` };
+    if (page.ready && m[2] && m[2].indexOf('$') < 0 && !new RegExp(`\\sid="${m[2].replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}"`).test(readFile(page.file))) {
+      return { checked: true, problem: `${page.file} 에 id="${m[2]}" 가 없습니다: ${href}` };
+    }
+    return { checked: true, problem: null };
+  }
+  return { checked: false, problem: null };
+}
+// 17번 검사: 모델 API 의 옛 경로 이름
+// 공개 파일에는 새 이름(/model-api/…, score-all)만 싣는다. 옛 이름은 글자를 쪼개 만들어 이 검사 파일 자체가 걸리지 않게 한다.
+// 모니터링 페이지의 Prometheus 질의 경로는 v1 뒤가 predict 가 아니므로 걸리지 않는다
+const OLD_API = [
+  new RegExp('(?<![\\w-])/' + 'api' + '/v0/'),
+  new RegExp('(?<![\\w-])/' + 'api' + '/v1/predict'),
+  new RegExp('retrieval' + '-all'),
+];
+function oldApiNames(src) {
+  return OLD_API.filter((re) => re.test(src)).map((re) => re.source);
+}
+if (require.main !== module) { module.exports = { maskCode, countCalls, sameDocLinkFails, pageLinkProblem, oldApiNames }; return; }
 const guide = require(path.join(root, 'js', 'lab-guide-data.js'));
 
 const fails = [];
@@ -97,19 +198,26 @@ if (has('labs.html')) {
   }
 } else fail('labs.html 이 없습니다');
 
+// 둘째 기록 파일(장면이 든 기록)을 싣는 페이지. 파일이 커서 그것을 쓰는 페이지에만 싣는다. 옮기지 않은 페이지의 id 도 미리 적어 둔다
+const REC_B_PAGES = { pipeline: ['flink', 'batch', 'features', 'training', 'two-tower', 'serving', 'contract', 'deploy', 'console'] };
+
 // ---- 4. 랩 페이지의 뼈대 ---------------------------------------------------
 for (const pg of labPages) {
   checked++;
-  // 가중치 파일은 엔진이 읽으므로 엔진보다 앞에 있어야 한다. 기록 파일은 대역이 읽어 들일 때 이미 있어야 하므로 대역보다 앞이다
-  const want = ['js/main.js', `js/lab-seed-${pg.lab}.js`, `js/lab-model-${pg.lab}.js`, `js/lab-rec-${pg.lab}.js`, `js/lab-sim-${pg.lab}.js`, 'js/lab-backend.js',
+  // 가중치 파일은 엔진이 읽으므로 엔진보다 앞에 있어야 한다. 기록 파일은 대역이 읽어 들일 때 이미 있어야 하므로 대역보다 앞이다.
+  // 둘째 기록 파일은 저장소에 있고 그 페이지가 REC_B_PAGES 에 있을 때만 첫 기록 파일 바로 다음에 둔다
+  const recBFile = `js/lab-rec-${pg.lab}-b.js`, wantB = has(recBFile) && ((REC_B_PAGES[pg.lab] || []).indexOf(pg.id) >= 0);
+  const recB = wantB ? [recBFile] : [];
+  if (!wantB && pg.src.indexOf(`src="${recBFile}"`) >= 0) fail(`${pg.file} — 둘째 기록 파일을 싣는 페이지 목록에 없는 페이지가 싣고 있습니다`);
+  const want = ['js/main.js', `js/lab-seed-${pg.lab}.js`, `js/lab-model-${pg.lab}.js`, `js/lab-rec-${pg.lab}.js`, ...recB, `js/lab-sim-${pg.lab}.js`, 'js/lab-backend.js',
     'js/lab-guide-data.js', 'js/lab-shell.js', `js/lab-${pg.lab}-ui.js`, `js/lab-${pg.lab}-depth.js`];
   const got = [...pg.src.matchAll(/<script\b[^>]*\bsrc="([^"]+)"/g)].map((m) => m[1]);
   const order = got.filter((s) => want.indexOf(s) >= 0);
   if (JSON.stringify(order) !== JSON.stringify(want)) {
     fail(`${pg.file} — 스크립트 순서가 다릅니다: ${order.join(', ') || '(없음)'}`);
   }
-  const labs = got.filter((s) => /^js\/lab-/.test(s));
-  if (labs.length !== 9) fail(`${pg.file} — js/lab-*.js 가 9개가 아니라 ${labs.length}개입니다`);
+  const labs = got.filter((s) => /^js\/lab-/.test(s)), labsWant = want.length - 1;
+  if (labs.length !== labsWant) fail(`${pg.file} — js/lab-*.js 가 ${labsWant}개가 아니라 ${labs.length}개입니다`);
   if (!/<div id="lab-strip"><\/div>/.test(pg.src)) fail(`${pg.file} — <div id="lab-strip"></div> 가 없습니다`);
   if (!/<main\b[^>]*\bclass="(?:[^"]*\s)?lab-doc(?:\s[^"]*)?"/.test(pg.src)) fail(`${pg.file} — main.lab-doc 이 없습니다`);
 }
@@ -121,7 +229,8 @@ const PAGE_TRACES = ['localhost:', '.command', 'scripts/on.sh', 'tokens.css', '"
 // API 테스트의 한 곳은 curl 그림 안의 명령 줄이다. 승인된 줄이 그 그림을 「원본 랩의 터미널」에 붙여 넣는 명령으로 설명하고
 // 그림 옆 글을 「서버: 원본 랩의 8000번 포트」로 바꾸면서 명령 줄의 주소는 그대로 두었다.
 // 지연 분석의 두 곳은 맨 위 그림의 브라우저 상자 아래 주소 글자와, nGrinder 스크립트 예시(pre) 안의 요청 주소다. 승인된 줄이 둘 다 건드리지 않았다
-const PAGE_LEFT = { 'lab-pipeline-console.html': { 'localhost:': 1 }, 'lab-pipeline-latency.html': { 'localhost:': 2 } };
+// 피처와 학습 데이터의 한 곳은 「원본 랩에서는 아래 명령으로 …」 목록의 curl 명령 줄이다. 승인된 줄이 목록 앞 문장을 원본 랩의 명령으로 설명하면서 명령 줄의 주소는 그대로 두었다
+const PAGE_LEFT = { 'lab-pipeline-console.html': { 'localhost:': 1 }, 'lab-pipeline-latency.html': { 'localhost:': 2 }, 'lab-pipeline-features.html': { 'localhost:': 1 } };
 // 스크립트와 CSS 에는 세 가지가 없어야 한다. .command 는 r.command 같은 속성 이름에도 걸려서 켜는 파일 이름으로 본다.
 const CODE_TRACES = ['tokens.css', '"lab.js"', '켜기.command'];
 // 아직 열지 않은 페이지의 문구에 남은 주소와 명령의 수다. 늘면 실패한다.
@@ -244,18 +353,24 @@ for (const pg of labPages) {
   });
 }
 
-// ---- 9. 준비 안 된 조작부 ----------------------------------------------------
-// 틀은 hold 의 선택자로 조작부를 찾아 끈다. 선택자가 틀리면 그 조작부는 켜진 채 남으므로 여기서 막는다.
-for (const pg of labPages) {
+// ---- 9. 준비 안 된 조작부와 없앤 조작부 ----------------------------------------
+// 틀은 hold 와 offOrigin(블로그 판에서 없앤 조작부)의 선택자로 조작부를 찾아 끈다. 선택자가 틀리면 그 조작부는 켜진 채 남으므로 여기서 막는다.
+// offOrigin 은 { 랩: { 페이지: [선택자, …] } } 이고 적지 않은 페이지는 빈 배열로 본다
+function checkSelectors(pg, name, list) {
   checked++;
-  if (!Array.isArray(pg.hold)) { fail(`${pg.file} — hold 가 선택자 배열이 아닙니다`); continue; }
-  for (const sel of pg.hold) {
+  if (!Array.isArray(list)) { fail(`${pg.file} — ${name} 가 선택자 배열이 아닙니다`); return; }
+  for (const sel of list) {
     checked++;
     const m = /^#([A-Za-z][\w-]*)$/.exec(typeof sel === 'string' ? sel : '');
-    if (!m) { fail(`${pg.file} — hold 의 ${JSON.stringify(sel)} 가 #id 꼴이 아닙니다`); continue; }
+    if (!m) { fail(`${pg.file} — ${name} 의 ${JSON.stringify(sel)} 가 #id 꼴이 아닙니다`); continue; }
     const n = (pg.src.match(new RegExp(`\\sid="${m[1]}"`, 'g')) || []).length;
-    if (n !== 1) fail(`${pg.file} — hold 의 ${sel} 에 맞는 id 가 1개가 아니라 ${n}개입니다`);
+    if (n !== 1) fail(`${pg.file} — ${name} 의 ${sel} 에 맞는 id 가 1개가 아니라 ${n}개입니다`);
   }
+}
+for (const pg of labPages) {
+  checkSelectors(pg, 'hold', pg.hold);
+  const origin = own(guide.offOrigin, pg.lab) ? guide.offOrigin[pg.lab] : {};
+  checkSelectors(pg, 'offOrigin', own(origin, pg.id) ? origin[pg.id] : []);
 }
 
 // ---- 11. 카드와 길잡이 데이터 -------------------------------------------------
@@ -340,9 +455,11 @@ else {
   }
   for (const lab of guide.labs) {
     if (!lab.pages) continue;
-    // 시드 파일, 가중치 파일, 기록 파일은 다른 도구가 만들고 images/lab 의 그림은 원본에서 캡처했다. 모두 해시 표에 같이 적는다
+    // 시드 파일, 가중치 파일, 기록 파일은 다른 도구가 만들고 images/lab 의 그림은 원본에서 캡처했다. 모두 해시 표에 같이 적는다.
+    // 둘째 기록 파일은 있을 때만 적는다
     const pictures = has('images/lab') ? fs.readdirSync(path.join(root, 'images', 'lab')).filter((x) => x.endsWith('.png')).sort().map((x) => `images/lab/${x}`) : [];
-    for (const f of fs.readdirSync(root).filter((x) => x.startsWith(`lab-${lab.id}-`) && x.endsWith('.html')).sort().concat([`js/lab-seed-${lab.id}.js`, `js/lab-model-${lab.id}.js`, `js/lab-rec-${lab.id}.js`], pictures)) {
+    const recB = has(`js/lab-rec-${lab.id}-b.js`) ? [`js/lab-rec-${lab.id}-b.js`] : [];
+    for (const f of fs.readdirSync(root).filter((x) => x.startsWith(`lab-${lab.id}-`) && x.endsWith('.html')).sort().concat([`js/lab-seed-${lab.id}.js`, `js/lab-model-${lab.id}.js`, `js/lab-rec-${lab.id}.js`], recB, pictures)) {
       checked++;
       if (!own(generated, f)) fail(`${f} — 해시 표(scripts/lab-generated.json)에 없습니다`);
     }
@@ -355,11 +472,12 @@ else {
 // (window.LabBackend.now())를 쓰고, 장비가 내던 시간은 null 로 두어 화면이 - 를 찍는다.
 // 줄 수가 아니라 나온 횟수를 센다. performance.now 와 Date.now 를 따로 세고, 허용 수가 없는 곳(준비된 페이지의 인라인 스크립트)은 0이다.
 // 화면 코드의 허용 수는 performance.now 4곳(특징 값을 기다리는 마감, DLQ 가 늘기를 기다리는 마감)과
-// Date.now 4곳이다. 그 가운데 3곳은 준비된 페이지의 것이다(요청 본문의 request_ts 한 곳, 90초 기다림의 시작과 마감 두 곳).
-// 나머지 한 곳은 아직 열지 않은 Flink 화면의 ago() 라서, 그 화면을 열 때 가상 랩의 시각으로 바꾸고 허용 수를 줄인다.
-const BROWSER_TIME = { 'js/lab-pipeline-ui.js': { 'performance.now': 4, 'Date.now': 4 } };
+// Date.now 2곳이다. 둘 다 준비된 페이지의 것이다(90초 기다림의 시작과 마감 두 곳). API 테스트 예시의 request_ts 는 기록한 값으로 두어 지웠다.
+// Flink 화면의 ago() 도 지웠다. 「N초 전」으로 찍던 시각이 모두 원본 랩에서 기록한 시각이라 브라우저 시계와 견주면 기록한 날부터 지난 시간이
+// 되므로 그 구절을 그리지 않는다. 가상 모델의 칸에는 그렇게 찍는 시각이 없다.
+const BROWSER_TIME = { 'js/lab-pipeline-ui.js': { 'performance.now': 4, 'Date.now': 2 } };
 const TIME_CALLS = ['performance.now', 'Date.now'];
-const timeReads = (src, call) => src.split(call).length - 1;
+const timeReads = countCalls;
 const timeSources = Object.keys(BROWSER_TIME).map((f) => ({ name: f, code: read(f) }))
   .concat(labPages.map((pg) => ({ name: pg.file, code: [...pg.src.matchAll(/<script\b(?![^>]*\bsrc=)[^>]*>([\s\S]*?)<\/script>/g)].map((m) => m[1]).join('\n') })));
 for (const s of timeSources) {
@@ -381,17 +499,9 @@ function pageLinks(src) {
   return out;
 }
 function checkPageLink(href, where) {
-  for (const lab of guide.labs) {
-    const m = new RegExp(`^lab-${lab.id}-([a-z0-9-]+)\\.html(?:\\?[^#]*)?(?:#(.*))?$`).exec(href);
-    if (!m) continue;
-    checked++;
-    const page = lab.pages ? lab.pages[m[1]] : null;
-    if (!page) { fail(`${where} — 길잡이 데이터에 없는 페이지로 가는 링크입니다: ${href}`); return; }
-    if (page.ready && m[2] && m[2].indexOf('$') < 0 && !new RegExp(`\\sid="${m[2].replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}"`).test(read(page.file))) {
-      fail(`${where} — ${page.file} 에 id="${m[2]}" 가 없습니다: ${href}`);
-    }
-    return;
-  }
+  const r = pageLinkProblem(href, guide, read);
+  if (r.checked) checked++;
+  if (r.problem) fail(`${where} — ${r.problem}`);
 }
 const linkSources = labPages.map((pg) => ({ name: pg.file, code: pg.src }));
 if (has('labs.html')) linkSources.push({ name: 'labs.html', code: read('labs.html') });
@@ -400,6 +510,23 @@ for (const lab of guide.labs) {
   for (const f of [`js/lab-${lab.id}-ui.js`, `js/lab-${lab.id}-depth.js`]) if (has(f)) linkSources.push({ name: f, code: read(f) });
 }
 for (const src of linkSources) for (const href of pageLinks(src.code)) checkPageLink(href, src.name);
+
+// ---- 16. 같은 페이지 안의 링크 --------------------------------------------------
+// 허용: 개념 페이지의 SVG 점 애니메이션(<mpath href>)이 가리키는 두 경로는 화면 코드(arrow("id", …))가 실행할 때 id 를 달아서 HTML 글자에서는 보이지 않는다.
+const SAME_DOC_ALLOW = { 'lab-pipeline-concepts.html': ['b-b', 'f-redis-path'] };
+for (const pg of labPages) {
+  checked++;
+  for (const msg of sameDocLinkFails(pg.src, SAME_DOC_ALLOW[pg.file])) fail(`${pg.file} — ${msg}`);
+}
+
+// ---- 17. 모델 API 의 옛 경로 이름 -----------------------------------------------
+// 정의(OLD_API, oldApiNames)는 시험이 불러 쓸 수 있게 파일 위쪽에 있다
+const oldApiTargets = labPages.map((pg) => ({ name: pg.file, code: pg.src }));
+for (const f of ['js/lab-pipeline-ui.js']) if (has(f)) oldApiTargets.push({ name: f, code: read(f) });
+for (const t of oldApiTargets) {
+  checked++;
+  if (oldApiNames(t.code).length) fail(`${t.name} — 모델 API 의 옛 경로 이름이 남아 있습니다`);
+}
 
 for (const line of fails) console.log(`✗ ${line}`);
 console.log(fails.length

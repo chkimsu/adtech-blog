@@ -480,6 +480,158 @@ eq('알림: 개수 칸도 바뀐 상태로 센다', J(rb, 'GET', '/monitor/alert
   eq('ctl 이 없는 엔진: when 이 빈 항목은 답하고 when 이 있는 항목은 409', [seen(kb.request('GET', '/monitor/health', null)), seen(kb.request('POST', NOISY, null))], [[200, 'rec', null], [409, 'none', null]]);
 }
 
+// ---- 기록 파일 둘과 장면 ------------------------------------------------------
+// 둘째 기록 파일(B)은 주제마다 장면을 두고, 상태 경로는 지금 장면의 기록을, 동작은 답한 뒤 장면을 옮긴다
+const RB = { recorded_at: '2026-01-02', lab: { kafka_end_total: 7, feature_pairs: 3 }, topics: { t: ['start', 'a', 'a-tick', 'b'] }, series: { 'x.ms': { ms: 12 } },
+  items: [
+    { m: 'GET', p: '/t/status', sc: 't', at: 'start', frames: [{ status: 200, body: { n: 0 } }] },
+    { m: 'GET', p: '/t/status', sc: 't', at: 'a', frames: [{ status: 200, body: { n: 1 } }, { status: 200, body: { n: 2 } }] },
+    { m: 'GET', p: '/t/status', sc: 't', at: 'b', frames: [{ status: 200, body: { n: 9 } }] },
+    { m: 'POST', p: '/t/send/a', sc: 't', to: 'a', status: 200, body: { ok: 'a' } },
+    { m: 'POST', p: '/t/send/b', sc: 't', to: 'b', status: 200, body: { ok: 'b' } },
+    { m: 'POST', p: '/t/tick', sc: 't', at: 'a', to: 'a-tick', status: 200, body: { tick: 'a' } },
+    { m: 'POST', p: '/t/sql', q: '{"q":"A"}', status: 200, body: { r: 'A' } },
+    { m: 'POST', p: '/t/sql', q: '{"q":"B"}', status: 200, body: { r: 'B' } },
+    { m: 'POST', p: '/t/train?epochs=4', loose: ['seed'], status: 200, body: { v: 4 } },
+    { m: 'GET', p: '/recommend/switch-test?nocache=1', over: true, when: { model_target: 'image' }, status: 200, body: { by: 'image' } },
+  ] };
+{
+  st = store(); w = clock(1000);
+  const sb = B.create({ lab: 'pipeline', engine: S, seed: SEED, storage: st, wall: w, rec: [REC, RB] });
+  const n = () => J(sb, 'GET', '/t/status').n;
+  eq('장면: 처음 장면의 답', n(), 0);
+  eq('장면: 동작이 답하고 장면을 옮긴다', [J(sb, 'POST', '/t/send/a').ok, sb.rec.scene('t')], ['a', 'a']);
+  eq('장면: frames 는 읽을 때마다 다음 것, 끝에서는 마지막 것', [n(), n(), n()], [1, 2, 2]);
+  eq('장면: at 이 맞는 동작만 고른다', [J(sb, 'POST', '/t/tick').tick, sb.rec.scene('t')], ['a', 'a-tick']);
+  eq('장면: 지금 장면의 기록이 없으면 앞선 장면 가운데 가장 늦은 것', n(), 2);
+  eq('장면: 같은 장면에서 동작을 다시 눌러도 앞선 장면의 항목이 답한다', J(sb, 'POST', '/t/tick').tick, 'a');
+  J(sb, 'POST', '/t/send/b');
+  eq('장면: 순서를 건너뛰어도 그 장면의 기록', n(), 9);
+  eq('본문으로 구분', [J(sb, 'POST', '/t/sql', { q: 'B' }).r, sb.request('POST', '/t/sql', JSON.stringify({ q: 'C' })).status], ['B', 409]);
+  eq('loose 키는 견주지 않는다', J(sb, 'POST', '/t/train?seed=77&epochs=4').v, 4);
+  eq('over: 스위치가 맞으면 엔진보다 먼저', (J(sb, 'POST', '/ctl/api', { model_target: 'image' }), J(sb, 'GET', '/recommend/switch-test?nocache=1').by), 'image');
+  eq('over: 스위치가 다르면 엔진이 답한다', (J(sb, 'POST', '/ctl/api', { model_target: 'code' }), sb.request('GET', '/recommend/switch-test?nocache=1', null).headers['X-Lab-Source']), 'sim');
+  eq('기록 둘: 2단계 기록도 그대로 답한다', sb.request('POST', '/chaos/burst?client=noisy&quiet_n=20&n=200&concurrency=50', null).headers['X-Lab-Source'], 'rec');
+  eq('기록 둘: parts 와 series', [sb.rec.parts.length, sb.rec.parts[1].at, sb.rec.series('x.ms').ms], [2, '2026-01-02', 12]);
+  const sb2 = B.create({ lab: 'pipeline', engine: S, seed: SEED, storage: st, wall: w, rec: [REC, RB] });
+  eq('장면: 저장에서 읽어 온 장면은 마지막 frame', [sb2.rec.scene('t'), J(sb2, 'GET', '/t/status').n], ['b', 9]);
+  eq('setScene: 없는 이름은 거절', [sb2.rec.setScene('t', 'zz'), sb2.rec.setScene('t', 'a'), J(sb2, 'GET', '/t/status').n], [false, true, 2]);
+  sb2.reset();
+  eq('되돌리기: 장면도 처음으로', [sb2.rec.scene('t'), J(sb2, 'GET', '/t/status').n], ['start', 0]);
+}
+
+{
+  // 기록 둘의 칸: at 과 lab 은 첫 파일의 값이고 parts 는 파일 순서대로다. 장면 이름을 모르는 주제는 null 이다
+  const k = B.create({ lab: 'pipeline', engine: S, seed: SEED, storage: store(), wall: clock(10), rec: [REC, RB] });
+  eq('기록 둘: at, lab 은 첫 파일, parts 는 파일 순서', [k.rec.at, k.rec.lab, k.rec.parts], ['2026-01-01', {}, [{ at: '2026-01-01', lab: {} }, { at: '2026-01-02', lab: { kafka_end_total: 7, feature_pairs: 3 } }]]);
+  eq('기록 둘: 두 파일의 series 를 함께 읽는다', [k.rec.series('x.ms'), Array.isArray(k.rec.series('monitor.step2').watch)], [{ ms: 12 }, true]);
+  eq('기록 하나: parts 는 한 줄이다', B.create({ lab: 'pipeline', engine: S, seed: SEED, storage: store(), wall: clock(10), rec: REC }).rec.parts, [{ at: '2026-01-01', lab: {} }]);
+  eq('모르는 주제: scene 은 null, setScene 은 false', [k.rec.scene('nope'), k.rec.scene('__proto__'), k.rec.setScene('nope', 'a'), k.rec.setScene('t', 'constructor')], [null, null, false, false]);
+  let threw = null;
+  try { B.create({ lab: 'pipeline', engine: S, seed: SEED, storage: store(), wall: clock(10), rec: [REC, Object.assign({}, RB, { series: { 'monitor.step2': {} } })] }); } catch (err) { threw = String(err.message || err); }
+  eq('기록 둘의 series 이름이 겹치면 create 가 던진다', threw !== null && threw.indexOf('monitor.step2') >= 0, true);
+  eq('빈 배열이면 기록 재생이 없다', 'rec' in B.create({ lab: 'pipeline', engine: S, seed: SEED, storage: store(), wall: clock(10), rec: [] }), false);
+}
+
+{
+  // 장면 저장: 키는 lab:<랩>:scenes, 값은 { v: B 파일의 recorded_at, at: { 주제: 장면 } }. v 가 다르거나 모르는 장면이면 버린다
+  const s = store(), k = B.create({ lab: 'pipeline', engine: S, seed: SEED, storage: s, wall: clock(10), rec: [REC, RB] });
+  J(k, 'POST', '/t/send/b');
+  eq('장면 저장의 키와 값', JSON.parse(s.getItem('lab:pipeline:scenes')), { v: '2026-01-02', at: { t: 'b' } });
+  const old = store(); old.setItem('lab:pipeline:scenes', JSON.stringify({ v: '2025-12-31', at: { t: 'b' } }));
+  const bad = store(); bad.setItem('lab:pipeline:scenes', JSON.stringify({ v: '2026-01-02', at: { t: 'zz' } }));
+  const mkS = (x) => B.create({ lab: 'pipeline', engine: S, seed: SEED, storage: x, wall: clock(10), rec: [REC, RB] });
+  eq('v 가 다르거나 모르는 장면 이름이면 처음 장면', [mkS(old).rec.scene('t'), mkS(bad).rec.scene('t')], ['start', 'start']);
+  eq('되돌리면 장면 저장을 지운다', (k.reset(), s.getItem('lab:pipeline:scenes')), null);
+
+  // 장면만 되돌리는 길: 모든 주제가 처음 장면이 되고 저장 키가 지워지며 가상 랩의 상태는 그대로다
+  {
+    const s4 = store(), k4 = mkS(s4);
+    J(k4, 'POST', '/events', { user_id: 'u1', event: 'START', ts: 1 }); J(k4, 'POST', '/t/send/b');
+    const lab0 = [J(k4, 'GET', '/state').kafka.end_total, k4.info().rev];
+    const out = [k4.rec.scene('t'), s4.getItem('lab:pipeline:scenes') !== null];
+    k4.resetScenes();
+    eq('장면만 되돌리면 처음 장면이고 저장 키가 지워지고 가상 랩은 그대로', [out, k4.rec.scene('t'), s4.getItem('lab:pipeline:scenes'), [J(k4, 'GET', '/state').kafka.end_total, k4.info().rev]], [['b', true], 'start', null, lab0]);
+    eq('장면만 되돌려도 가상 랩 저장은 남는다', [s4.getItem('lab:pipeline:state') !== null, mkS(s4).rec.scene('t')], [true, 'start']);
+    eq('기록 재생이 없으면 resetScenes 도 던지지 않는다', typeof mk(store(), clock(10)).resetScenes, 'function');
+    // 저장 쓰기가 한 번 실패한 뒤 저장이 다시 되면, 장면만 되돌리는 단추도 처음 되돌리기처럼 저장을 다시 시도해 저장된 장면을 지운다
+    {
+      const s5 = store(); s5.setItem('lab:pipeline:scenes', JSON.stringify({ v: '2026-01-02', at: { t: 'b' } }));
+      const k5 = mkS(s5), set5 = s5.setItem; let failOnce = true;
+      s5.setItem = (key, v) => { if (failOnce) { failOnce = false; throw new Error('quota'); } set5(key, v); };
+      J(k5, 'POST', '/events', { user_id: 'u1', event: 'START', ts: 1 });
+      const afterFail = [k5.info().storageOk, JSON.parse(s5.getItem('lab:pipeline:scenes')).at.t];
+      k5.resetScenes();
+      eq('쓰기가 한 번 실패한 뒤에도 장면만 되돌리면 저장된 장면이 처음으로 돌아간다', [afterFail, s5.getItem('lab:pipeline:scenes'), mkS(s5).rec.scene('t'), k5.rec.scene('t')], [[false, 'b'], null, 'start', 'start']);
+    }
+  }
+
+  // 다른 탭이 옮긴 장면을 따른다. 그 장면은 이 탭이 옮긴 것이 아니므로 마지막 frame 이다
+  const s2 = store(), ta = mkS(s2), tb = mkS(s2);
+  J(ta, 'POST', '/t/send/a');
+  eq('다른 탭이 옮긴 장면을 따르고 마지막 frame 을 답한다', [tb.rec.scene('t'), J(tb, 'GET', '/t/status').n, J(ta, 'GET', '/t/status').n], ['a', 2, 1]);
+  tb.reset();
+  eq('다른 탭이 되돌리면 처음 장면으로 돌아간다', [ta.rec.scene('t'), J(ta, 'GET', '/t/status').n], ['start', 0]);
+
+  // 동작을 다시 누르면 그 장면의 frames 를 처음부터 다시 답한다. 상태 경로마다 읽은 자리를 따로 센다
+  const RB2 = Object.assign({}, RB, { items: RB.items.concat([{ m: 'GET', p: '/t/log', sc: 't', at: 'a', frames: [{ status: 200, body: { n: 'x' } }, { status: 200, body: { n: 'y' } }] }]) });
+  const k2 = B.create({ lab: 'pipeline', engine: S, seed: SEED, storage: store(), wall: clock(10), rec: [REC, RB2] });
+  J(k2, 'POST', '/t/send/a');
+  const reads = [J(k2, 'GET', '/t/status').n, J(k2, 'GET', '/t/log').n, J(k2, 'GET', '/t/status').n, J(k2, 'GET', '/t/log').n];
+  J(k2, 'POST', '/t/send/a');
+  eq('상태 경로마다 읽은 자리를 따로 세고, 동작을 다시 누르면 처음 frame 부터', [reads, J(k2, 'GET', '/t/status').n], [[1, 'x', 2, 'y'], 1]);
+
+  // 장면에 맞는 후보가 없으면 409 이고 기록에 없는 경로는 501 그대로다
+  const RB3 = Object.assign({}, RB, { items: [{ m: 'GET', p: '/t/later', sc: 't', at: 'b', status: 200, body: {} }] });
+  const k3 = B.create({ lab: 'pipeline', engine: S, seed: SEED, storage: store(), wall: clock(10), rec: [REC, RB3] });
+  eq('지금 장면보다 뒤 장면의 기록만 있으면 409', [k3.request('GET', '/t/later', null).status, JSON.parse(k3.request('GET', '/t/later', null).text).error], [409, 'lab_not_recorded']);
+}
+
+{
+  // 저장이 막힌 브라우저: 장면은 메모리에만 두고 오류를 내지 않는다
+  const bad = store(); bad.setItem = () => { throw new Error('quota'); };
+  let threw = null, got = null;
+  try {
+    const k = B.create({ lab: 'pipeline', engine: S, seed: SEED, storage: bad, wall: clock(10), rec: [REC, RB] });
+    got = [J(k, 'POST', '/t/send/a').ok, k.rec.scene('t'), J(k, 'GET', '/t/status').n, k.rec.setScene('t', 'b'), k.rec.scene('t'), (k.reset(), k.rec.scene('t'))];
+  } catch (err) { threw = String(err); }
+  eq('저장이 막혀도 장면을 메모리에 두고 던지지 않는다', [threw, got], [null, ['a', 'a', 1, true, 'b', 'start']]);
+  const half = store(), k = B.create({ lab: 'pipeline', engine: S, seed: SEED, storage: half, wall: clock(10), rec: [REC, RB] });
+  half.setItem = () => { throw new Error('quota'); };
+  eq('쓰다가 막혀도 장면은 옮겨 가고 저장은 그만둔다', [J(k, 'POST', '/t/send/b').ok, k.rec.scene('t'), J(k, 'GET', '/t/status').n, k.info().storageOk], ['b', 'b', 9, false]);
+}
+
+{
+  // 본문으로 구분하는 항목: 키 순서와 이스케이프가 달라도 같은 JSON 이면 맞는다. q 가 없는 항목은 q 가 맞는 항목이 없을 때만 답한다
+  const RQ = Object.assign({}, RB, { items: [
+    { m: 'POST', p: '/t/q', q: '{"a":{"x":1,"y":[2,3]},"b":"\\uac00"}', status: 200, body: { r: 'q' } },
+    { m: 'POST', p: '/t/q', status: 200, body: { r: 'any' } }] });
+  const k = B.create({ lab: 'pipeline', engine: S, seed: SEED, storage: store(), wall: clock(10), rec: [REC, RQ] });
+  eq('본문: 키 순서와 \\u 이스케이프가 달라도 같은 JSON 이면 q 항목', J(k, 'POST', '/t/q', { b: '가', a: { y: [2, 3], x: 1 } }).r, 'q');
+  eq('본문: q 가 맞지 않거나 본문이 없으면 q 없는 항목', [J(k, 'POST', '/t/q', { b: '나' }).r, J(k, 'POST', '/t/q').r], ['any', 'any']);
+}
+
+{
+  // 둘째 파일의 항목은 when 에 없는 스위치가 처음 값인지 보지 않는다. 같은 항목이 첫 파일에 있으면 지금처럼 409(settings)다
+  const item = { m: 'POST', p: '/t/w', when: { model_target: 'image' }, status: 200, body: { ok: 1 } };
+  const mkW = (rec) => { const k = B.create({ lab: 'pipeline', engine: S, seed: SEED, storage: store(), wall: clock(10), rec: rec }); J(k, 'POST', '/ctl/api', { model_target: 'image', coalesce_ms: 20 }); return k.request('POST', '/t/w', null); };
+  const asB = mkW([REC, Object.assign({}, RB, { items: [item] })]), asFirst = mkW([{ recorded_at: '2026-01-01', lab: {}, series: {}, items: [item] }]);
+  eq('둘째 파일의 when 항목은 다른 스위치가 켜져 있어도 답한다', [asB.status, asB.headers['X-Lab-Source']], [200, 'rec']);
+  eq('첫 파일의 when 항목은 다른 스위치가 켜져 있으면 409(settings)', [asFirst.status, JSON.parse(asFirst.text).reason], [409, 'settings']);
+}
+
+{
+  // over 로 답한 요청은 엔진을 부르지 않는다: API 상자의 수, 저장, 가상 시계가 그대로다
+  const s = store(), c = clock(500), k = B.create({ lab: 'pipeline', engine: S, seed: SEED, storage: s, wall: c, rec: [REC, RB] });
+  J(k, 'POST', '/ctl/api', { model_target: 'image' });
+  const count0 = J(k, 'GET', '/state').api.count;
+  let writes = 0; const set = s.setItem; s.setItem = (key, v) => { writes++; set(key, v); };
+  c.t += 5;
+  const n0 = k.info().now, r = k.request('GET', '/recommend/switch-test?nocache=1', null);
+  eq('over 의 답은 출처 rec 이고 저장, 시계를 건드리지 않는다', [r.headers['X-Lab-Source'], writes, k.info().now === n0], ['rec', 0, true]);
+  eq('over 의 답은 API 상자에 들지 않는다', J(k, 'GET', '/state').api.count, count0);
+}
+
 // install — 가짜 window
 const calls = [];
 const win = (lab) => ({
@@ -506,6 +658,13 @@ const win = (lab) => ({
   const b5 = B.install(w5), r5 = await w5.fetch('/monitor/alerts');
   eq('install 이 기록을 읽어 window.LabRec 으로 내보낸다', [w5.LabRec === b5.rec, w5.LabRec.at, r5.headers.get('X-Lab-Source'), (await r5.json()).rules[0].name], [true, '2026-01-01', 'rec', 'A']);
   eq('기록 파일이 없는 페이지에는 LabRec 이 없다', ['LabRec' in w1, 'rec' in be], [false, false]);
+  const w6 = win('pipeline'); w6.LAB_REC_PIPELINE = REC; w6.LAB_REC_PIPELINE_B = RB;
+  B.install(w6);
+  const r6 = await w6.fetch('/t/status');
+  eq('install 이 기록 파일 둘을 읽는다', [w6.LabRec.parts.map((p) => p.at), w6.LabRec.scene('t'), r6.headers.get('X-Lab-Source'), (await r6.json()).n], [['2026-01-01', '2026-01-02'], 'start', 'rec', 0]);
+  const w7 = win('pipeline'); w7.LAB_REC_PIPELINE_B = RB;
+  B.install(w7);
+  eq('없는 전역은 건너뛴다', [w7.LabRec.parts.length, w7.LabRec.at], [1, '2026-01-02']);
   eq('install 이 가상 시계를 내보낸다', typeof B.now === 'function' && Math.abs(B.now() - be.now()) < 1, true);
 
   // fetch 감싸개는 설정에서 정해지는 시간만큼 실제로 기다린다. 요청 머리도 엔진에 닿는다

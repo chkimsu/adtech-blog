@@ -1,12 +1,16 @@
 #!/usr/bin/env node
 // 화면이 부르는 랩 API 경로가 가상 랩의 경로 표나 기록 파일, 「아직 답하지 않는 경로」 목록에 있는지 본다.
-// 기록 파일(js/lab-rec-pipeline.js)의 items 가 답하는 경로도 답하는 경로로 친다(recFits).
+// 기록 파일(js/lab-rec-pipeline.js, 있으면 둘째 기록 파일 js/lab-rec-pipeline-b.js 도)의 items 가 답하는 경로도 답하는 경로로 친다(recFits).
 //
 // 모으는 자리는 js/lab-pipeline-ui.js 와 길잡이가 준비됐다고 적은 페이지의 인라인 스크립트다.
 // api(, get(, post(, exchange(, fetch(, getJSON( 의 첫 인자 안에서 / 로 시작하는 문자열과 템플릿을 모두 모은다.
-// getJSON 은 입문 페이지의 인라인 스크립트가 fetch 를 감싼 함수다.
+// getJSON 은 입문 페이지의 인라인 스크립트가 fetch 를 감싼 함수다. jget 과 jpost 는 투 타워 페이지의 인라인 스크립트가 fetch 를 감싼 함수이고 jget 은 GET, jpost 는 POST 다.
+// call 은 피처와 학습 데이터 페이지의 인라인 스크립트가 fetch 를 감싼 함수이고 언제나 POST 다(. 뒤의 call, 곧 Function.prototype.call 은 세지 않는다).
+// mApi 와 mPost 는 화면 스크립트의 모델 상자가 exchange 를 감싼 함수다. mApi 는 api 처럼 둘째 인자의 method: 값(없으면 GET)이고 mPost 는 언제나 POST 다.
 // 콘솔(API 테스트)의 예시 목록 const PRESETS = [ … ] 은 항목마다 method 와 path 를 부르는 경로로 모은다(scanPresets).
 // 콘솔은 그 목록에 있는 메서드와 경로만 보내기 때문이다.
+// 모델 API 스펙 페이지의 인라인 스크립트는 const PRESETS = { 이름: { path: "/…", body: … }, … } 꼴의 엔드포인트 목록을 두고
+// post(p, body) 로 그 경로(와 PRESETS[…].path + (… ? "?debug=1" : "") 로 붙이는 쿼리)를 보낸다. 그 목록의 path 도 POST 로 모은다(scanEndpointPresets).
 // 삼항식이면 양쪽을 다 모으고, "/features/" + id 처럼 이어 붙이면 붙는 값을 ${…} 처럼 본다.
 // 쿼리(? 뒤)를 떼고 ${…} 나 붙는 값이 든 경로 마디는 {x} 로 바꾼다. 메서드는 post( 면 POST, get( 이면 GET 이고,
 // api(, exchange(, fetch(, getJSON( 은 둘째 인자의 method: 값이며 둘째 인자나 method: 가 없으면 GET 이다.
@@ -31,6 +35,12 @@ function fits(row, k) {
 // 기록 파일의 items 를 [메서드, 쿼리를 뗀 경로] 목록으로 바꾼다
 const recPaths = (items) => (items || []).map((it) => [String(it.m).toUpperCase(), String(it.p).split('?')[0]]);
 
+// dir 의 기록 파일 items 를 파일 순서대로 이어 붙인다. 첫 파일은 꼭 있어야 하고 둘째 파일(js/lab-rec-pipeline-b.js)은 있을 때만 읽는다
+function recItemsIn(dir) {
+  const files = ['lab-rec-pipeline.js', 'lab-rec-pipeline-b.js'].map((f) => path.join(dir, 'js', f));
+  return files.filter((f, i) => i === 0 || fs.existsSync(f)).reduce((all, f) => all.concat(require(f).items || []), []);
+}
+
 // 화면이 부르는 경로 틀 하나(k)가 기록한 경로 하나 이상에 맞는지 본다. 기록한 경로는 템플릿이 채워진 실제 경로라
 // 틀의 {x} 마디를 비지 않은 아무 한 마디로 본 정규식에 맞춰 보고, 메서드도 같아야 한다.
 function recFits(k, recs) {
@@ -39,19 +49,35 @@ function recFits(k, recs) {
   return recs.some(([m, p]) => m === km && re.test(p));
 }
 
+// 쿼리 글자를 [키, 값] 쌍으로 나눈다. 글자는 퍼센트 인코딩을 풀지 않은 그대로다
+const queryPairs = (q) => q.split('&').filter(Boolean).map((s) => { const i = s.indexOf('='); return i < 0 ? [s, ''] : [s.slice(0, i), s.slice(i + 1)]; });
+// 채워지는 값(HOLE)을 아무 글자에 맞추는 정규식
+const holeRe = (text) => new RegExp('^' + text.split(HOLE).map((t) => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('.*') + '$');
+
 // 화면이 부르는 쿼리 글자(query)가 기록 항목 가운데 하나의 쿼리와 같은지 본다. k 는 화면 쪽 경로 틀이고 메서드와 경로를 recFits 와 같은 규칙으로 맞춘다.
-// 기록은 쿼리 쌍의 순서가 달라도 같은 요청으로 답하므로 순서는 보지 않는다. 채워지는 값(HOLE)이 든 쿼리는 쌍으로 나눌 수 없어
-// 쓴 순서 그대로 HOLE 을 아무 글자에 맞춰 본다.
+// 기록 재생처럼 쿼리를 쌍으로 나눠 순서는 보지 않고, 항목의 loose 키는 화면 쪽과 기록 쪽 양쪽에서 빼고 견준다.
+// 값 자리의 채워지는 값(HOLE)은 그 값만 아무 글자에 맞춘다. 키 자리에 HOLE 이 있으면 어느 쌍인지 알 수 없어 쓴 순서 그대로 글자 전체를 맞춘다.
 function queryInRec(k, query, items) {
   const [km, kp] = k.split(' ');
   const re = new RegExp('^' + kp.split('/').map((s) => (s === '{x}' ? '[^/]+' : s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))).join('/') + '$');
-  const hole = query.indexOf(HOLE) >= 0;
-  const want = hole ? null : query.split('&').filter(Boolean).sort().join('&');
-  const qre = hole ? new RegExp('^' + query.split(HOLE).map((t) => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('.*') + '$') : null;
+  const want = queryPairs(query);
+  const wild = want.some(([key]) => key.indexOf(HOLE) >= 0);
   return (items || []).some((it) => {
     const [p, q = ''] = String(it.p).split(/\?(.*)/s);
     if (String(it.m).toUpperCase() !== km || !re.test(p)) return false;
-    return hole ? qre.test(q) : q.split('&').filter(Boolean).sort().join('&') === want;
+    if (wild) return holeRe(query).test(q);
+    const loose = Array.isArray(it.loose) ? it.loose.map(String) : [];
+    const mine = want.filter(([key]) => loose.indexOf(key) < 0);
+    const left = queryPairs(q).filter(([key]) => loose.indexOf(key) < 0);
+    if (mine.length !== left.length) return false;
+    // 값이 정해진 쌍부터 맞춘다. 쌍마다 남은 기록 쌍 가운데 키가 같고 값이 맞는 것 하나를 쓴다
+    const order = mine.slice().sort((a, b) => (a[1].indexOf(HOLE) >= 0) - (b[1].indexOf(HOLE) >= 0));
+    return order.every(([key, val]) => {
+      const vre = holeRe(val), at = left.findIndex(([k2, v2]) => k2 === key && vre.test(v2));
+      if (at < 0) return false;
+      left.splice(at, 1);
+      return true;
+    });
   });
 }
 
@@ -145,6 +171,13 @@ function operandAt(code, i) {
 const queryOf = (text) => (text.indexOf('?') < 0 ? '' : text.slice(text.indexOf('?') + 1));
 const toPattern = (text) => text.split('?')[0].split('/').map((s) => (s.indexOf(HOLE) >= 0 ? '{x}' : s)).join('/');
 
+// 괄호 안이 「조건 ? 글자 : 글자」 꼴이고 두 갈래가 쿼리(? 로 시작하거나 빈 글자)인 문자열 하나씩이면 두 글자를 돌려주고 아니면 null 이다.
+function ternaryTexts(inner) {
+  const m = /^\s*[\w$.!]+\s*\?\s*("[^"\\]*"|'[^'\\]*')\s*:\s*("[^"\\]*"|'[^'\\]*')\s*$/.exec(inner);
+  const t = m ? [literalText(m[1]), literalText(m[2])] : null;
+  return t && t.every((x) => x === '' || x[0] === '?') ? t : null;
+}
+
 // 첫 인자 안의 경로를 모두 읽는다. / 로 시작하는 문자열이나 템플릿이 경로의 시작이고(앞이 + 이면 다른 값의 뒷부분이라
 // 시작이 아니다), 뒤에 + 로 이어 붙인 값까지 한 경로다. 경로 뒤에 . 이나 [ 같은 것이 더 붙어 있으면 경로를 다 읽을 수
 // 없으므로 bad 다. queries 는 paths 와 같은 순서이고, 첫 인자 전체가 경로 하나일 때만 그 쿼리 글자를 담는다.
@@ -159,26 +192,38 @@ function pathsIn(arg) {
     if (!quote(c)) { i += 1; continue; }
     const end = endOfQuoted(arg, i);
     if (arg[i + 1] !== '/' || prevSig(arg, i) === '+') { i = end; continue; }
-    let text = literalText(arg.slice(i, end)), j = end;
+    let texts = [literalText(arg.slice(i, end))], j = end;
     for (;;) {
       const k = skipWs(arg, j);
       if (arg[k] !== '+') break;
-      const o = operandAt(arg, skipWs(arg, k + 1));
+      const at = skipWs(arg, k + 1);
+      // (조건 ? "쿼리" : "") 처럼 양쪽이 글자 하나인 삼항식을 이어 붙이면 두 갈래를 각각 한 경로로 본다
+      const alt = arg[at] === '(' ? ternaryTexts(arg.slice(at + 1, endOfGroup(arg, at + 1) - 1)) : null;
+      if (alt) { texts = texts.flatMap((t) => alt.map((a) => t + a)); j = endOfGroup(arg, at + 1); continue; }
+      const o = operandAt(arg, at);
       if (!o) { bad = true; break; }
-      text += o.text;
+      texts = texts.map((t) => t + o.text);
       j = o.end;
     }
     const next = skipWs(arg, j);
     if (next < arg.length && !/[)\]},:?;|&]/.test(arg[next])) bad = true;
-    else { paths.push(toPattern(text)); queries.push({ text, from: i, to: j }); }
+    else {
+      // 삼항식의 갈래처럼 글자 하나가 한 갈래를 이루면(앞이 ( ? : 이거나 인자의 시작이고 뒤가 : ) 이거나 인자의 끝) 그 경로의 쿼리를 다 안다
+      const before = prevSig(arg, i), after = arg[next] || '';
+      for (const text of texts) {
+        paths.push(toPattern(text));
+        queries.push({ text, from: i, to: j, branch: (before === '' || /[(?:]/.test(before)) && (after === '' || /[:)]/.test(after)) });
+      }
+    }
     i = j;
   }
-  const whole = paths.length === 1 && skipWs(arg, 0) === queries[0].from && skipWs(arg, queries[0].to) === arg.length;
-  return { paths, queries: queries.map((q) => (whole ? queryOf(q.text) : null)), bad };
+  const whole = queries.length > 0 && queries.every((q) => q.from === queries[0].from) && skipWs(arg, 0) === queries[0].from && skipWs(arg, queries[0].to) === arg.length;
+  const ternary = /\?[^?.]/.test(arg.replace(/"[^"]*"|'[^']*'|`[^`]*`/g, '""')) && arg.replace(/"[^"]*"|'[^']*'|`[^`]*`/g, '""').indexOf(':') >= 0;
+  return { paths, queries: queries.map((q) => (whole || (ternary && q.branch) ? queryOf(q.text) : null)), bad };
 }
 
 function methodOf(name, args) {
-  if (name === 'post') return 'POST';
+  if (name === 'post' || name === 'jpost' || name === 'call' || name === 'mPost') return 'POST';
   if (name === 'get' || args.length < 2) return 'GET';
   if (!/\bmethod\s*:/.test(args[1])) return 'GET';
   const m = /\bmethod\s*:\s*(["'`])([A-Za-z]+)\1/.exec(args[1]);
@@ -201,7 +246,7 @@ function scanCode(file, src, from, to) {
   const code = src.slice(from === undefined ? 0 : from, to === undefined ? src.length : to);
   const base = from || 0;
   const lineOf = (i) => src.slice(0, base + i).split('\n').length;
-  const re = /(?<![\w$])(getJSON|api|get|post|exchange|fetch)\s*\(/g;
+  const re = /(?<![\w$])(getJSON|jget|jpost|call|mApi|mPost|api|get|post|exchange|fetch)\s*\(/g;
   let m;
   while ((m = re.exec(code))) {
     const name = m[1], close = endOfGroup(code, re.lastIndex);
@@ -211,7 +256,7 @@ function scanCode(file, src, from, to) {
     const found = pathsIn(arg);
     if (found.bad) { out.fails.push(`${at} — ${name}( 의 첫 인자에서 경로를 다 읽을 수 없습니다`); continue; }
     if (!found.paths.length) {
-      if (name === 'get' && prevSig(code, m.index) === '.') continue;
+      if ((name === 'get' || name === 'call') && prevSig(code, m.index) === '.') continue;
       if (quote(arg[0]) && endOfQuoted(arg, 0) === arg.length && literalText(arg).indexOf(HOLE) < 0) continue;
       out.unread.push({ at, name, arg: arg.replace(/\s+/g, ' ') });
       continue;
@@ -289,17 +334,64 @@ function scanPresets(file, src) {
   };
 }
 
+// 인라인 스크립트의 엔드포인트 목록 const PRESETS = { 이름: { path: "/…", body: … }, … } 에서 path 를 읽는다.
+// 이 꼴은 post(p, body) 가 p 를 변수로 받아 보내므로 첫 인자에서는 경로를 읽을 수 없다. 목록의 path 는 따옴표 글자 하나여야 하고,
+// 같은 스크립트에 PRESETS[…].path + (… "?쿼리" …) 가 있으면 그 쿼리를 붙인 경로도 보내는 것으로 본다(없는 쿼리와 있는 쿼리 둘 다).
+// 보내는 메서드는 POST 다. path 칸이 없는 항목(다른 화면의 SQL 예시 같은 것)은 경로 목록이 아니라 보지 않는다.
+// 돌려주는 모양은 scanCode 의 calls, reads, fails 와 같다.
+function scanEndpointPresets(file, src, from, to) {
+  const out = { calls: [], reads: [], fails: [] };
+  const base = from || 0, code = src.slice(base, to === undefined ? src.length : to);
+  const lineOf = (i) => src.slice(0, base + i).split('\n').length;
+  const re = /\bconst\s+PRESETS\s*=\s*\{/g;
+  let m;
+  while ((m = re.exec(code))) {
+    const end = endOfGroup(code, re.lastIndex) - 1;
+    // 쿼리는 목록 바깥의 PRESETS[…].path + (…) 에서 읽는다
+    const queries = [''];
+    for (const u of code.matchAll(/\bPRESETS\[[^\]]*\]\.path\s*\+\s*\(/g)) {
+      const inner = code.slice(u.index + u[0].length, endOfGroup(code, u.index + u[0].length) - 1);
+      for (const lit of inner.matchAll(/(["'`])\?([^"'`]*)\1/g)) if (queries.indexOf(lit[2]) < 0) queries.push(lit[2]);
+    }
+    let i = re.lastIndex;
+    while (i < end) {
+      const c = code[i];
+      if (c === '/' && code[i + 1] === '/') { const j = code.indexOf('\n', i); i = j < 0 ? end : j; continue; }
+      const k = /^\s*(?:"[^"]*"|'[^']*'|[A-Za-z_$][\w$-]*)\s*:\s*\{/.exec(code.slice(i, end));
+      if (!k) { i += 1; continue; }
+      const open = i + k[0].length, close = endOfGroup(code, open);
+      const f = topFields(code.slice(open, close - 1));
+      i = close;
+      if (!('path' in f)) continue;
+      const at = `${file}:${lineOf(open)}`, p = /^"(\/[^"\\$`]*)"$/.exec(f.path);
+      if (!p) { out.fails.push(`${at} — PRESETS 항목의 path 를 읽을 수 없습니다`); continue; }
+      for (const q of queries) {
+        out.calls.push([key('POST', toPattern(p[1])), at]);
+        out.reads.push({ key: key('POST', toPattern(p[1])), at, query: q });
+      }
+    }
+  }
+  return out;
+}
+
 // ---- 경로를 읽지 못해도 되는 자리 -------------------------------------------------
 // 줄마다 [파일, 함수 이름, 첫 인자(빈칸은 하나로), 자리 수, 이유]. 자리 수가 정확히 맞아야 하므로 같은 꼴의 호출이
 // 새로 생기면 실패한다. 여기 적는 것은 받은 경로를 그대로 넘기는 감싸개와, 경로가 화면 코드에 없는 자리뿐이다.
 const ALLOW = [
   ['js/lab-pipeline-ui.js', 'fetch', 'path', 1, 'exchange 가 받은 경로를 그대로 넘긴다. 경로는 exchange, api, post 를 부르는 자리에서 모은다'],
-  ['js/lab-pipeline-ui.js', 'exchange', 'path', 1, 'api 가 받은 경로를 그대로 넘긴다'],
+  ['js/lab-pipeline-ui.js', 'exchange', 'path', 2, 'api 와 mApi 가 받은 경로를 그대로 넘긴다'],
   ['js/lab-pipeline-ui.js', 'api', 'path', 1, 'post 가 받은 경로를 그대로 넘긴다'],
+  ['js/lab-pipeline-ui.js', 'mApi', 'path', 1, 'mPost 가 받은 경로를 그대로 넘긴다. 경로는 mApi, mPost 를 부르는 자리에서 모은다'],
   ['js/lab-pipeline-ui.js', 'exchange', 'p', 1,
     '콘솔(API 테스트)이 경로 칸의 글자를 보낸다. 예시 목록(PRESETS)에 있는 메서드와 경로일 때만 보내므로 경로는 PRESETS 에서 모은다'],
   ['js/lab-pipeline-ui.js', 'fetch', 'p', 4, '배치 화면과 모니터링 화면 안의 get, post 감싸개가 받은 경로를 그대로 넘긴다'],
+  ['lab-pipeline-two-tower.html', 'fetch', 'url', 2, '투 타워 페이지의 jget, jpost 가 받은 주소를 그대로 넘긴다. 경로는 jget(GET), jpost(POST)를 부르는 자리에서 모은다'],
+  ['lab-pipeline-features.html', 'fetch', 'url', 1, '피처와 학습 데이터 페이지의 call 이 받은 주소를 그대로 넘긴다. 경로는 call(POST)을 부르는 자리에서 모은다'],
   ['lab-pipeline-easy.html', 'fetch', 'path', 1, '입문 페이지의 getJSON 이 받은 경로를 그대로 넘긴다. 경로는 getJSON 을 부르는 자리에서 모은다'],
+  ['lab-pipeline-contract.html', 'fetch', 'path', 1, '모델 API 스펙 페이지의 call 이 받은 경로를 그대로 넘긴다. 경로는 post(POST), get(GET)을 부르는 자리에서 모은다'],
+  ['lab-pipeline-contract.html', 'call', 'path', 2, '모델 API 스펙 페이지의 post, get 이 받은 경로를 그대로 넘긴다. 경로는 post, get 을 부르는 자리에서 모은다'],
+  ['lab-pipeline-contract.html', 'post', 'p', 1,
+    '모델 API 스펙 페이지의 엔드포인트 호출 단추가 엔드포인트 목록(PRESETS)의 path 에 ?debug=1 을 붙이거나 말아 보낸다. 경로와 쿼리는 scanEndpointPresets 가 목록에서 모은다'],
   ['lab-pipeline-easy.html', 'getJSON', 'q', 1,
     '입문 페이지가 /trace/status 쿼리 틀을 q 에 만들어 둔 뒤 넘긴다. 같은 경로는 이벤트 추적 화면이 부르는 자리에서 모은다'],
 ];
@@ -350,38 +442,64 @@ function called(dir, G) {
     for (const s of src.matchAll(/<script\b(?![^>]*\bsrc=)[^>]*>([\s\S]*?)<\/script>/g)) {
       const from = s.index + s[0].indexOf('>') + 1;
       scan(page.file, src, from, from + s[1].length);
+      add(scanEndpointPresets(page.file, src, from, from + s[1].length));
     }
   }
   fails.push(...applyAllow(unread, ALLOW));
   return { seen, fails, sites, reads };
 }
 
+// 기록에만 있는 경로를 부르는 자리 가운데 화면 코드의 쿼리를 읽지 못해 대조를 건너뛴 곳의 허용 수. 0이라서 새로 생기면 실패한다.
+const QUERY_UNREAD_ALLOWED = 0;
+function queryUnreadFails(count) {
+  return count > QUERY_UNREAD_ALLOWED ? [`기록 쿼리 대조를 건너뛴 자리가 ${count}곳입니다 (허용 ${QUERY_UNREAD_ALLOWED}곳). 쿼리를 읽을 수 있게 고칩니다`] : [];
+}
+
+// 화면이 부르는 경로 틀 하나(k)가 어디에 맞는지 보고 문제가 있으면 글을, 없으면 null 을 돌려준다.
+// pending 은 아직 답하지 않는 경로, gone 은 블로그 판에서 조작부를 없애 답하지 않는 것이 맞는 경로다. 둘 다 경로 표나 기록 파일과 겹치면 안 된다
+function routeFail(k, routes, recs, pending, gone, at) {
+  const inRoutes = routes.some((r) => fits(r, k)), inRec = recFits(k, recs), inPending = pending.some((r) => fits(r, k)), inGone = gone.some((r) => fits(r, k));
+  if (inRoutes && inPending) return `${k} — 경로 표와 pending 둘 다에 있습니다`;
+  if (inRec && inPending) return `${k} — 기록 파일과 pending 둘 다에 있습니다`;
+  if (inGone && (inRoutes || inRec)) return `${k} — gone 에 있지만 경로 표나 기록 파일이 답합니다`;
+  if (inGone && inPending) return `${k} — pending 과 gone 둘 다에 있습니다`;
+  if (!inRoutes && !inRec && !inPending && !inGone) return `${k} — 어디에도 없습니다${at ? ` (${at})` : ''}`;
+  return null;
+}
+
+// 목록(pending, gone)의 줄 가운데 화면이 부르는 경로에 하나도 맞지 않는 것
+function unusedFails(rows, seen, name) {
+  const called = [...seen];   // seen 이 Map 의 keys() 같은 한 번만 읽히는 값이어도 줄마다 처음부터 견준다
+  return rows.filter((k) => !called.some((s) => fits(k, s))).map((k) => `${k} — ${name}에 있지만 화면이 부르지 않습니다`);
+}
+const goneUnusedFails = (rows, seen) => unusedFails(rows, seen, 'gone');
+
 function main() {
   const S = require(path.join(root, 'js', 'lab-sim-pipeline.js')), G = require(path.join(root, 'js', 'lab-guide-data.js'));
-  const R = require(path.join(root, 'js', 'lab-rec-pipeline.js'));
+  const recItems = recItemsIn(root);
   const routes = (S.ROUTES || []).map(([m, p]) => key(m, p));
-  const recs = recPaths(R.items);
+  const recs = recPaths(recItems);
   const pending = ((G.pending || {}).pipeline || []).map(([m, p]) => key(m, p));
+  const gone = ((G.gone || {}).pipeline || []).map(([m, p]) => key(m, p));
   const { seen, fails, sites, reads } = called(root, G);
   for (const [k, at] of seen) {
-    const inRoutes = routes.some((r) => fits(r, k)), inRec = recFits(k, recs), inPending = pending.some((r) => fits(r, k));
-    if (inRoutes && inPending) fails.push(`${k} — 경로 표와 pending 둘 다에 있습니다`);
-    else if (inRec && inPending) fails.push(`${k} — 기록 파일과 pending 둘 다에 있습니다`);
-    else if (!inRoutes && !inRec && !inPending) fails.push(`${k} — 어디에도 없습니다 (${at[0]})`);
+    const f = routeFail(k, routes, recs, pending, gone, at[0]);
+    if (f) fails.push(f);
   }
   // 기록에만 있는 경로는 쿼리까지 같아야 답한다. 쿼리 글자를 읽을 수 있는 자리는 기록 항목의 쿼리와 대조한다
   let queryChecked = 0, queryUnread = 0;
   for (const r of reads) {
-    if (routes.some((x) => fits(x, r.key)) || !recFits(r.key, recs) || pending.some((x) => fits(x, r.key))) continue;
+    if (routes.some((x) => fits(x, r.key)) || !recFits(r.key, recs) || pending.some((x) => fits(x, r.key)) || gone.some((x) => fits(x, r.key))) continue;
     if (r.query === null) { queryUnread += 1; continue; }
     queryChecked += 1;
-    if (!queryInRec(r.key, r.query, R.items)) fails.push(`${r.key} — 기록 항목에 같은 쿼리가 없습니다: ${r.query.split(HOLE).join('{x}') || '(쿼리 없음)'} (${r.at})`);
+    if (!queryInRec(r.key, r.query, recItems)) fails.push(`${r.key} — 기록 항목에 같은 쿼리가 없습니다: ${r.query.split(HOLE).join('{x}') || '(쿼리 없음)'} (${r.at})`);
   }
-  for (const k of pending) if (![...seen.keys()].some((s) => fits(k, s))) fails.push(`${k} — pending에 있지만 화면이 부르지 않습니다`);
+  fails.push(...queryUnreadFails(queryUnread));
+  fails.push(...unusedFails(pending, seen.keys(), 'pending'), ...goneUnusedFails(gone, seen.keys()));
   fails.forEach((f) => console.log('✗ ' + f));
   console.log(fails.length ? `경로 대조 실패 ${fails.length}건` : `경로 대조 통과 — 화면이 부르는 경로 ${seen.size}개, 부르는 자리 ${sites}곳, 기록 쿼리 대조 ${queryChecked}곳(쿼리를 읽지 못해 건너뜀 ${queryUnread}곳)`);
   process.exit(fails.length ? 1 : 0);
 }
 
-module.exports = { queryInRec, scanCode, scanPresets, readPresets, applyAllow, pathsIn, recPaths, recFits, ALLOW };
+module.exports = { routeFail, goneUnusedFails, queryInRec, scanCode, scanPresets, scanEndpointPresets, readPresets, applyAllow, queryUnreadFails, QUERY_UNREAD_ALLOWED, pathsIn, recPaths, recFits, recItemsIn, ALLOW };
 if (require.main === module) main();

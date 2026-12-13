@@ -368,7 +368,7 @@ console.log('엔진 — 예약한 일(4번의 늦은 이벤트)');
   const copy = (x) => S.create(SEED, JSON.parse(JSON.stringify(x.snapshot())));
   let lt = post(e, '/scenario/late');
   let snap = e.snapshot();
-  eq('저장 형식은 4이고 예약한 일이 들어 있다', [S.VERSION, snap.v, snap.due.length, snap.due[0].at - snap.ms, snap.due[0].events.map((x) => [x.action, x.user_id.slice(0, 5)]), snap.done], [4, 4, 1, 3500, [['PAUSE', 'late-']], []]);
+  eq('저장 형식은 5이고 예약한 일이 들어 있다', [S.VERSION, snap.v, snap.due.length, snap.due[0].at - snap.ms, snap.due[0].events.map((x) => [x.action, x.user_id.slice(0, 5)]), snap.done], [5, 5, 1, 3500, [['PAUSE', 'late-']], []]);
   eq('예약 번호는 예약할 때의 rev', [snap.due[0].id, snap.due[0].id <= snap.rev && snap.due[0].id > 0], [snap.rev, true]);
   e.advance(3.25);
   eq('예약 시각 전에는 보내지 않는다', [end(e) - end0, e.snapshot().due.length], [3, 1]);
@@ -1302,6 +1302,366 @@ console.log('기록 대조 — 원본 랩에서 기록한 응답의 상태 코�
   }
 }
 
+console.log('Flink 가상 모델 — 네 데이터, 시계 돌리기, 상태 조회');
+{
+  // 처음 상태의 가상 시계(초)다. 처음 보내는 데이터의 시작 시각(base)이 된다. 아래 기대 값은 모두 규칙에서 손으로 따진 것이다:
+  //   이벤트는 0.4초 간격(늦게 도착의 마지막 한 건만 1.5초), 워터마크 = 조용하지 않은 파티션의 가장 큰 이벤트 시각 - 2초 - 1ms 의 최솟값,
+  //   5초 넘게 이벤트가 없는 파티션은 뺀다, 도착 때 워터마크보다 과거면 늦은 데이터, 워터마크가 ts 를 지나면 시각순으로 적용.
+  //   처리기는 평소 규칙대로 도착 2초 뒤에 꺼내므로 0.4초 간격으로 따로 온 이벤트는 도착 순서대로 적용한다.
+  const B = 1796800000;
+  const send = (e, x) => e.handle('POST', '/flink/send/' + x, {}, null);
+  const sendDone = (e, x) => send(e, x).resume().body;
+  const tick = (e) => e.handle('POST', '/flink/tick', {}, null);
+  const fst = (e) => get(e, '/flink/sim-status');
+  const copy = (x) => S.create(SEED, JSON.parse(JSON.stringify(x.snapshot())));
+  const row = (s, u, v) => s.rows.find((r) => r.user_id === u && r.video_id === v);
+  const pt = (x) => (x ? [x.playtime_sec, x.completed] : null);
+  // 시청 기록 하나의 [처리기 [재생 초, 완주], Flink [재생 초, 완주], Flink 대기, Flink 늦음]
+  const both = (s, u, v) => { const r = row(s, u, v); return [pt(r.python), pt(r.flink), r.flink.pending, r.flink.late]; };
+  const PAIRS1 = [['a1', 'c1_f1'], ['a2', 'c1_f1'], ['a3', 'c2_f1'], ['a2', 'c2_f1']];
+  const at = (x) => Math.round((x - B) * 10) / 10;
+
+  // 시각순
+  let e = mk();
+  const r = send(e, 'sorted');
+  eq('시각순: 0.4초 간격 16건이라 6초 뒤에 끝난다', [r.cost_ms, typeof r.resume, 'status' in r], [6000, 'function', false]);
+  let b = r.resume().body;
+  eq('보낸 답의 칸', Object.keys(b), ['name', 'title', 'expect', 'run', 'suffix', 'base', 'count', 'sent', 'pairs', 'gap_sec']);
+  eq('실행 번호, 접미사, 시작 시각, 건수, 간격, 끝난 시각', [b.name, b.run, b.suffix, b.base, b.count, b.gap_sec, e.now() - B], ['sorted', 1, '_f1', B, 16, 0.4, 6]);
+  eq('파티션별 건수는 1번 실험 예제와 같다', count(b.sent, 'partition'), EX.partitions);
+  eq('보낸 시각은 0.4초씩', b.sent.map((x) => at(x.event.sent_at)), [0, 0.4, 0.8, 1.2, 1.6, 2, 2.4, 2.8, 3.2, 3.6, 4, 4.4, 4.8, 5.2, 5.6, 6]);
+  eq('이벤트 시각은 시각순', b.sent.map((x) => x.event.ts - B), [0, 5, 10, 15, 30, 40, 95, 120, 180, 200, 220, 265, 300, 310, 400, 440]);
+  eq('시청 기록 4개, 영상 이름 뒤에 _f1', b.pairs, [{ user_id: 'a1', video_id: 'c1_f1' }, { user_id: 'a2', video_id: 'c1_f1' }, { user_id: 'a2', video_id: 'c2_f1' }, { user_id: 'a3', video_id: 'c2_f1' }]);
+  const m0 = get(e, '/inspect/kafka/messages', { partition: b.sent[15].partition, offset: b.sent[15].offset, n: 1 }).messages[0];
+  eq('Kafka 메시지 시각은 이벤트 시각', [m0.timestamp_ms, m0.value.event_id], [b.sent[15].event.ts * 1000, b.sent[15].event.event_id]);
+  eq('문구', ['sorted', 'file', 'ooo', 'late'].map((x) => send(mk(), x).resume().body.title), ['예제 16건, 시각순 도착', '예제 16건, 파일 순서 도착', '순서 뒤바뀜 1초', '늦은 이벤트']);
+  let s = fst(e);
+  eq('상태 조회의 칸', Object.keys(s), ['now', 'alive', 'alive_sec_ago', 'stat', 'watermark', 'max_ts', 'runs', 'bases', 'recent', 'late', 'subtasks', 'by_subtask', 'rows', 'lag_sec', 'idle_sec']);
+  eq('보낸 직후 통계, 워터마크, 가장 큰 시각, 실행 수, 시작 시각', [s.now - B, s.stat, s.watermark - B, s.max_ts - B, s.runs, s.bases, s.lag_sec, s.idle_sec],
+     [6, { processed: 14, timers: 10 }, 397, 440, 1, { _f1: B }, 2, 5]);
+  eq('보낸 직후 Flink 값과 대기: END(+400)와 END(+440)가 기다린다', PAIRS1.map(([u, v]) => { const f = row(s, u, v).flink; return [f.playtime_sec, f.completed, f.pending]; }),
+     [[150, 0, 1], [180, 0, 0], [250, 1, 0], [0, 0, 1]]);
+  eq('최근 적용의 칸과 맨 앞 줄', [Object.keys(s.recent[0]), [s.recent[0].action, s.recent[0].ts - B, s.recent[0].note, s.recent[0].wm - B, s.recent[0].wait_sec, s.recent[0].subtask, s.recent[0].at - B]],
+     [['user_id', 'video_id', 'action', 'ts', 'event_id', 'arrived', 'note', 'added', 'playtime_sec', 'completed', 'wm', 'at', 'wait_sec', 'subtask'], ['PLAY', 310, 'open', 397, 0.8, 1, 6]]);
+  e.advance(4.5);
+  eq('p1의 마지막 이벤트 뒤 5초가 지나기 전에는 그대로', row(fst(e), 'a2', 'c2_f1').flink.pending, 1);
+  e.advance(0.25);
+  s = fst(e);
+  eq('p1이 5초 넘게 조용하면 p3만으로 워터마크가 올라 END(+400)가 적용된다', [both(s, 'a2', 'c2_f1').slice(1), s.watermark - B, s.stat], [[[90, 1], 0, 0], 437, { processed: 15, timers: 11 }]);
+  eq('그 END는 받은 뒤 5.15초를 기다렸다', [s.recent[0].action, s.recent[0].wait_sec], ['END', 5.2]);
+  e.advance(1.25);
+  s = fst(e);
+  eq('시계 돌리기 전에는 마지막 2초 안의 END(+440)만 기다린다', s.rows.filter((x) => x.flink.pending).map((x) => [x.user_id, x.video_id, x.flink.playtime_sec, x.flink.pending]), [['a1', 'c1_f1', 150, 1]]);
+  const t1 = tick(e);
+  eq('TICK은 파티션마다 1건이고 시각은 가장 큰 시각 + 3초', [t1.status, Object.keys(t1.body), t1.body.ts - B, t1.body.watermark_after - B, t1.body.count, t1.body.sent.map((x) => [x.partition, x.key, x.event.action, x.event.user_id, x.event.ts - B])],
+     [200, ['ts', 'watermark_after', 'count', 'sent'], 443, 441, 4, [0, 1, 2, 3].map((p) => [p, 'tick', 'TICK', 'tick', 443])]);
+  const m1 = get(e, '/inspect/kafka/messages', { partition: 2, offset: t1.body.sent[2].offset, n: 1 }).messages[0];
+  eq('TICK의 Kafka 메시지 시각도 이벤트 시각', m1.timestamp_ms, (B + 443) * 1000);
+  e.advance(3);
+  s = fst(e);
+  eq('시계 돌리기 뒤에는 대기가 없고 4개 시청 기록 모두 처리기와 Flink가 같다', PAIRS1.map(([u, v]) => both(s, u, v)),
+     [[[390, 1], [390, 1], 0, 0], [[180, 0], [180, 0], 0, 0], [[250, 1], [250, 1], 0, 0], [[90, 1], [90, 1], 0, 0]]);
+  const want = EX.rows.filter((x) => x[0] === 1).map((x) => [x[1], x[2]]);
+  const tf = (x) => `${x.playtime_sec} ${x.completed ? 'True' : 'False'}`;
+  eq('처리기와 Flink 모두 1번 실험의 기대 값과 같다', want.map(([k]) => { const [u, v] = k.split(' '), x = row(s, u, v + '_f1'); return [k, tf(x.flink), tf(x.python)]; }), want.map(([k, x]) => [k, x, x]));
+  eq('시계 돌리기 뒤 통계와 워터마크, 처리기는 TICK 4건을 세기만 한다', [s.stat, s.watermark - B, s.late, get(e, '/state').processor.stat.ticks], [{ processed: 16, timers: 12 }, 440, [], 4]);
+  eq('줄은 마지막 적용이 늦은 것부터(같으면 영상 이름 역순)', s.rows.map((x) => x.user_id + ' ' + x.video_id), ['a1 c1_f1', 'a2 c2_f1', 'a3 c2_f1', 'a2 c1_f1']);
+  eq('줄의 칸', [Object.keys(s.rows[0]), Object.keys(s.rows[0].flink), typeof s.rows[0].flink.wm, s.rows[0].flink.wm - B, s.rows[0].flink.updated_at - B],
+     [['user_id', 'video_id', 'flink', 'python'], ['playtime_sec', 'completed', 'open_play_ts', 'last_ts', 'events', 'pending', 'late', 'wm', 'updated_at', 'subtask'], 'string', 440, 12]);
+  eq('서브태스크는 키(사용자|영상)의 파티션 계산을 2로 한 값', [s.rows.map((x) => x.flink.subtask), s.rows.map((x) => S.partitionOf(x.user_id + '|' + x.video_id, 2)), s.by_subtask],
+     [['0', '1', '0', '0'], [0, 1, 0, 0], { 0: { processed: 13, late_dropped: 0 }, 1: { processed: 3, late_dropped: 0 } }]);
+  eq('처리기 쪽 수에도 그대로 잡힌다(Kafka 끝 오프셋 합, 시청 기록 수)', [get(e, '/state').kafka.end_total - 5110, get(e, '/features', { limit: 1000 }).pair_count - 358], [20, 4]);
+  const fam = (p) => get(e, '/inspect/redis/overview').families.find((x) => x.pattern === p).count;
+  eq('저장소 개요의 Flink 키', ['fl:feat:user:*', 'fl:stat', 'fl:recent', 'fl:idx:pairs', 'fl:wm', 'fl:maxts', 'fl:info', 'meta:flink_runs', 'meta:flink_bases', 'fl:late'].map(fam), [4, 1, 1, 1, 1, 1, 1, 1, 1, 0]);
+
+  // 파일 순서
+  e = mk();
+  b = sendDone(e, 'file');
+  s = fst(e);
+  eq('파일 순서: p3의 a1 7건이 먼저 와 워터마크가 +437이 되고, 조용하던 p1은 계산에서 빠져 있어 p1의 9건이 모두 늦다',
+     [b.sent.map((x) => x.partition).join(''), s.stat, s.watermark - B, s.late.map((x) => [x.user_id, x.video_id, x.action, x.ts - B, x.wm - B, x.late_sec, x.why])],
+     ['3333333111111111', { processed: 6, timers: 6, late_dropped: 9 }, 437, [
+       ['a2', 'c2_f1', 'END', 400, 437, 37, 'watermark'], ['a2', 'c2_f1', 'PLAY', 310, 437, 127, 'watermark'], ['a2', 'c2_f1', 'START', 300, 437, 137, 'watermark'],
+       ['a3', 'c2_f1', 'END', 265, 437, 172, 'watermark'], ['a3', 'c2_f1', 'PLAY', 15, 437, 422, 'watermark'], ['a3', 'c2_f1', 'START', 10, 437, 427, 'watermark'],
+       ['a2', 'c1_f1', 'PAUSE', 220, 437, 217, 'watermark'], ['a2', 'c1_f1', 'PLAY', 40, 437, 397, 'watermark'], ['a2', 'c1_f1', 'START', 30, 437, 407, 'watermark']]]);
+  eq('늦은 데이터의 칸', Object.keys(s.late[0]), ['user_id', 'video_id', 'action', 'ts', 'event_id', 'wm', 'late_sec', 'why', 'at']);
+  tick(e); e.advance(3);
+  s = fst(e);
+  eq('시계 돌리기 뒤 a1 c1만 같고 나머지 3개는 Flink에 적용한 것이 없어 다르다', PAIRS1.map(([u, v]) => both(s, u, v)),
+     [[[390, 1], [390, 1], 0, 0], [[180, 0], [0, 0], 0, 3], [[250, 1], [0, 0], 0, 3], [[90, 1], [0, 0], 0, 3]]);
+  eq('늦은 것만 있는 키도 서브태스크별 건수에 든다', s.by_subtask, { 0: { processed: 7, late_dropped: 6 }, 1: { processed: 0, late_dropped: 3 } });
+
+  // 시각순 바로 뒤에 파일 순서를 보내면 p1이 아직 계산에 들어 있다
+  e = mk();
+  sendDone(e, 'sorted');
+  b = sendDone(e, 'file');
+  eq('앞 실행 바로 뒤라 시작 시각은 가장 큰 시각 + 10초', [b.run, b.suffix, b.base - B], [2, '_f2', 450]);
+  tick(e); e.advance(3);
+  s = fst(e);
+  eq('p1이 계산에 남아 있으면 a2의 PAUSE(+220) 뒤에 온 a3의 START와 PLAY 2건만 늦다',
+     [s.stat.late_dropped, s.late.map((x) => [x.user_id, x.action, x.ts - b.base, x.wm - b.base, x.late_sec])], [2, [['a3', 'PLAY', 15, 217, 202], ['a3', 'START', 10, 217, 207]]]);
+  eq('그때는 a3 c2만 다르다(END 하나만 적용해 0초 완주)', PAIRS1.map(([u, v]) => both(s, u, v.replace('_f1', '_f2'))),
+     [[[390, 1], [390, 1], 0, 0], [[180, 0], [180, 0], 0, 0], [[250, 1], [0, 1], 0, 2], [[90, 1], [90, 1], 0, 0]]);
+  eq('앞 실행의 시청 기록도 그대로 같다', PAIRS1.map(([u, v]) => both(s, u, v).slice(0, 2)), [[[390, 1], [390, 1]], [[180, 0], [180, 0]], [[250, 1], [250, 1]], [[90, 1], [90, 1]]]);
+
+  // 시계 돌리기 바로 뒤에 보내면 TICK을 받은 p0과 p2가 5초 동안 워터마크를 붙잡아 a3의 이벤트도 늦지 않는다
+  e = mk();
+  sendDone(e, 'sorted');
+  tick(e);
+  b = sendDone(e, 'file');
+  s = fst(e);
+  eq('TICK 뒤 5초 안에는 p0과 p2가 계산에 있어 늦은 데이터가 없고, 11.2초에 둘이 빠지며 한꺼번에 적용된다', [b.base - B, s.stat.late_dropped, s.watermark - b.base, PAIRS1.map(([u, v]) => row(s, u, v.replace('_f1', '_f2')).flink.pending)],
+     [450, undefined, 397, [1, 0, 0, 1]]);
+  tick(e); e.advance(3);
+  s = fst(e);
+  eq('그때는 시계 돌리기 뒤 4개 모두 같다', PAIRS1.map(([u, v]) => both(s, u, v.replace('_f1', '_f2'))), [[[390, 1], [390, 1], 0, 0], [[180, 0], [180, 0], 0, 0], [[250, 1], [250, 1], 0, 0], [[90, 1], [90, 1], 0, 0]]);
+
+  // 소스는 2개이고 파티션 {0, 2}와 {1, 3}을 맡는다. 순서 뒤바뀜(p0)을 보내고 바로 파일 순서(p1, p3)를 보내면, {1, 3} 소스는 p1이 조용한 동안
+  // p3만으로 +437.999까지 올라가 있고 그 값은 내려가지 않는다. p0이 0.8초에 마지막 이벤트를 받았으므로 {0, 2} 소스는 6.0초 경계에서 조용해지고,
+  // 그때 연산자가 +437.999로 올라 6.0, 6.4, 6.8초에 오는 a2 c2의 3건이 늦는다
+  e = mk();
+  sendDone(e, 'ooo');
+  const rf = send(e, 'file');
+  e.advance(4.95);
+  eq('순서 뒤바뀜 바로 뒤의 파일 순서: 5.75초까지는 p0의 소스가 워터마크를 +8에 붙잡는다', [fst(e).watermark - B, fst(e).late.length], [8, 0]);
+  e.advance(0.25);
+  eq('6.0초에 p0의 소스가 조용해지면 연산자는 p1, p3 소스가 이미 낸 +437로 오르고 그때 온 a2 c2의 START는 늦다', [fst(e).watermark - B - 21, fst(e).late.map((x) => [x.action, x.ts - B - 21])], [437, [['START', 300]]]);
+  b = rf.resume().body;
+  s = fst(e);
+  eq('a2 c2의 3건이 늦다', [b.base - B, s.late.map((x) => [x.user_id, x.video_id, x.action, x.ts - b.base, x.wm - b.base, x.late_sec, x.why])],
+     [21, [['a2', 'c2_f2', 'END', 400, 437, 37, 'watermark'], ['a2', 'c2_f2', 'PLAY', 310, 437, 127, 'watermark'], ['a2', 'c2_f2', 'START', 300, 437, 137, 'watermark']]]);
+  tick(e); e.advance(3);
+  s = fst(e);
+  eq('그때 시계 돌리기 뒤 a2 c2만 다르고, 앞 실행의 순서 뒤바뀜은 1초', [PAIRS1.map(([u, v]) => both(s, u, v.replace('_f1', '_f2'))), pt(row(s, 'u9', 'v1_f1').flink)],
+     [[[[390, 1], [390, 1], 0, 0], [[180, 0], [180, 0], 0, 0], [[250, 1], [250, 1], 0, 0], [[90, 1], [0, 0], 0, 3]], [1, 0]]);
+
+  // 다른 파티션이 계산에 남아 있을 때(문구의 둘째 문장). 앞서 무엇을 보냈느냐에 따라 Flink 쪽만 달라지고 처리기는 같다
+  // 늦게 도착: PAUSE는 보낸 지 2.3초 뒤에 온다. 그때 다른 파티션이 마지막 이벤트를 받은 지 5초가 안 됐으면 워터마크가 거기 붙잡혀 PAUSE가 늦지 않는다
+  const lateAfter = (prep) => {
+    const x = mk();
+    prep(x);
+    const lb = sendDone(x, 'late');
+    tick(x); x.advance(3);
+    const q = row(fst(x), 'u8', 'v1' + lb.suffix);
+    return [q.flink.late, pt(q.flink), pt(q.python)];
+  };
+  eq('늦게 도착: 처음 상태 90초 완주, 시각순 바로 뒤와 시계 돌리기 뒤 0초와 2.5초에는 PAUSE가 늦지 않아 40초 완주, 3초 뒤에는 다시 90초 완주. 처리기는 늘 90초 완주',
+     [lateAfter(() => {}), lateAfter((x) => sendDone(x, 'sorted')), lateAfter((x) => { sendDone(x, 'ooo'); tick(x); }),
+      lateAfter((x) => { sendDone(x, 'ooo'); tick(x); x.advance(2.5); }), lateAfter((x) => { sendDone(x, 'ooo'); tick(x); x.advance(3); })],
+     [[1, [90, 1], [90, 1]], [0, [40, 1], [90, 1]], [0, [40, 1], [90, 1]], [0, [40, 1], [90, 1]], [1, [90, 1], [90, 1]]]);
+  // 시각순: 보내기 시작한 지 3초에 처음 상태는 3건이 기다리고, 시계 돌리기 바로 뒤에 보내면 p0, p2가 붙잡아 받은 8건이 모두 기다린다. 결과는 같다
+  const sortedAfter = (prep) => {
+    const x = mk();
+    prep(x);
+    const r0 = send(x, 'sorted');
+    x.advance(3);
+    const mid = fst(x), suf = '_f' + mid.runs;
+    const waiting = mid.rows.filter((q) => q.video_id.endsWith(suf)).reduce((a, q) => a + q.flink.pending, 0);
+    r0.resume(); tick(x); x.advance(3);
+    const end = fst(x);
+    return [waiting, PAIRS1.map(([u, v]) => both(end, u, v.replace('_f1', suf)).slice(0, 2))];
+  };
+  const SAME4 = [[[390, 1], [390, 1]], [[180, 0], [180, 0]], [[250, 1], [250, 1]], [[90, 1], [90, 1]]];
+  eq('시각순: 다른 파티션이 남아 있으면 더 많이 기다리지만 시계 돌리기 뒤 결과는 같다', [sortedAfter(() => {}), sortedAfter((x) => { sendDone(x, 'ooo'); tick(x); })], [[3, SAME4], [8, SAME4]]);
+  // 순서 뒤바뀜: 보낸 직후 처음 상태는 START만 적용, 다른 파티션이 남아 있으면 START도 기다린다. 시계 돌리기 뒤에는 늘 Flink 1초, 처리기 0초
+  const oooAfter = (prep) => {
+    const x = mk();
+    prep(x);
+    const ob = sendDone(x, 'ooo'), f1 = row(fst(x), 'u9', 'v1' + ob.suffix).flink;
+    tick(x); x.advance(3);
+    const q = row(fst(x), 'u9', 'v1' + ob.suffix);
+    return [f1.events, f1.pending, pt(q.flink), pt(q.python)];
+  };
+  eq('순서 뒤바뀜: 어느 상태에서 보내도 Flink 1초, 처리기 0초', [oooAfter(() => {}), oooAfter((x) => sendDone(x, 'sorted')), oooAfter((x) => { sendDone(x, 'late'); tick(x); })],
+     [[1, 2, [1, 0], [0, 0]], [0, 3, [1, 0], [0, 0]], [0, 3, [1, 0], [0, 0]]]);
+  // 문구: 기준 상태를 문장 앞에 밝히고, 시험이 확인한 값을 쓴다
+  const X = {};
+  ['sorted', 'file', 'ooo', 'late'].forEach((x) => { X[x] = send(mk(), x).resume().body.expect; });
+  const lacks = (t, words) => words.filter((w) => !t.includes(w));
+  eq('문구는 기준 상태로 시작한다', [X.sorted, X.file, X.late].map((t) => t.startsWith('앞서 보낸 데이터나 시계 돌리기가 5초 넘게 없을 때 보내면')).concat([X.ooo.startsWith('어느 상태에서 보내도')]), [true, true, true, true]);
+  eq('문구에 시험이 확인한 값이 들어 있다', [lacks(X.sorted, ['+397', '+400', '+440', '390초', '180초', '250초', '90초']), lacks(X.file, ['+437', '9건', '2건', '+220', '+10', '+15']),
+    lacks(X.ooo, ['+11', '+10', '1초', '0초']), lacks(X.late, ['+97', '+50', '2.3초', '40초', '90초'])], [[], [], [], []]);
+
+  // 순서 뒤바뀜
+  e = mk();
+  const o = send(e, 'ooo');
+  b = o.resume().body;
+  s = fst(e);
+  eq('순서 뒤바뀜: 0.8초 걸리고 PAUSE(+11)가 워터마크를 +8로 올려 START만 적용, PAUSE와 PLAY는 기다린다',
+     [o.cost_ms, b.sent.map((x) => [x.partition, x.event.action, x.event.ts - B]), b.pairs, s.stat, s.watermark - B, row(s, 'u9', 'v1_f1').flink.events, row(s, 'u9', 'v1_f1').flink.pending],
+     [800, [[0, 'START', 0], [0, 'PAUSE', 11], [0, 'PLAY', 10]], [{ user_id: 'u9', video_id: 'v1_f1' }], { processed: 1, timers: 1 }, 8, 1, 2]);
+  const t2 = tick(e).body; e.advance(3);
+  s = fst(e);
+  eq('시계 돌리기 뒤 Flink는 시각순으로 1초, 처리기는 PLAY(+10)를 마지막 시각보다 과거라 버려 0초',
+     [t2.ts - B, both(s, 'u9', 'v1_f1'), get(e, '/state').processor.stat.late_dropped, s.stat, s.late], [14, [[0, 0], [1, 0], 0, 0], 1, { processed: 3, timers: 2 }, []]);
+  eq('Flink의 적용 순서는 START, PLAY, PAUSE', s.recent.slice(0, 3).reverse().map((x) => [x.action, x.note, x.added]), [['START', 'start', 0], ['PLAY', 'open', 0], ['PAUSE', 'close', 1]]);
+
+  // 늦게 도착
+  e = mk();
+  const l = send(e, 'late');
+  b = l.resume().body;
+  s = fst(e);
+  eq('늦게 도착: 마지막 PAUSE만 1.5초 뒤에 간다', [l.cost_ms, b.sent.map((x) => [x.partition, x.event.action, x.event.ts - B, at(x.event.sent_at)])], [2300, [[2, 'START', 0, 0], [2, 'PLAY', 10, 0.4], [2, 'END', 100, 0.8], [2, 'PAUSE', 50, 2.3]]]);
+  eq('PAUSE(+50)는 워터마크(+97)보다 과거라 늦은 데이터이고 END(+100)는 기다린다',
+     [s.late.map((x) => [x.action, x.ts - B, x.wm - B, x.late_sec, x.why, at(x.at)]), s.stat, row(s, 'u8', 'v1_f1').flink.pending, row(s, 'u8', 'v1_f1').flink.subtask],
+     [[['PAUSE', 50, 97, 47, 'watermark', 2.3]], { processed: 2, timers: 2, late_dropped: 1 }, 1, '1']);
+  tick(e); e.advance(3);
+  s = fst(e);
+  eq('시계 돌리기 뒤 둘 다 90초 완주이고, 처리기도 그 PAUSE를 마지막 시각보다 과거라 버린다',
+     [both(s, 'u8', 'v1_f1'), get(e, '/state').processor.stat.late_dropped, s.stat], [[[90, 1], [90, 1], 0, 1], 1, { processed: 3, timers: 3, late_dropped: 1 }]);
+
+  // 시계 돌리기와 모르는 데이터
+  e = mk();
+  const t0 = tick(e);
+  eq('본 이벤트가 없으면 시계 돌리기는 409', [t0.status, t0.body.detail], [409, 'Flink가 아직 본 이벤트가 없으니 먼저 데이터를 보냅니다']);
+  const nf = send(e, 'nope');
+  eq('모르는 데이터는 404', [nf.status, nf.body.detail], [404, "모르는 데이터 nope이며 데이터 이름은 ['sorted', 'file', 'ooo', 'late'] 중 하나여야 합니다"]);
+  eq('처음 상태', (({ stat, watermark, max_ts, runs, bases, recent, late, rows, by_subtask }) => [stat, watermark, max_ts, runs, bases, recent, late, rows, by_subtask])(fst(e)),
+     [{}, null, null, 0, {}, [], [], [], { 0: { processed: 0, late_dropped: 0 }, 1: { processed: 0, late_dropped: 0 } }]);
+
+  // 하트비트. Flink 작업은 이벤트를 받을 때마다(늦은 데이터로 빠지는 것도) 그 서브태스크의 시각과 전체 시각을 fl:info 에 적고, TICK 은 작업에 닿기
+  // 전에 걸러져 적지 않는다. 상태 조회는 가상 시계로 지난 초를 소수 한 자리로 내고, 15초가 되기 전까지 살아 있다고 본다
+  const hb = (x) => (({ alive, alive_sec_ago, subtasks }) => [alive, alive_sec_ago, subtasks])(fst(x));
+  e = mk();
+  eq('하트비트: 처음 상태는 응답 없음, 지난 초 없음, 서브태스크 없음', hb(e), [false, null, {}]);
+  sendDone(e, 'sorted');
+  eq('시각순을 보낸 직후: 두 서브태스크 모두 값이 있고, 마지막 이벤트(서브태스크 0)는 방금, 서브태스크 1의 마지막(+400)은 0.4초 전', hb(e), [true, 0, { 0: 0, 1: 0.4 }]);
+  e.advance(3); tick(e); e.advance(6);
+  eq('3초 뒤의 시계 돌리기는 하트비트를 적지 않아 9초가 지나도 마지막 이벤트에서 센다', hb(e), [true, 9, { 0: 9, 1: 9.4 }]);
+  const hbSaved = copy(e);
+  e.advance(5.9);
+  eq('14.9초까지는 살아 있다', hb(e)[0], true);
+  e.advance(0.1);
+  eq('마지막 이벤트 뒤 15초가 되면 응답 없음이고 초는 계속 늘어난다', hb(e), [false, 15, { 0: 15, 1: 15.4 }]);
+  eq('저장했다 되살린 상태에서 이어진다', [hb(hbSaved), (hbSaved.advance(6), hb(hbSaved))], [[true, 9, { 0: 9, 1: 9.4 }], [false, 15, { 0: 15, 1: 15.4 }]]);
+  sendDone(e, 'ooo');
+  eq('다시 보내면 살아 있고, 순서 뒤바뀜의 키(u9|v1_f2)를 맡은 서브태스크 1만 새로 적힌다', [hb(e), S.partitionOf('u9|v1_f2', 2)], [[true, 0, { 0: 15.8, 1: 0 }], 1]);
+  e = mk();
+  sendDone(e, 'late');
+  eq('늦은 데이터로 빠진 PAUSE(+50)도 하트비트를 적고, 이벤트를 받은 서브태스크 1만 나온다', [hb(e), fst(e).stat.late_dropped], [[true, 0, { 1: 0 }], 1]);
+  const hbFresh = (() => { const x = S.create(SEED).snapshot(); x.rev = e.rev() + 1; return S.create(SEED, x); })();
+  eq('처음으로 되돌린 뒤에는 처음 상태', hb(hbFresh), [false, null, {}]);
+
+  // 실행 번호, 접미사, 시작 시각
+  e = mk();
+  sendDone(e, 'ooo');
+  const o2 = sendDone(e, 'ooo');
+  tick(e); e.advance(3);
+  s = fst(e);
+  eq('같은 데이터를 바로 두 번 보내면 접미사가 달라 시청 기록이 따로 생기고 둘 다 1초', [o2.run, o2.suffix, o2.base - B, ['v1_f1', 'v1_f2'].map((v) => both(s, 'u9', v)), s.bases],
+     [2, '_f2', 21, [[[0, 0], [1, 0], 0, 0], [[0, 0], [1, 0], 0, 0]], { _f1: B, _f2: B + 21 }]);
+  e.advance(100);
+  const o3 = sendDone(e, 'ooo');
+  eq('앞 실행이 오래전이면 시작 시각은 지금(초)', [o3.run, o3.base - B], [3, Math.floor(e.now() - 0.8) - B]);
+  eq('시작 시각은 앞 실행의 가장 큰 시각보다 뒤', o3.base > o2.base + 11, true);
+
+  // 목록의 길이
+  e = mk();
+  for (let i = 0; i < 4; i++) { sendDone(e, 'sorted'); tick(e); e.advance(6); }
+  for (let i = 0; i < 3; i++) { sendDone(e, 'file'); e.advance(6); }
+  s = fst(e);
+  const sv = e.snapshot();
+  eq('최근 적용은 50건, 늦은 데이터는 20건까지 두고 20건, 10건을 보인다', [sv.db['fl:recent'].l.length, s.recent.length, sv.db['fl:late'].l.length, s.late.length, s.stat.late_dropped], [50, 20, 20, 10, 27]);
+  eq('줄은 16개까지', [s.rows.length, s.runs, Object.keys(s.bases).length], [16, 7, 7]);
+
+  // API 상자
+  e = mk();
+  const api = () => get(e, '/state').api;
+  get(e, '/flink/sim-status');
+  eq('상태 조회는 세지 않는다', api().count, 0);
+  const rq = send(e, 'ooo');
+  eq('보내기는 끝날 때 센다', api().count, 0);
+  rq.resume(); rq.resume();
+  tick(e);
+  eq('보내기와 시계 돌리기를 한 번씩 센다', [api().count, api().by_path], [2, { '/flink/send/{name}': { n: 1, p50: null, p99: null }, '/flink/tick': { n: 1, p50: null, p99: null } }]);
+
+  // 같은 순서, 저장과 되살리기, 처음으로 되돌리기
+  const play = () => { const x = mk(); sendDone(x, 'sorted'); x.advance(3); sendDone(x, 'file'); x.advance(7); tick(x); sendDone(x, 'ooo'); sendDone(x, 'late'); tick(x); x.advance(5); return x; };
+  const p1 = play(), p2 = play();
+  eq('같은 순서로 누르면 같은 결과', [JSON.stringify(p1.snapshot()) === JSON.stringify(p2.snapshot()), JSON.stringify(fst(p1)) === JSON.stringify(fst(p2)), fst(p1).runs], [true, true, 4]);
+  const ea = mk(), ra = send(ea, 'sorted'); ea.advance(2.1);
+  const snapA = ea.snapshot(), eb = copy(ea);
+  eq('보내는 도중의 저장에는 Flink 표시가 붙은 예약이 남아 있다', [snapA.v, snapA.due.length, snapA.due.every((j) => j.fl === 1), snapA.done], [5, 10, true, []]);
+  eq('보내는 도중의 상태를 저장했다 되살리면 같다', JSON.stringify(eb.snapshot()) === JSON.stringify(snapA), true);
+  const bb = ra.resume(eb).body;
+  const ec = mk(), rc = send(ec, 'sorted'); ec.advance(2.1); const bc = rc.resume().body;
+  eq('되살린 엔진에서 끝낸 결과가 끊김 없이 끝낸 것과 같다', [JSON.stringify(eb.snapshot()) === JSON.stringify(ec.snapshot()), JSON.stringify(bb) === JSON.stringify(bc), bb.count], [true, true, 16]);
+  const p3 = copy(p1);
+  eq('다 끝난 상태도 되살리면 같다', [JSON.stringify(p3.snapshot()) === JSON.stringify(p1.snapshot()), JSON.stringify(fst(p3)) === JSON.stringify(fst(p1))], [true, true]);
+  const ed = mk(), rd = send(ed, 'sorted'), ee = mk(), rv = ee.rev();
+  const rr = rd.resume(ee);
+  eq('처음 상태의 엔진(처음으로 되돌린 것)에서 끝내면 보낸 것이 없고 아무것도 바뀌지 않는다', [rr.status, rr.body.count, rr.body.sent, ee.rev() - rv, fst(ee).runs, ee.now() - B], [200, 0, [], 0, 0, 0]);
+  const fresh = (() => { const x = S.create(SEED).snapshot(); x.rev = 9; return S.create(SEED, x); })();
+  eq('처음으로 되돌린 엔진의 Flink 쪽은 처음 상태이고 시계 돌리기는 409', [fst(fresh).runs, fst(fresh).rows, tick(fresh).status], [0, [], 409]);
+  // 다른 탭이 처음으로 되돌린 뒤 같은 가상 초에 같은 데이터를 다시 보내면 이벤트 이름까지 같다. 대역처럼 rev 를 이어 가는 처음 상태로 만든다
+  const eo = mk(), ro = send(eo, 'sorted');
+  const en = (() => { const x = S.create(SEED).snapshot(); x.rev = eo.rev() + 1; return S.create(SEED, x); })();
+  const rn = send(en, 'sorted');
+  const firstId = (x) => x.snapshot().parts[3].log[0][1].event_id;
+  eq('되돌린 뒤 같은 초에 다시 보내면 첫 이벤트의 이름이 같다', firstId(en), firstId(eo));
+  const bn = rn.resume().body, bo = ro.resume(en).body;
+  eq('되돌리기 전 요청은 새 실행의 이벤트를 제 것으로 찾지 않고 세지 않는다', [bn.count, bo.count, bo.sent, get(en, '/state').api.by_path['/flink/send/{name}'].n], [16, 0, [], 1]);
+
+  // 되살릴 때의 검사
+  const fl = sv.fl;
+  const bad = [null, Object.assign({}, fl, { op: 1.5 }), Object.assign({}, fl, { parts: fl.parts.slice(1) }), Object.assign({}, fl, { parts: [[1, null]].concat(fl.parts.slice(1)) }),
+    Object.assign({}, fl, { keys: { 'a|b': { s: null, q: [{}], t: [] } } }), Object.assign({}, fl, { keys: { 'a|b': { s: null, q: [], t: [2, 1] } } }),
+    Object.assign({}, fl, { keys: { 'a|b': { s: { playtime_sec: 'x' }, q: [], t: [] } } }), Object.assign({}, fl, { extra: 1 }),
+    Object.assign({}, fl, { src: [null] }), Object.assign({}, fl, { src: [1.5, null] }), Object.assign({}, fl, { ids: [0] }), Object.assign({}, fl, { ids: [sv.rev + 1] }),
+    Object.assign({}, fl, { ids: [5, 3] }), Object.assign({}, fl, { ids: Array.from({ length: 21 }, (_, i) => i + 1) })];
+  eq('Flink 상태가 어긋난 저장은 버리고 처음 상태', bad.map((x) => S.create(SEED, Object.assign({}, sv, { fl: x })).rev()), bad.map(() => 0));
+  eq('Flink 표시가 1이 아닌 예약은 버린다', S.create(SEED, Object.assign({}, snapA, { due: snapA.due.map((j) => Object.assign({}, j, { fl: 2 })) })).rev(), 0);
+  eq('옛 저장 형식(4)은 버린다', S.create(SEED, Object.assign({}, snapA, { v: 4 })).rev(), 0);
+
+  // 화면 코드의 Flink 시뮬레이션을 DOM 대신 요소 흉내로 돌린다. 데이터를 고르고 「모두」와 「스트림 끝」을 누른 뒤 그린 글자를 읽는다
+  const vm = require('vm');
+  const UI = fs.readFileSync(require('path').join(__dirname, '..', 'js', 'lab-pipeline-ui.js'), 'utf8');
+  const from = UI.indexOf('(function flinkSim() {'), to = UI.indexOf('// ── 진짜 Flink', from);
+  eq('화면 코드에서 Flink 시뮬레이션 조각의 앞뒤 표지를 찾는다', [from >= 0, to > from], [true, true]);
+  if (from >= 0 && to > from) {
+    const els = {};
+    const el = (id) => (els[id] = els[id] || { value: 'sorted', textContent: '', innerHTML: '', on: {}, addEventListener(t, f) { this.on[t] = f; } });
+    vm.runInNewContext(UI.slice(from, to), { $: el, esc: (x) => String(x) });
+    const uiRun = (name) => {
+      el('#fs-data').value = name;
+      el('#fs-data').on.change();
+      const events = [...el('#fs-in').innerHTML.matchAll(/<span>p(\d+) #\d+<\/span><span>(\S+) (\S+)<\/span><span>(\w+)<\/span><span>\+(\d+)<\/span>/g)].map((m) => [+m[1], m[2], m[3], m[4], +m[5]]);
+      el('#fs-all').on.click();
+      el('#fs-end').on.click();
+      const state = {};
+      for (const m of el('#fs-state').innerHTML.matchAll(/<tr><td><code>([^<]+)<\/code><\/td><td class="num">(\d+)<\/td><td class="num">(\d+)<\/td>/g)) state[m[1]] = [+m[2], +m[3]];
+      return { events: events, state: state, late: +/늦음 (\d+)건/.exec(el('#fs-pos').textContent)[1] };
+    };
+    // 엔진 쪽은 보낸 이벤트와, 시계 돌리기 뒤에 Flink가 적용한 것이 있는 시청 기록의 값과 늦은 데이터 수다. 영상 이름의 접미사는 뗀다
+    const engRun = (x, body) => {
+      tick(x); x.advance(3);
+      const st = fst(x), state = {}, mine = st.rows.filter((q) => q.video_id.endsWith(body.suffix));
+      mine.filter((q) => q.flink.events).sort((p, q) => (p.user_id + p.video_id < q.user_id + q.video_id ? -1 : 1)).forEach((q) => { state[q.user_id + '|' + q.video_id.slice(0, -body.suffix.length)] = pt(q.flink); });
+      return {
+        events: body.sent.map((m) => [m.partition, m.event.user_id, m.event.video_id.slice(0, -body.suffix.length), m.event.action, m.event.ts - body.base]),
+        state: state, late: mine.reduce((a, q) => a + q.flink.late, 0),
+      };
+    };
+    const firstSeen = (ps) => { const m = new Map(); return ps.map((p) => (m.has(p) || m.set(p, m.size), m.get(p))); };
+    const sortKeys = (o) => Object.keys(o).sort().reduce((a, k) => (a[k] = o[k], a), {});
+    const UIR = {};
+    ['sorted', 'file', 'ooo', 'late'].forEach((name) => {
+      const x = mk(), ui = uiRun(name), en = engRun(x, sendDone(x, name));
+      UIR[name] = { ui: ui, en: en };
+      eq(`${name}: 엔진의 데이터가 화면 시뮬레이션의 데이터와 같다(사용자, 영상, action, 시작에서 지난 초, 도착 순서)`, en.events.map((x) => x.slice(1)), ui.events.map((x) => x.slice(1)));
+      eq(`${name}: 파티션이 나뉘는 모양도 같다`, firstSeen(en.events.map((x) => x[0])), firstSeen(ui.events.map((x) => x[0])));
+    });
+    eq('시각순과 파일 순서는 파티션 번호까지 같다', ['sorted', 'file'].map((n) => UIR[n].en.events.map((x) => x[0]).join('') === UIR[n].ui.events.map((x) => x[0]).join('')), [true, true]);
+    ['sorted', 'ooo', 'late'].forEach((name) => {
+      eq(`${name}: 시청 기록별 재생 시간과 완주, 늦은 데이터 수가 화면 시뮬레이션과 같다`, [sortKeys(UIR[name].en.state), UIR[name].en.late], [sortKeys(UIR[name].ui.state), UIR[name].ui.late]);
+    });
+    eq('file: 화면 시뮬레이션은 2건만 늦고 a3 c2가 0초 완주다', [UIR.file.ui.state, UIR.file.ui.late], [{ 'a1|c1': [390, 1], 'a2|c1': [180, 0], 'a3|c2': [0, 1], 'a2|c2': [90, 1] }, 2]);
+    eq('file: 엔진은 처음 상태(p1이 조용함)에서 p1의 9건이 늦고 a1 c1만 남는다', [UIR.file.en.state, UIR.file.en.late], [{ 'a1|c1': [390, 1] }, 9]);
+    const ef = mk(); sendDone(ef, 'sorted'); const fb = sendDone(ef, 'file'); const ens = engRun(ef, fb);
+    eq('file: 시각순 바로 뒤라 p1이 계산에 남아 있으면 엔진도 화면 시뮬레이션과 같다', [sortKeys(ens.state), ens.late], [sortKeys(UIR.file.ui.state), UIR.file.ui.late]);
+  }
+}
+
 console.log('경로 표');
 {
   const e = mk(), fill = (p) => p.replace(/\{[a-z]+\}/g, 'x');
@@ -1309,6 +1669,7 @@ console.log('경로 표');
   eq('표의 경로는 모두 답한다', S.ROUTES.filter(([m, p]) => e.handle(m, fill(p), {}, m === 'POST' ? {} : null) === null), []);
   eq('표에 없는 경로는 null', e.handle('GET', '/no/such/route', {}, null), null);
   eq('kind는 sim 아니면 blog', S.ROUTES.every((r) => r[2] === 'sim' || r[2] === 'blog'), true);
+  eq('Flink 경로 3개', S.ROUTES.filter(([, p]) => p.startsWith('/flink/')).map((x) => x.join(' ')), ['POST /flink/send/{x} sim', 'POST /flink/tick sim', 'GET /flink/sim-status blog']);
 }
 
 const allPass = fail === 0;

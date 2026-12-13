@@ -1,0 +1,414 @@
+<!DOCTYPE html>
+<html lang="ko" data-theme="light" data-lab="pipeline" data-lab-page="batch">
+
+<head><script>(function(){try{var d=document.documentElement,t=localStorage.getItem('theme')||'light';d.setAttribute('data-theme',t);}catch(e){}if(location.search.indexOf('embed=1')>-1)document.documentElement.classList.add('is-embed');})();</script>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>배치 파이프라인 — 파이프라인 랩 — Ad Tech Blog</title>
+  <meta name="description" content="하루 한 번 도는 배치가 Kafka의 이벤트를 레이크에 날짜별로 저장하고 피처와 학습 데이터를 만든 뒤 스트림이 Redis에 쓴 값과 비교하는 4단계를 따라갑니다.">
+  <link rel="icon" type="image/svg+xml" href="favicon.svg">
+  <link rel="stylesheet" href="css/style.css">
+  <link rel="stylesheet" href="css/lab-shell.css">
+  <link rel="stylesheet" href="css/lab-pipeline.css">
+<style>
+/* 블로그 판: 좁은 화면에서 긴 글이 든 칸이 너무 좁아지지 않게 한다 */
+@media (max-width:700px){.lab-doc #b-parts td,.lab-doc #b-parts th{white-space:nowrap}.lab-doc .ins-out td.why{min-width:240px}}
+</style>
+</head>
+
+<body>
+  <header>
+    <nav>
+      <a href="index.html" class="logo">AdTech Blog</a>
+      <div class="nav-content">
+        <div class="nav-actions">
+          <a href="posts-browse.html" class="btn-demo">Posts</a>
+          <a href="topics.html" class="btn-demo">주제별</a>
+          <a href="ecosystem.html" class="btn-demo">Ecosystem</a>
+          <a href="demos.html" class="btn-demo">데모</a>
+          <a href="ml-track.html" class="btn-demo btn-ml">▸ ML 트랙</a>
+          <a href="labs.html" class="btn-demo btn-ml btn-demo-active">▸ 랩</a>
+          <button id="theme-toggle" class="theme-toggle" aria-label="테마 선택"></button>
+        </div>
+      </div>
+    </nav>
+  </header>
+  <div id="lab-strip"></div>
+
+  <main class="lab-doc wrap plain">
+
+  <section class="panel hero" id="sec-batch">
+    <h2>배치 파이프라인 <span class="no">하루 한 번 도는 오프라인 작업. Airflow와 Spark의 역할</span></h2>
+    <p class="say lead"><b>추천 서비스는 같은 시청 이벤트로 모델의 입력값인 피처(feature)를 두 번 계산하며, 이벤트를 몇 초 안에 반영하는 스트림 처리기와 하루에 한 번 도는 배치(batch)가 그 계산을 하나씩 맡습니다.</b> 스트림 처리기는 이벤트가 올 때마다 Redis의 값을 고치지만 늦게 도착한 이벤트는 버리고 키마다 지금의 누적값 하나만 남기므로, 늦은 이벤트까지 넣은 정확한 값과 학습에 쓸 시각별 이력은 그 날짜의 이벤트를 한꺼번에 다시 읽는 배치가 만듭니다. 실무에서는 새벽에 어제 하루 치 로그로 배치를 돌린 뒤 그 결과로 모델을 다시 학습합니다.</p>
+    <p>이 페이지에서 돌리는 4단계가 아래 상자 4개에 하나씩 나옵니다. 첫 단계 <code>extract</code>는 Kafka의 이벤트를 레이크(data lake)에 날짜별 Parquet 파일로 저장합니다. 여기서 레이크는 원본 이벤트와 가공한 테이블을 파일로 몇 년씩 보관하는 저장소이고 Parquet은 데이터를 열 단위로 압축해 저장하는 파일 형식입니다. 다음 단계 <code>features</code>는 스트림 처리기와 같은 규칙 파일로, 사용자 한 명이 영상 하나를 본 기록인 시청 기록마다 재생 시간과 완주 여부를 계산합니다.</p>
+    <p>세 번째 단계 <code>trainset</code>은 그 값으로 학습 데이터를 만들면서 행마다 모델이 맞힐 정답인 레이블(label)이 생긴 시각 전의 값만 피처로 붙이는 point-in-time 조인을 씁니다. 이 랩에서는 그 영상을 끝까지 봤는지(completed)가 레이블입니다. 마지막 단계 <code>compare</code>에서는 시청 기록마다 배치가 계산한 값과 스트림이 Redis에 쓴 값을 비교합니다.</p>
+    <p>실무에서는 작업의 순서와 실행 일정을 워크플로 스케줄러 Airflow가 관리하고 큰 데이터를 여러 서버에 나눠 SQL로 처리하는 일은 분산 처리 엔진 Spark가 맡습니다. 이 랩은 데이터가 몇천 건뿐이라 작은 실행기 <code>cp-batch</code>가 Airflow 역할을 하고, 한 프로세스 안에서 Parquet 파일에 바로 SQL을 실행하는 분석용 데이터베이스인 DuckDB가 Spark 역할을 맡습니다.</p>
+    <ol class="howto">
+      <li><b>데이터 준비</b> 이 페이지의 단추는 원본 랩에서 기록한 날(2026-12-13)의 이벤트 100건으로 그 날짜를 돌린 응답이라 날짜 칸에서는 그 날짜만 고를 수 있습니다. <span class="see">원본 랩에서는 Kafka에 이벤트가 없다면 <a href="lab-pipeline-experiments.html#sec-exp">실험 페이지</a>에서 1번 「예제 전송」과 5번 「1000건 한꺼번에 전송」을 먼저 실행해 둡니다. 5번은 이벤트 시각을 1시간 전부터 늘려 가며 만들기 때문에 내일 날짜, 때로는 모레 날짜까지 생깁니다. 새로 생긴 날짜는 extract가 날짜별 건수를 세어 두므로 한 번 실행하고 나면 날짜 칸에 「(Kafka 100건)」처럼 나옵니다.</span></li>
+      <li><b>이 날짜 돌리기</b> 고른 날짜 하나로 파이프라인을 처음부터 끝까지 차례로 실행하는데, 원본 랩에서는 이벤트가 1,628건인 10월 29일도 2초 안에 끝납니다. <span class="see">상자 4개에 단계마다 성공 여부와 건수가 나오고 그 아래 로그 상자에는 진행 기록이 쌓입니다. 아래에 있는 배치 대 스트림 표와 point-in-time 조인 표도 이 날짜의 결과로 바뀝니다.</span></li>
+      <li><b>한 번 더 돌리기</b> 실패한 배치를 다시 돌려도 데이터가 두 배로 늘지 않는지 확인하려고 같은 날짜를 한 번 더 실행합니다. <span class="see">배치는 그 날짜 폴더를 비운 뒤 다시 쓰기 때문에 상자의 건수가 처음과 같게 나옵니다. 이처럼 몇 번을 실행해도 결과가 같은 성질을 멱등성(idempotency)이라고 하며 이렇게 쓰는 방식은 멱등 쓰기라고 부릅니다.</span></li>
+      <li><b>날짜 범위 다시 돌리기</b> 시작 날짜에서 끝 날짜까지 하루씩 차례대로 다시 실행합니다. <span class="see">로그에는 날짜마다 시작부터 compare까지의 줄이 순서대로 나옵니다. 장애로 빠진 날을 채우거나 계산 규칙을 고친 뒤 지난 날짜를 다시 계산하는 이런 작업을 백필(backfill)이라고 합니다. Airflow에서 빠진 날짜를 차례로 돌려 채우는 일은 catchup 설정이 맡습니다.</span></li>
+    </ol>
+    <p class="goal"><b>학습 목표</b> 배치와 스트림이 같은 규칙 파일을 쓰면서도 다른 값을 내는 이유를 설명할 수 있고, 같은 날짜를 두 번 돌려도 결과가 같아야 하는 이유(멱등 쓰기와 백필)와 학습 데이터에는 레이블 시각 전의 값만 붙여야 하는 이유(point-in-time 조인)도 말할 수 있습니다.</p>
+    <details class="more why" open><summary>설명 — 배치와 스트림, 멱등 쓰기, 레이크</summary><div><ul>
+      <li><b>스트림이 늦은 이벤트를 버리는 이유</b>: 스트림 처리기는 받은 이벤트를 짧게(이 랩은 2초) 모아 시각순으로 정렬한 다음 곧바로 적용합니다. 이미 더 뒤 시각까지 계산해 둔 상태에 과거 이벤트를 거꾸로 적용하면 상태가 깨지므로 그보다 늦게 온 이벤트는 버리거나 따로 둡니다(4번 실험). 이런 늦은 이벤트는 실무에서 지하철처럼 연결이 끊긴 곳에서 휴대폰이 쌓아 둔 이벤트를 나중에 한꺼번에 보낼 때 생깁니다.</li>
+      <li><b>배치가 기준 값이 되는 이유</b>: 배치는 하루 치 이벤트를 모아 이벤트 시각순으로 정렬한 뒤 처음부터 계산하므로 늦게 온 이벤트도 원래 시각의 자리에 들어가고, 그 결과 같은 규칙 파일을 쓰더라도 배치와 스트림의 값이 다를 수 있습니다. 실무에서는 이 배치 결과를 기준 값으로 삼고 스트림에는 몇 초 안에 반영하는 신선도를 맡깁니다.</li>
+      <li><b>멱등 쓰기</b>: 실패한 날을 다시 돌리는 일도, 계산 규칙을 고친 뒤 지난 한 달 치를 다시 돌리는 일도 흔하기 때문에 같은 날짜를 두 번 돌렸을 때 결과가 같아야 합니다. 그래서 배치는 날짜마다 폴더(<code>dt=2026-10-30</code>)를 따로 두고 실행할 때마다 그 폴더를 전부 비운 뒤 다시 쓰는데, 이 날짜 폴더 하나를 파티션(partition)이라고 합니다. 이렇게 멱등 쓰기를 해 두면 실패한 날짜나 규칙이 바뀐 지난 날짜를 몇 번이고 다시 돌리는 백필을 해도 안전합니다. 다만 extract와 impressions 단계는 레이크가 아닌 Kafka를 다시 읽고 Kafka는 7일이 지난 메시지를 지웁니다. 이 때문에 두 단계는 다시 읽은 줄이 그 날짜 파티션에 이미 있는 줄보다 적으면 덮어쓰지 않고 그대로 두며, 뒤 단계는 그렇게 남겨 둔 파티션에서 같은 값을 다시 계산합니다.</li>
+      <li><b>덧붙이기와 비교</b>: 기존 파일 뒤에 덧붙이는 방식(append)으로 썼다면 다시 돌릴 때마다 같은 행이 한 벌씩 늘어나므로, 10월 29일을 두 번 돌리면 feat_user_video가 242건이 아닌 484건이 되어 같은 시청 기록을 두 번 세게 됩니다. Spark SQL에서 이 랩의 멱등 쓰기에 해당하는 구문은 파티션을 덮어쓰는 <code>INSERT OVERWRITE</code>입니다.</li>
+      <li><b>레이크에 오래 두는 이유</b>: Kafka는 디스크 비용 때문에 메시지를 짧게 보관하며 기본 설정에서는 7일이 지난 메시지를 지우는데, 학습에는 몇 달 치 이력이 필요하므로 배치가 날마다 이벤트를 레이크로 옮겨 오래 보관합니다. 레이크는 실무에서는 S3나 GCS 같은 오브젝트 스토리지이고 이 랩에서는 볼륨 <code>lake</code>입니다.</li>
+      <li><b>Parquet을 쓰는 이유</b>: Parquet은 데이터를 행이 아닌 열 단위로 묶어 압축하므로 <code>action</code> 열만 읽는 질의는 다른 열을 디스크에서 읽을 필요가 없어 빠르게 끝납니다. 분석 질의는 보통 열 몇 개만 다루기 때문에 레이크에서는 Parquet을 표준 파일 형식으로 널리 사용합니다.</li>
+      <li><b>실무의 Airflow와 Spark</b>: 운영 환경에서는 Airflow가 새벽 3시 같은 정해진 시각에 이 파이프라인을 돌리고 한 단계가 실패하면 다음 단계를 멈춘 뒤 알림을 보냅니다. 큰 서비스의 하루 로그는 서버 한 대에 들어가지 않아 Spark가 여러 서버에 나눠 처리하지만, 이 랩의 데이터는 몇천 건이라 DuckDB 한 프로세스가 2초 안에 끝냅니다. DuckDB의 SQL 문법은 Spark SQL과 거의 같습니다.</li>
+    </ul></div></details>
+
+    <div class="ctl b-ctl">
+      <label class="lbl">날짜 <select class="inp" id="b-dt"></select></label>
+      <button class="btn" id="b-run">이 날짜 돌리기</button>
+      <button class="btn" id="b-again">한 번 더 돌리기 (같은 결과인지)</button>
+      <span class="node-s" id="b-state">아직 돌린 적 없음</span>
+    </div>
+    <div class="ctl b-ctl">
+      <label class="lbl">백필 <input class="inp b-date" id="b-start" type="date"> 부터 <input class="inp b-date" id="b-end" type="date"> 까지</label>
+      <button class="btn" id="b-backfill">날짜 범위 다시 돌리기</button>
+      <span class="node-s">빠지거나 규칙이 바뀐 날짜를 하루씩 다시 실행. Airflow의 catchup과 같은 일</span>
+    </div>
+
+    <div class="mflow bdag">
+      <div class="node" id="b-node-extract">
+        <div class="node-t">extract <span class="node-s">Kafka 토픽 전체에서 그 날짜의 이벤트만 Parquet로</span></div>
+        <div class="kv row small" id="b-st-extract"><span>안 돌림</span></div>
+      </div>
+      <svg class="arrow" viewBox="0 0 70 60" aria-hidden="true"><path class="ar" d="M4 30 H58"/><polygon class="ah" points="58,24 68,30 58,36"/></svg>
+      <div class="node" id="b-node-features">
+        <div class="node-t">features <span class="node-s">시청 기록별 값은 규칙 파일로, 영상별 통계는 SQL로</span></div>
+        <div class="kv row small" id="b-st-features"><span>안 돌림</span></div>
+      </div>
+      <svg class="arrow" viewBox="0 0 70 60" aria-hidden="true"><path class="ar" d="M4 30 H58"/><polygon class="ah" points="58,24 68,30 58,36"/></svg>
+      <div class="node" id="b-node-trainset">
+        <div class="node-t">trainset <span class="node-s">point-in-time 조인. 레이블 시각 전의 값만</span></div>
+        <div class="kv row small" id="b-st-trainset"><span>안 돌림</span></div>
+      </div>
+      <svg class="arrow" viewBox="0 0 70 60" aria-hidden="true"><path class="ar" d="M4 30 H58"/><polygon class="ah" points="58,24 68,30 58,36"/></svg>
+      <div class="node" id="b-node-compare">
+        <div class="node-t">compare <span class="node-s">배치 값과 스트림(Redis) 값 비교</span></div>
+        <div class="kv row small" id="b-st-compare"><span>안 돌림</span></div>
+      </div>
+    </div>
+    <div class="node-notes one" aria-label="상자별 설명">
+      <div class="nn" data-node="b-node-extract">
+        <div class="nn-t">1단계 extract — Kafka의 원본 이벤트를 레이크로</div>
+        <p class="hint"><b>하는 일</b>: Kafka 토픽 play_events를 처음부터 끝까지 읽어 이벤트 시각(ts)을 서울 시각으로 따진 날짜가 고른 날짜인 이벤트만 <code>/lake/play_events/dt=…/part-00000.parquet</code>에 씁니다. 읽은 위치를 Kafka에 기록(커밋)하지 않기 때문에 스트림 처리기가 읽던 위치는 그대로 남습니다.</p>
+        <p class="hint"><b>실무에서는</b>: Kafka와 외부 저장소 사이에서 데이터를 옮기는 도구인 Kafka Connect의 S3 싱크 커넥터가 이벤트를 계속 받아 레이크에 저장합니다. 원본 로그는 나중에 다시 계산할 수 있도록 받은 그대로 두기 때문에 같은 event_id가 여러 번 들어 있어도 이 단계에서는 지우지 않습니다.</p>
+        <p class="hint"><b>결과 읽는 법</b>: 「Kafka 전체」는 토픽에서 읽은 재생 이벤트 수이고 「이 날짜」는 그중 고른 날짜에 일어난 이벤트 수로, 원본 랩에서 10월 29일을 돌리면 1,628건이고 이 페이지에 기록한 12월 13일은 100건입니다. 「중복 event_id」는 같은 event_id로 한 번 더 들어온 이벤트의 수이며 끝에 붙은 크기는 이 날짜 Parquet 파일의 크기입니다.</p>
+      </div>
+      <div class="nn" data-node="b-node-features">
+        <div class="nn-t">2단계 features — 시청 기록별 값과 영상별 통계</div>
+        <p class="hint"><b>중복 제거</b>: 앱이나 수집 서버가 전송을 다시 시도하면 같은 이벤트가 두 번 들어올 수 있어서 event_id가 같은 이벤트가 여럿일 때는 Kafka에 먼저 들어온 하나만 남깁니다. 스트림 처리기는 같은 일을 키가 없을 때만 값을 쓰는 명령인 Redis의 SET NX로 처리하므로 처음 본 event_id만 통과합니다.</p>
+        <p class="hint"><b>시청 기록별 값</b>: 남은 이벤트를 시각순으로 정렬해 <code>aggregate.py</code>에 넣고 시청 기록마다 재생 시간과 완주 여부를 계산하는데, <code>aggregate.py</code>는 처리기와 Flink가 쓰는 바로 그 규칙 파일입니다. 두 경로의 규칙이 달라지지 않으려면 같은 파일을 불러야 하므로 배치도 이 규칙을 SQL로 다시 쓰지 않고 이 파일을 부릅니다. 「START가 오면 열린 PLAY를 버린다」처럼 이벤트 순서를 따라가는 규칙은 SQL로 옮기기도 어렵습니다.</p>
+        <p class="hint"><b>영상별 통계</b>: 영상마다 구하는 고유 시청자 수, 총 재생 시간, 평균 재생 시간, 완주율은 모아서 세는 값이라 SQL 질의 하나(GROUP BY)로 짧게 구해 feat_video에 씁니다.</p>
+        <p class="hint"><b>결과 읽는 법</b>: 「중복 거름」은 이 단계에서 지운 중복 이벤트의 수이고 그 뒤에 나오는 두 값은 만든 시청 기록 수와 영상 수입니다. 원본 랩에서 10월 29일을 돌리면 시청 기록 242건과 영상 23편이, 이 페이지에 기록한 12월 13일은 시청 기록 22건과 영상 10편이 나옵니다.</p>
+      </div>
+      <div class="nn" data-node="b-node-trainset">
+        <div class="nn-t">3단계 trainset — point-in-time 조인으로 만든 학습 데이터</div>
+        <p class="hint"><b>하는 일</b>: 고른 날짜의 시청 기록 한 건이 학습 데이터 한 행이 되고 그 기록의 완주 여부(completed)가 레이블이 됩니다. 피처 6개(사용자 쪽 3개, 영상 쪽 3개)는 레이크의 모든 날짜를 대상으로 계산하되 그 행의 레이블 시각, 즉 그날 그 시청 기록의 마지막 이벤트 시각 전에 끝난 기록만 셉니다. 이렇게 센 값은 asof 열에 적습니다.</p>
+        <p class="hint"><b>비교용 now 열</b>: 같은 피처를 시각과 상관없이 레이크의 기록 전부로 센 값도 now 열에 함께 적어 두지만 학습에는 쓰지 않습니다. asof와 now가 다른 행은 point-in-time 조인을 빼먹었을 때 데이터 leakage, 즉 학습 데이터에 레이블 뒤에야 알 수 있는 정보가 섞이는 문제가 생기는 행입니다.</p>
+        <p class="hint"><b>결과 읽는 법</b>: 「행」은 이 날짜의 학습 데이터 행 수이고, 「leakage 행」은 사용자가 본 다른 영상 수나 영상을 본 다른 시청자 수가 asof와 now에서 달라지는 행의 수로 원본 랩에서 10월 29일을 돌리면 242행 중 239행, 이 페이지에 기록한 12월 13일은 22행 중 3행입니다. 학습(cp-trainer)은 모든 날짜의 trainset 파티션을 합친 뒤 asof 열만 읽습니다.</p>
+      </div>
+      <div class="nn" data-node="b-node-compare">
+        <div class="nn-t">4단계 compare — 배치 값과 스트림 값 비교</div>
+        <p class="hint"><b>하는 일</b>: 같은 시청 기록을 배치 파티션과 Redis의 <code>feat:</code> 키에서 각각 읽어 재생 시간과 완주 여부를 나란히 놓고, 값이 다르면 늦게 도착한 이벤트, 여러 날짜에 걸친 시청, Redis에 아직 없는 기록의 3가지 가운데 어느 이유인지 적습니다. compare는 이 결과를 레이크에 파티션으로 남기지 않습니다.</p>
+        <p class="hint"><b>실무에서는</b>: 두 경로의 값을 서로 비교한 뒤 그 차이를 모두 설명할 수 있는지 확인하는 이 작업을 reconciliation이라고 부릅니다.</p>
+        <p class="hint"><b>결과 읽는 법</b>: 첫 값은 비교한 시청 기록 수이고 그 뒤로 같음, 배치가 더 큼, 스트림이 더 큼, 스트림에 없음의 건수가 차례로 이어집니다. 원본 랩에서 10월 29일을 돌렸을 때는 242건 중 117건이 같았으며(이 페이지에 기록한 12월 13일은 22건 중 5건) 나머지 125건이 다른 이유는 아래 배치 대 스트림 절에서 다룹니다.</p>
+        <p class="hint">원본 랩에서 상자에 나온 건수는 실행할 때 계산해 실행 기록에 남긴 값인 반면 아래 배치 대 스트림 표는 화면을 열 때마다 다시 계산하므로, 그사이 Redis 값이 바뀌었다면 두 숫자가 다를 수 있습니다.</p>
+      </div>
+    </div>
+    <pre class="raw tall mlog" id="b-log">아직 돌린 적 없음</pre>
+    <p class="hint">상자에는 없지만 로그에는 impressions와 model_eval 단계도 나옵니다. impressions는 추천 서버가 누구에게 어떤 영상을 어떤 점수로 보여 줬는지 남긴 노출 로그를 레이크에 저장하고 model_eval은 그 노출 로그에 재생 이벤트를 붙여 모델 버전별 재생률을 셉니다. 이 두 단계는 모델 API 스펙 페이지의 추천 서버 역할 절에서 다룹니다.</p>
+    <p class="hint">배치는 한 단계가 실패하면 그 뒤 단계를 실행하지 않고 로그에 「여기서 멈춤」을 남기며 Airflow 역시 앞 태스크가 실패하면 다음 태스크를 돌리지 않습니다.</p>
+  </section>
+
+  <section class="panel" id="sec-lake">
+    <h2>레이크 파티션 <span class="no">볼륨 lake 안의 날짜별 Parquet 폴더. Kafka 파티션과 다른 개념</span></h2>
+    <p class="say lead"><b>레이크는 테이블마다 <code>dt=날짜</code> 폴더를 두고 그 안에 Parquet 파일을 저장하므로 배치는 날짜 하나만 골라 다시 쓸 수 있습니다.</b> 질의 역시 필요한 날짜의 폴더만 읽기 때문에 데이터가 몇 년 치로 쌓여도 다루기 쉽습니다. Kafka에도 파티션이 있지만 토픽의 메시지를 키의 해시로 나눠 담는 단위라서 이름만 같을 뿐 레이크의 파티션과는 다른 개념입니다.</p>
+    <p>아래 표에는 지금 레이크에 있는 파티션이 데이터셋과 날짜별로 전부 나오며 데이터셋은 8개입니다. 이 가운데 play_events, feat_user_video, feat_video, trainset은 이 페이지의 앞 3단계(extract, features, trainset)가 쓰고 impressions와 model_eval은 로그에만 보이는 두 단계가 씁니다. 나머지 catalog는 작업 사슬 끝에 덧붙는 카탈로그 스냅숏 단계가, ctr_trainset은 피처와 학습 데이터 페이지의 「두 로그 붙이기」 단추가 씁니다. 표의 「행」은 그 파티션의 Parquet 파일에 든 행 수이고 「마지막 쓴 때」는 그 파티션을 마지막으로 다시 쓴 시각입니다.</p>
+    <p>배치는 실행할 때마다 그 날짜 폴더를 비우고 Parquet 파일을 다시 쓴 다음 빈 파일 <code>_SUCCESS</code>를 두는데, <code>_SUCCESS</code>는 쓰기가 끝났다는 표시로 Hadoop에서 시작된 관례입니다. 쓰는 도중인 폴더를 읽으면 행이 빠진 데이터로 학습하게 되므로 실무의 학습 작업과 질의 엔진은 이 파일이 있는 폴더만 다 쓴 데이터로 인정합니다.</p>
+    <p class="hint">이 랩의 학습은 <code>_SUCCESS</code>를 확인하지 않고 파티션 파일을 곧바로 읽기 때문에 표의 _SUCCESS 칸은 사람이 확인하는 용도입니다. 같은 표는 원본 랩의 터미널에서 <code>scripts/batch.sh partitions</code>로, 레이크의 파일 목록은 <code>scripts/batch.sh ls</code>로 봅니다.</p>
+    <div class="tw ins-out" id="b-parts">읽는 중...</div>
+    <h3>예시 — 레이크에 저장된 유진(f39)의 10월 29일 기록</h3>
+    <p>배치는 Kafka에 도착한 시각이 아니라 이벤트에 적힌 발생 시각(ts)의 날짜로 파티션을 정하는데, 사용자 유진(f39)이 영상 SNL(m09)을 본 이벤트 5건은 모두 10월 29일에 일어났으므로 <code>dt=2026-10-29</code> 폴더로 들어갑니다. 아래 표처럼 같은 날짜 폴더의 데이터셋 3개에 유진의 기록이 들어 있으며, 단계를 하나 지날 때마다 유진의 이벤트 25건이 시청 기록 4건으로, 다시 학습 데이터 4행으로 바뀝니다.</p>
+    <div class="tw"><table class="read wrap1"><thead><tr><th>데이터셋</th><th>폴더</th><th>유진(f39)의 기록<span class="qf-sub">10월 29일 전체 중</span></th></tr></thead><tbody><tr><td>play_events<span class="qf-sub">원본 이벤트</span></td><td><code>/lake/play_events/dt=2026-10-29/</code></td><td>이벤트 1,628건 중 25건<span class="qf-sub">SNL(m09) 이벤트 5건 포함</span></td></tr><tr><td>feat_user_video<span class="qf-sub">시청 기록별 재생 시간과 완주 여부</span></td><td><code>/lake/feat_user_video/dt=2026-10-29/</code></td><td>시청 기록 242건 중 4건<span class="qf-sub">m05 726초 완주, m04 1,711초 완주, SNL 346초 완주 안 함, m01 321초 완주 안 함</span></td></tr><tr><td>trainset<span class="qf-sub">학습 데이터</span></td><td><code>/lake/trainset/dt=2026-10-29/</code></td><td>242행 중 4행<span class="qf-sub">레이블은 m05 1, m04 1, SNL 0, m01 0</span></td></tr></tbody></table></div>
+  </section>
+
+  <section class="panel" id="sec-cmp">
+    <h2>배치 대 스트림 <span class="no">같은 시청 기록을 같은 규칙으로 계산한 두 값</span></h2>
+    <p class="say lead"><b>배치와 스트림은 같은 규칙 파일을 쓰더라도 넣는 이벤트의 범위와 순서가 서로 달라서 값이 다르게 나올 수 있습니다.</b> 학습은 배치가 만든 레이크 값을 읽고 서빙은 스트림이 쓴 Redis 값을 읽기 때문에, 설명할 수 없는 차이가 남으면 같은 피처가 학습 때와 서빙 때 다른 값으로 들어가는 학습-서빙 불일치(training-serving skew)가 생깁니다. 그래서 실무에서는 두 값을 시청 기록 단위로 날마다 비교해 그 차이를 모두 설명할 수 있는지 확인합니다.</p>
+    <p>아래 표는 위에서 고른 날짜의 시청 기록마다 그 날짜 파티션만으로 계산한 배치 값과 처리기가 켜진 뒤 모든 날짜를 이어서 누적한 스트림(Redis) 값을 나란히 보여 줍니다. 값이 다른 행이 위쪽에 오고 왜 다른지는 맨 오른쪽 이유 칸에 나옵니다.</p>
+    <div class="tw"><table class="read wrap1"><thead><tr><th>이유 칸</th><th>원인</th><th>10월 29일<span class="qf-sub">시청 기록 242건 중</span></th></tr></thead><tbody><tr><td>같음</td><td>재생 시간과 완주 여부가 둘 다 같습니다</td><td>117건</td></tr><tr><td>배치가 더 큼</td><td>스트림은 늦게 도착한 이벤트를 버렸지만(4번 실험) 배치는 시각순으로 정렬해 그 이벤트까지 셉니다</td><td>28건</td></tr><tr><td>스트림이 더 큼</td><td>여러 날짜에 걸쳐 본 시청 기록으로, 스트림은 모든 날짜를 이어서 누적하지만 배치는 고른 날짜만 셉니다</td><td>97건</td></tr><tr><td>스트림에 없음</td><td>처리기가 아직 그 이벤트를 읽지 않았다는 뜻이며 Redis의 집계를 지우고 처음부터 다시 읽는 도중에도 이렇게 나옵니다(7번 실험)</td><td>0건</td></tr></tbody></table></div>
+    <p class="hint">이유 칸은 차이의 방향만 보고 정하기 때문에 한 시청 기록에서 두 원인이 겹치면 더 큰 원인 하나만 보이며 아래 유진의 m04가 그런 경우입니다.</p>
+    <p class="hint" id="b-cmp-sum"></p>
+    <div class="tw ins-out" id="b-cmp">아직 없음</div>
+    <h3>예시 — 유진의 m04 재생 시간이 배치와 스트림에서 다른 이유</h3>
+    <p>유진(f39)은 영상 m04를 10월 29일 08시와 11시에 한 번씩, 그리고 11월 1일 02시에 한 번 봤는데 08시 시청의 이벤트가 11시 시청보다 Kafka에 늦게 도착했습니다. Kafka는 파티션마다 도착한 순서대로 메시지에 오프셋(offset)이라는 번호를 붙이고 유진의 이벤트는 키(user_id)가 같아 모두 파티션 2에 들어가므로, 오프셋을 비교하면 도착 순서를 알 수 있습니다.</p>
+    <div class="tw"><table class="read wrap1"><thead><tr><th>시청</th><th>이벤트 시각<span class="qf-sub">일어난 시각</span></th><th>Kafka 오프셋<span class="qf-sub">도착 순서</span></th><th>배치<span class="qf-sub">시각순 계산</span></th><th>처리기<span class="qf-sub">도착순 계산</span></th></tr></thead><tbody><tr><td>첫 번째</td><td>10월 29일 08:06 ~ 08:21</td><td>426 ~ 430</td><td>902초</td><td>버림<span class="qf-sub">늦은 데이터</span></td></tr><tr><td>두 번째</td><td>10월 29일 11:26 ~ 11:39</td><td>152 ~ 154</td><td>809초</td><td>809초</td></tr><tr><td>세 번째</td><td>11월 1일 02:55 ~ 03:13</td><td>1035 ~ 1041</td><td>1,012초</td><td>1,012초</td></tr><tr><td><b>합</b></td><td></td><td></td><td><b>2,723초</b></td><td><b>1,821초</b></td></tr></tbody></table></div>
+    <p class="hint"><b>처리기가 첫 번째 시청을 버린 이유</b>: 처리기는 오프셋 순서대로 읽기 때문에 두 번째 시청(11:26 ~ 11:39)을 먼저 적용했고, 그 결과 이 키의 마지막 시각(last_ts)이 11:39로 바뀌었습니다. 그다음에 도착한 08:06 이벤트는 이 마지막 시각보다 이르므로 처리기가 늦은 데이터로 버렸습니다. 처리기는 받은 이벤트를 2초 동안 모았다가 정렬하기 때문에 2초 안에 함께 도착한 이벤트끼리만 순서를 바로잡습니다.</p>
+    <p class="hint"><b>배치가 다 센 이유</b>: 배치는 하루 치 이벤트를 이벤트 시각순으로 정렬한 다음 처음부터 계산하기 때문에 08:06 시청(902초)과 11:26 시청(809초)을 둘 다 세어 10월 29일 파티션에 902 + 809 = 1,711초를 씁니다. 11월 1일 시청(1,012초)은 11월 1일 파티션에 따로 들어가므로 두 파티션을 더하면 2,723초가 되고, 처리기가 Redis에 누적한 값은 902초를 뺀 809 + 1,012 = 1,821초입니다.</p>
+    <p class="hint"><b>compare 표에 보이는 값</b>: 원본 랩에서 10월 29일을 고르면 위 배치 대 스트림 표의 유진 m04 행에 배치 1,711초와 스트림 1,821초가 나오는데, 스트림 값에 들어간 11월 1일의 1,012초가 늦어서 빠진 902초보다 크기 때문에 이유 칸에는 「스트림이 더 큼」만 보입니다.</p>
+    <p class="hint"><b>이 랩에서 늦은 이벤트가 생기는 경우</b>: 5번 실험은 보낼 때마다 이벤트 시각을 1시간 전부터 새로 매기기 때문에, 여러 번 보내다 보면 나중에 보낸 이벤트의 시각이 먼저 보낸 이벤트보다 이를 수 있습니다. 이런 일이 같은 시청 기록에서 생기면 처리기는 나중에 도착한 이벤트를 늦은 데이터로 보고 버립니다.</p>
+  </section>
+
+  <section class="panel" id="sec-hourly">
+    <h2>시간 단위 이력 적재와 스트림 비교 <span class="no">매시 정각에 통째로 올리는 시청 기록과 이벤트마다 고치는 시청 기록</span></h2>
+    <p class="say lead"><b>추천이 읽는 「이 사용자의 시청 기록」을 저장소에 넣는 방법은 이벤트가 올 때마다 고치는 스트림 방식과 매시 정각에 모든 사용자의 것을 다시 만들어 한꺼번에 올리는 시간 단위 적재의 2가지입니다.</b> 이 절에서는 같은 사용자의 시청 기록을 두 방식으로 각각 만들어 나란히 놓고 비교합니다.</p>
+<div class="qf-fig wide"><svg viewBox="0 0 1200 440" role="img" aria-label="같은 시청 이벤트가 저장소에 닿는 길 2가지입니다. 스트림 길은 이벤트가 Kafka를 거쳐 처리기에 닿으면 처리기가 피처 Redis의 값을 바로 고칩니다. 추천은 몇 ms 뒤부터 새 값을 읽습니다. 시간 단위 길은 이벤트가 레이크에 쌓이고, 매시 정각에 도는 배치가 정각 전의 이벤트로 모든 사용자의 시청 기록을 다시 만들어 새 세대의 키로 올린 뒤 포인터를 바꿉니다. 정각 뒤에 본 영상은 다음 정각까지 저장소에 없습니다."><defs><marker id="qf-mk-hh-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="qf-mk a" d="M0,0 L10,5 L0,10 z"/></marker><marker id="qf-mk-hh-b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="qf-mk b" d="M0,0 L10,5 L0,10 z"/></marker><marker id="qf-mk-hh-i" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="qf-mk i" d="M0,0 L10,5 L0,10 z"/></marker></defs><polygon class="qf-cb qf-t rb" points="16,170 28,158 198,158 186,170"/><polygon class="qf-cb qf-s rb" points="186,170 198,158 198,258 186,270"/><rect class="qf-cb qf-f rb" x="16" y="170" width="170" height="100"/><text class="qf-tt" x="28" y="195" font-size="15">시청 이벤트</text><text class="qf-ts" x="28" y="219" font-size="12">유진이 m07을</text><text class="qf-ts" x="28" y="240" font-size="12">17시 39분에 다 봄</text><text class="qf-tt" x="250" y="30" font-size="14">스트림 — 이벤트가 올 때마다</text><polygon class="qf-cb qf-t rc" points="250,62 262,50 458,50 446,62"/><polygon class="qf-cb qf-s rc" points="446,62 458,50 458,158 446,170"/><rect class="qf-cb qf-f rc" x="250" y="62" width="196" height="108"/><text class="qf-tt" x="262" y="87" font-size="15">Kafka</text><text class="qf-tk" x="262" y="111" font-size="11.5">play_events</text><text class="qf-ts" x="262" y="132" font-size="12">토픽에 한 줄</text><polygon class="qf-cb qf-t rb" points="490,62 502,50 698,50 686,62"/><polygon class="qf-cb qf-s rb" points="686,62 698,50 698,158 686,170"/><rect class="qf-cb qf-f rb" x="490" y="62" width="196" height="108"/><text class="qf-tt" x="502" y="87" font-size="15">처리기</text><text class="qf-ts" x="502" y="111" font-size="12">이벤트 하나를 읽어</text><text class="qf-ts" x="502" y="132" font-size="12">그 시청 기록만 고침</text><polygon class="qf-cb qf-t rc" points="730,62 742,50 938,50 926,62"/><polygon class="qf-cb qf-s rc" points="926,62 938,50 938,158 926,170"/><rect class="qf-cb qf-f rc" x="730" y="62" width="196" height="108"/><text class="qf-tt" x="742" y="87" font-size="15">피처 Redis</text><text class="qf-tk" x="742" y="111" font-size="11.5">feat:user:f39:video:m07</text><text class="qf-ts" x="742" y="132" font-size="12">몇 ms 뒤 새 값</text><path class="qf-ln a" d="M460 116 H487" marker-end="url(#qf-mk-hh-a)"/><path class="qf-ln a" d="M700 116 H727" marker-end="url(#qf-mk-hh-a)"/><text class="qf-tt" x="250" y="258" font-size="14">시간 단위 적재 — 매시 정각에 한꺼번에</text><polygon class="qf-cb qf-t rc" points="250,290 262,278 458,278 446,290"/><polygon class="qf-cb qf-s rc" points="446,290 458,278 458,386 446,398"/><rect class="qf-cb qf-f rc" x="250" y="290" width="196" height="108"/><text class="qf-tt" x="262" y="315" font-size="15">레이크</text><text class="qf-tk" x="262" y="339" font-size="11.5">play_events/dt=…</text><text class="qf-ts" x="262" y="360" font-size="12">이벤트가 쌓임</text><polygon class="qf-cb qf-t rb" points="490,290 502,278 698,278 686,290"/><polygon class="qf-cb qf-s rb" points="686,290 698,278 698,386 686,398"/><rect class="qf-cb qf-f rb" x="490" y="290" width="196" height="108"/><text class="qf-tt" x="502" y="315" font-size="15">정각 배치</text><text class="qf-ts" x="502" y="339" font-size="12">정각 전의 이벤트로</text><text class="qf-ts" x="502" y="360" font-size="12">모든 사용자를 다시 계산</text><polygon class="qf-cb qf-t rc" points="730,290 742,278 938,278 926,290"/><polygon class="qf-cb qf-s rc" points="926,290 938,278 938,386 926,398"/><rect class="qf-cb qf-f rc" x="730" y="290" width="196" height="108"/><text class="qf-tt" x="742" y="315" font-size="15">새 세대의 키</text><text class="qf-tk" x="742" y="339" font-size="11.5">hist_h:g&lt;정각&gt;:f39</text><text class="qf-ts" x="742" y="360" font-size="12">사용자마다 해시 하나</text><path class="qf-ln b" d="M460 344 H487" marker-end="url(#qf-mk-hh-b)"/><path class="qf-ln b" d="M700 344 H727" marker-end="url(#qf-mk-hh-b)"/><polygon class="qf-cb qf-t rc" points="970,290 982,278 1188,278 1176,290"/><polygon class="qf-cb qf-s rc" points="1176,290 1188,278 1188,386 1176,398"/><rect class="qf-cb qf-f rc" x="970" y="290" width="206" height="108"/><text class="qf-tt" x="982" y="315" font-size="15">포인터 교체</text><text class="qf-tk" x="982" y="339" font-size="11.5">hist_h:current</text><text class="qf-ts" x="982" y="360" font-size="12">다 쓴 뒤 값 하나를 바꿈</text><path class="qf-ln b" d="M940 344 H967" marker-end="url(#qf-mk-hh-b)"/><path class="qf-ln a" d="M200 200 H222 V116 H247" marker-end="url(#qf-mk-hh-a)"/><path class="qf-ln b" d="M200 236 H222 V344 H247" marker-end="url(#qf-mk-hh-b)"/><text class="qf-tt" x="970" y="92" font-size="13">추천이 읽는 때</text><text class="qf-ts" x="970" y="116" font-size="12.5">17시 39분 직후부터</text><text class="qf-ts" x="970" y="138" font-size="12.5">m07을 다 본 영상으로 앎</text><text class="qf-ts" x="970" y="428" font-size="12.5">17시 정각 세대에는 m07이 없음</text></svg></div>
+    <p class="qf-cap">그림에서 빨간 상자는 시청 이벤트와 그 이벤트로 값을 계산하는 곳(처리기, 정각 배치)이고 회색 상자는 이벤트와 값을 저장하는 곳이며, 파란 화살표로 이은 위 줄은 이 랩의 추천이 쓰는 스트림 길, 빨간 화살표로 이은 아래 줄은 이 절에서 추가한 시간 단위 길입니다.</p>
+    <div class="tw stack"><table class="read wrap1"><thead><tr><th>비교</th><th>스트림</th><th>시간 단위 적재</th></tr></thead><tbody>
+      <tr><td data-label="비교">새 시청이 저장소에 닿는 때</td><td data-label="스트림">이벤트가 온 뒤 몇 ms</td><td data-label="시간 단위 적재">다음 정각의 배치가 끝난 뒤. 길면 1시간 남짓</td></tr>
+      <tr><td data-label="비교">한 번에 쓰는 양</td><td data-label="스트림">그 시청 기록 한 건</td><td data-label="시간 단위 적재">모든 사용자의 시청 기록 전부</td></tr>
+      <tr><td data-label="비교">늦게 도착한 이벤트</td><td data-label="스트림">기다리는 시간을 넘기면 버립니다</td><td data-label="시간 단위 적재">시각순으로 다시 세므로 제자리에 들어갑니다</td></tr>
+      <tr><td data-label="비교">계산 규칙을 고친 뒤</td><td data-label="스트림">이미 쓴 값은 그대로 남아 있어 다시 읽기(replay)가 필요합니다</td><td data-label="시간 단위 적재">다음 정각에 전부 새 규칙으로 다시 만들어집니다</td></tr>
+      <tr><td data-label="비교">운영할 것</td><td data-label="스트림">늘 떠 있는 처리기, 오프셋, 중복 제거</td><td data-label="시간 단위 적재">스케줄러와 배치 작업. 실패하면 다시 돌리면 됩니다</td></tr>
+    </tbody></table></div>
+    <p class="hint"><b>표 읽는 법</b>: 시간 단위 적재는 값이 늦게 반영되는 대신 운영이 단순하고 틀린 값은 다음 정각이 되면 저절로 고쳐집니다. 시청 기록이 1시간 늦어도 되는 피처(오래 쌓인 취향)라면 이 방식이 맞고 방금 본 영상을 바로 빼야 하는 곳이라면 스트림이 필요합니다. 두 방식을 같이 두고 합쳐 읽는 서비스도 많습니다.</p>
+    <h3>세대 교체로 올리는 이유</h3>
+    <p>배치가 사용자 수만큼의 키를 쓰는 동안에도 추천 요청은 계속 들어옵니다. 이때 쓰던 키를 그대로 덮어쓰면 어떤 사용자는 새 값이고 어떤 사용자는 옛 값인 순간이 생기며 배치가 중간에 실패하면 그 상태로 남습니다. 그래서 새 세대의 키(<code>hist_h:g&lt;정각&gt;:&lt;사용자&gt;</code>)를 따로 다 쓴 다음 포인터(<code>hist_h:current</code>) 값 하나를 바꾸고, 읽는 쪽은 포인터가 가리키는 세대만 읽으므로 반쯤 쓴 세대를 보지 않습니다. 포인터를 먼저 읽고 옛 세대를 읽고 있던 요청이 끝까지 읽도록 옛 세대의 키는 바로 지우지 않고 60초 뒤에 지워지게 만료 시간을 겁니다.</p>
+    <h3>정각을 골라 올리고 비교하는 순서</h3>
+    <p>이 랩의 이벤트는 지난 날짜에 일어난 것이라 정각을 하나 골라 「그 시각에 배치가 돌았다면」의 결과를 봅니다. 정각 목록에는 유진(f39)이 영상을 마지막으로 본 시각이 든 시간들이 나옵니다. 배치는 그중 고른 정각 전의 이벤트만 씁니다.</p>
+    <ol class="howto">
+      <li><b>정각 고르기</b> 목록에서 정각 하나를 고릅니다. 정각 옆에는 그 정각 뒤에 유진이 마지막으로 본 영상이 적혀 있습니다. <span class="see">이 페이지에서는 기록한 「11월 1일 3시」와 「지금」만 고를 수 있습니다. 「11월 1일 3시」를 고르면 유진이 11월 1일 03:13까지 본 <code>m04</code>의 마지막 시청이 정각 뒤에 해당합니다.</span></li>
+      <li><b>이 정각 기준으로 적재</b> 배치가 레이크와 Kafka에서 이벤트를 읽어 새 세대를 올린 뒤 포인터를 바꿉니다. <span class="see">결과에는 쓴 이벤트 수, 정각 뒤라서 뺀 이벤트 수, 사용자 수, 만료 시간을 건 옛 세대의 키 수가 나옵니다.</span></li>
+      <li><b>유진의 시청 기록 비교</b> 스트림 쪽과 시간 단위 쪽의 값을 영상마다 나란히 놓고 두 시청 기록으로 각각 추천 5편을 계산합니다. <span class="see">시간 단위 쪽의 <code>m04</code>는 정각 전까지만 센 값이라 「뒤처짐」으로 나오고 추천 5편은 두 쪽이 같습니다.</span></li>
+      <li><b>지금의 정각으로 다시 적재</b> 목록 맨 아래에 있는 「지금」을 고른 뒤 2번과 3번을 다시 누릅니다. <span class="see">뒤처진 영상이 더는 없고 추천 5편도 같은 영상이지만 <code>m04</code>는 「세는 순서가 달라 다름」으로 남습니다. 스트림은 이벤트가 도착한 순서로, 배치는 시각순으로 세므로 이 시청 기록은 재생 시간의 합이 서로 다릅니다. 이 차이 때문에 사용자 쪽 피처가 조금 달라져 점수가 거의 같은 영상끼리 순서가 바뀝니다.</span></li>
+    </ol>
+    <div class="ctl"><select class="inp" id="hh-cut" aria-label="정각"></select><button class="btn" id="hh-up" type="button">이 정각 기준으로 적재</button><button class="btn" id="hh-cmp" type="button">유진의 시청 기록 비교</button><span class="node-s" id="hh-say"></span></div>
+    <div class="res" id="hh-res-up"><span class="k">아직 누르지 않았습니다.</span></div>
+    <div class="res" id="hh-res-cmp"></div>
+    <p class="hint"><b>결과 읽는 법</b>: 상태 칸의 「없음」은 정각 뒤에 처음 본 영상을, 「뒤처짐」은 정각 뒤에 더 본 영상을 뜻합니다. 「세는 순서가 달라 다름」은 마지막 시각은 같은데 값이 다른 시청 기록으로, 스트림은 도착한 순서로 세면서 늦게 온 이벤트를 버리고 배치는 시각순으로 다시 세기 때문에 생깁니다. 이 경우에는 어느 쪽 값이 더 클 수도 있으며 정각을 지금으로 올려도 그대로 남습니다. 이 페이지에 기록한 11월 1일 3시 기준에서는 유진의 <code>m04</code>가 뒤처짐으로 나오고 추천은 두 쪽 모두 m01, m08, m10, m02, m09입니다. 사용자 전체로 보면 191명 가운데 102명의 값이 다릅니다.</p>
+    <p class="hint">추천 요청은 여전히 스트림 쪽만 읽습니다. 이 절의 비교는 두 저장소를 읽기만 할 뿐 캐시에 넣지 않고, 점수도 모델 서버를 부르는 대신 API 안의 numpy로 내기 때문에 유진의 추천이 바뀌지 않습니다. 영상 쪽 피처(시청자 수, 완주율)는 두 계산이 모두 스트림 쪽 값을 가져다 씁니다.</p>
+  </section>
+
+  <section class="panel" id="sec-pit">
+    <h2>point-in-time 조인 <span class="no">학습 데이터에 써도 되는 값과 쓰면 안 되는 값</span></h2>
+    <p class="say lead"><b>모델은 서빙 때 요청 순간까지 쌓인 기록만 받기 때문에, 학습과 서빙의 조건을 같게 하려면 학습 데이터의 한 행에도 그 행의 레이블이 생긴 시각 전에 알 수 있던 값만 넣어야 합니다.</b> 이처럼 행마다 레이블 시각 전의 기록만 골라 피처로 붙이는 방식을 point-in-time 조인이라고 합니다. 레이블 뒤에 쌓인 「지금 값」을 넣으면 데이터 leakage가 생겨 오프라인 검증 점수는 높게 나와도 배포한 뒤에는 그 점수가 재현되지 않습니다.</p>
+    <p>실무에서는 여러 모델이 같이 쓰는 피처 값을 저장하고 내주는 저장소인 피처 스토어(feature store)가 이 조인을 해 줍니다. 피처 스토어는 학습용 이력을 담는 오프라인 스토어와 서빙용 최신값을 담는 온라인 스토어로 나뉩니다. 이 랩에서는 같은 조인을 trainset 단계가 레이크에서 SQL로 실행합니다.</p>
+    <p>아래 표의 <code>asof</code> 열은 레이블 시각 전의 기록만으로 계산한 값으로 학습에 쓰이며 이름은 영어 as of(그 시점 기준)에서 왔습니다. <code>now</code> 열은 시각을 따지지 않고 레이크의 기록 전부로 계산한 비교용 값이고, 다름 칸에는 사용자가 본 다른 영상 수나 영상을 본 다른 시청자 수가 두 열에서 달라지는 행에 「다름」이 표시됩니다.</p>
+    <p>레이크에는 10월 30일부터 11월 6일까지의 기록도 들어 있고 now는 그 기록까지 세기 때문에 원본 랩에서 10월 29일을 고르면 242행 중 239행이 「다름」으로 나옵니다. point-in-time 조인을 빼먹으면 이 239행에서 leakage가 생깁니다. 「다름」인 행이 위에 오는 이 표는 60행까지만 보여 주므로 전체는 아래 SQL 조회의 「leakage 행」 질의로 확인합니다.</p>
+    <p>피처는 6개이고 서빙이 쓰는 피처 6개와 뜻이 같습니다. 사용자 쪽 3개는 그 사용자가 본 다른 영상 수, 다른 영상 완주율, 다른 영상 평균 재생 시간이고, 영상 쪽 3개는 그 영상을 본 다른 시청자 수, 그 시청자들의 총 재생 시간과 완주율입니다. 아래 표는 이 가운데 3개(다른 영상 수, 다른 영상 완주율, 다른 시청자 수)를 asof와 now로 나란히 보여 줍니다.</p>
+    <p><a href="lab-pipeline-training.html">모델 학습과 배포</a> 페이지의 「레이크(point-in-time)로 학습」은 모든 날짜의 trainset에서 asof 열만 읽고, 같은 페이지의 「Redis 지금 값으로 학습」은 now처럼 지금 값으로 배우는 비교용 학습이므로 두 결과를 나란히 놓고 볼 수 있습니다.</p>
+    <p class="hint"><b>「다른」의 뜻</b>: 사용자 쪽 피처는 맞힐 영상을, 영상 쪽 피처는 맞힐 사용자를 빼고 세는데, 이렇게 맞힐 기록을 빼고 세는 규칙이 없으면 맞힐 정답(완주 여부)이 피처에 그대로 섞여 들어갑니다. 또 서빙의 Redis가 시청 기록마다 누적값 하나를 두기 때문에 이틀에 걸쳐 본 영상도 날짜별 줄을 하나로 합친 다음에 셉니다.</p>
+    <p class="hint"><b>유진의 예</b>: 유진이 10월 29일 17:21에 SNL을 보다 멈춘 행을 보면 유진이 본 다른 영상 수가 asof로는 3, now로는 8입니다. 17:21에 추천했다면 모델이 받을 수 있는 값은 3이므로, 8로 배운 모델은 서빙에서는 받을 수 없는 값을 기준으로 가중치를 정하게 됩니다. 원본 랩에서는 아래 SQL 조회에 <code>SELECT * FROM trainset WHERE user_id = 'f39' AND video_id = 'm09'</code>를 넣으면 이 행을 볼 수 있습니다.</p>
+    <p class="hint" id="b-pit-sum"></p>
+    <div class="tw ins-out" id="b-pit">아직 없음</div>
+  </section>
+
+  <section class="panel" id="sec-ope">
+    <h2>노출 로그로 오프라인 평가 <span class="no">배포하지 않은 새 정책의 클릭률을 지난 노출 로그로 추정</span></h2>
+    <p class="say lead"><b>새 추천 모델을 띄우면 클릭률이 오를지 A/B 테스트로 알아보는 데는 실제 트래픽과 몇 주가 들지만, 오프라인 정책 평가는 이미 쌓인 노출 로그만으로 새 정책의 클릭률을 미리 추정합니다.</b> 이 절에서는 그 추정값을 랩의 클릭 로그로 직접 계산해 봅니다.</p>
+    <p>오프라인 정책 평가(OPE, off-policy evaluation)는 지금 서비스에서 쓰는 기록 정책(logging policy)이 남긴 로그를 바탕으로 다른 정책의 성과를 계산하는 방법입니다. 여기서 정책이란 추천 모델과 그 점수로 순서를 정하는 코드를 합친 것으로 「요청이 오면 어떤 영상을 보여 줄지 정하는 규칙」을 가리킵니다. 문제는 로그에 기록 정책이 고른 영상만 남는다는 점인데, 새 정책이 고를 영상을 기록 정책이 한 번도 보여 주지 않았다면 사용자가 그 영상을 눌렀을지는 로그만 봐서는 알 수 없습니다.</p>
+<div class="qf-fig wide"><svg viewBox="0 0 1000 380" role="img" aria-label="노출 로그로 새 정책을 평가하는 두 경우입니다. 위 줄은 평가할 수 있는 경우입니다. 기록 정책이 요청마다 영상 99편 가운데 5편을 무작위로 골라 보여 주었으므로 영상마다 노출 확률이 5/99로 적혀 있습니다. 새 정책이 고를 노출만 남기면 743줄이 남고 그 줄들의 클릭률 0.362가 새 정책의 클릭률 추정값입니다. 아래 줄은 평가할 수 없는 경우입니다. 기록 정책이 점수가 높은 5편만 보여 주었으면 나머지 영상의 노출 확률이 0이라 새 정책이 고를 영상이 로그에 없습니다."><defs><marker id="qf-mk-op-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="qf-mk a" d="M0,0 L10,5 L0,10 z"/></marker><marker id="qf-mk-op-b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="qf-mk b" d="M0,0 L10,5 L0,10 z"/></marker></defs><text class="qf-tt" x="16" y="30" font-size="14">평가할 수 있는 경우 — 무작위로 보여 준 노출 로그</text><polygon class="qf-cb qf-t rb" points="16,58 28,46 240,46 228,58"/><polygon class="qf-cb qf-s rb" points="228,58 240,46 240,158 228,170"/><rect class="qf-cb qf-f rb" x="16" y="58" width="212" height="112"/><text class="qf-tt" x="28" y="82" font-size="14.5">기록 정책</text><text class="qf-ts" x="28" y="105" font-size="12">요청마다 영상 99편 중</text><text class="qf-ts" x="28" y="125" font-size="12">5편을 무작위로 노출</text><text class="qf-tk" x="28" y="145" font-size="11.5">확률 5/99</text><polygon class="qf-cb qf-t rc" points="262,58 274,46 486,46 474,58"/><polygon class="qf-cb qf-s rc" points="474,58 486,46 486,158 474,170"/><rect class="qf-cb qf-f rc" x="262" y="58" width="212" height="112"/><text class="qf-tt" x="274" y="82" font-size="14.5">노출 로그</text><text class="qf-tk" x="274" y="105" font-size="11.5">ctr_trainset</text><text class="qf-ts" x="274" y="125" font-size="12">노출 1,200줄</text><text class="qf-ts" x="274" y="145" font-size="12">클릭 여부와 피처</text><polygon class="qf-cb qf-t rb" points="508,58 520,46 732,46 720,58"/><polygon class="qf-cb qf-s rb" points="720,58 732,46 732,158 720,170"/><rect class="qf-cb qf-f rb" x="508" y="58" width="212" height="112"/><text class="qf-tt" x="520" y="82" font-size="14.5">새 정책이 고를 줄</text><text class="qf-ts" x="520" y="105" font-size="12">영상 완주율 0.6 이상</text><text class="qf-ts" x="520" y="125" font-size="12">인 노출만 남김</text><text class="qf-tk" x="520" y="145" font-size="11.5">743줄</text><polygon class="qf-cb qf-t rc" points="754,58 766,46 978,46 966,58"/><polygon class="qf-cb qf-s rc" points="966,58 978,46 978,158 966,170"/><rect class="qf-cb qf-f rc" x="754" y="58" width="212" height="112"/><text class="qf-tt" x="766" y="82" font-size="14.5">추정한 클릭률</text><text class="qf-tk" x="766" y="105" font-size="11.5">0.362 ± 0.035</text><text class="qf-ts" x="766" y="125" font-size="12">규칙으로 계산한 값</text><text class="qf-tk" x="766" y="145" font-size="11.5">0.341</text><path class="qf-ln a" d="M242 114 H259" marker-end="url(#qf-mk-op-a)"/><path class="qf-ln a" d="M488 114 H505" marker-end="url(#qf-mk-op-a)"/><path class="qf-ln a" d="M734 114 H751" marker-end="url(#qf-mk-op-a)"/><text class="qf-tt" x="16" y="226" font-size="14">평가할 수 없는 경우 — 점수순으로만 보여 준 노출 로그</text><polygon class="qf-cb qf-t rb" points="16,254 28,242 240,242 228,254"/><polygon class="qf-cb qf-s rb" points="228,254 240,242 240,354 228,366"/><rect class="qf-cb qf-f rb" x="16" y="254" width="212" height="112"/><text class="qf-tt" x="28" y="278" font-size="14.5">기록 정책</text><text class="qf-ts" x="28" y="301" font-size="12">점수가 높은 5편만</text><text class="qf-ts" x="28" y="321" font-size="12">늘 같은 순서로 노출</text><text class="qf-tk" x="28" y="341" font-size="11.5">나머지 확률 0</text><polygon class="qf-cb qf-t rc" points="262,254 274,242 486,242 474,254"/><polygon class="qf-cb qf-s rc" points="474,254 486,242 486,354 474,366"/><rect class="qf-cb qf-f rc" x="262" y="254" width="212" height="112"/><text class="qf-tt" x="274" y="278" font-size="14.5">노출 로그</text><text class="qf-ts" x="274" y="301" font-size="12">점수 위 5편의</text><text class="qf-ts" x="274" y="321" font-size="12">노출만 쌓임</text><polygon class="qf-cb qf-t rb" points="508,254 520,242 732,242 720,254"/><polygon class="qf-cb qf-s rb" points="720,254 732,242 732,354 720,366"/><rect class="qf-cb qf-f rb" x="508" y="254" width="212" height="112"/><text class="qf-tt" x="520" y="278" font-size="14.5">새 정책이 고를 줄</text><text class="qf-ts" x="520" y="301" font-size="12">새 정책이 고른 영상이</text><text class="qf-ts" x="520" y="321" font-size="12">로그에 없음</text><polygon class="qf-cb qf-t rc" points="754,254 766,242 978,242 966,254"/><polygon class="qf-cb qf-s rc" points="966,254 978,242 978,354 966,366"/><rect class="qf-cb qf-f rc" x="754" y="254" width="212" height="112"/><text class="qf-tt" x="766" y="278" font-size="14.5">평가할 수 없음</text><text class="qf-ts" x="766" y="301" font-size="12">일부 요청을 무작위로</text><text class="qf-ts" x="766" y="321" font-size="12">섞어 확률을 남김</text><path class="qf-ln b" d="M242 310 H259" marker-end="url(#qf-mk-op-b)"/><path class="qf-ln b" d="M488 310 H505" marker-end="url(#qf-mk-op-b)"/><path class="qf-ln b" d="M734 310 H751" marker-end="url(#qf-mk-op-b)"/></svg></div>
+    <p class="qf-cap">그림에서 빨간색은 정책을, 회색은 로그와 결과를 나타내며 위 줄에 적힌 숫자는 이 랩의 클릭 로그로 계산한 값입니다.</p>
+    <h3>노출 확률과 가중 평균</h3>
+    <p>그래서 노출 로그에는 기록 정책이 그 영상을 보여 줄 확률을 뜻하는 노출 확률(propensity)을 함께 남겨 둡니다. 새 정책을 평가할 때는 새 정책도 골랐을 노출만 추려 각 줄의 클릭에 1 ÷ 노출 확률을 가중치로 곱해 평균을 내며, 이 방법을 역확률 가중(IPS, inverse propensity scoring)이라고 부릅니다. 기록 정책이 자주 보여 준 영상은 로그에 많이 나와 그대로 평균하면 그 영상 쪽으로 치우치지만, 확률로 나누면 드물게 보여 준 영상의 줄이 그만큼 큰 무게를 가져 치우침이 상쇄됩니다. 예를 들어 영상 A를 노출의 50%에, 영상 B를 5%에 보여 줬다면 한 줄의 가중치가 B는 1 ÷ 0.05 = 20, A는 1 ÷ 0.5 = 2라서 B가 A보다 10배 큰 무게를 가집니다.</p>
+    <p>이 랩의 클릭 로그는 <a href="lab-pipeline-features.html#sec-ctr-gate">노출 로그 학습과 검증 관문</a>의 「노출과 클릭 만들기」가 만들었고 그 로그에는 요청마다 영상 99편 가운데 5편을 무작위로 골라 보여 준 것으로 적혀 있습니다. 따라서 어느 영상이든 노출 확률은 5/99로 같고 가중치도 모두 같아지므로 가중 평균을 내도 그냥 평균과 같은 값이 나옵니다. 이처럼 새 정책이 고를 줄만 남겨 평균을 내는 방식을 리플레이(replay)라고 하며 계산할 때는 새 정책도 자리는 기록 정책처럼 무작위로 둔다고 봅니다.</p>
+    <div class="tw stack"><table class="read wrap1"><thead><tr><th>새 정책</th><th>남은 노출</th><th>로그로 추정한 클릭률</th><th>규칙으로 계산한 클릭률</th></tr></thead><tbody>
+      <tr><td data-label="새 정책">기록 정책 그대로 (무작위 5편)</td><td data-label="남은 노출">1,200줄</td><td data-label="로그로 추정한 클릭률">0.281 ± 0.025</td><td data-label="규칙으로 계산한 클릭률">0.274</td></tr>
+      <tr><td data-label="새 정책">영상 완주율 0.5 이상만</td><td data-label="남은 노출">1,050줄</td><td data-label="로그로 추정한 클릭률">0.312 ± 0.028</td><td data-label="규칙으로 계산한 클릭률">0.298</td></tr>
+      <tr><td data-label="새 정책">영상 완주율 0.6 이상만</td><td data-label="남은 노출">743줄</td><td data-label="로그로 추정한 클릭률">0.362 ± 0.035</td><td data-label="규칙으로 계산한 클릭률">0.341</td></tr>
+      <tr><td data-label="새 정책">영상 완주율 0.7 이상만</td><td data-label="남은 노출">646줄</td><td data-label="로그로 추정한 클릭률">0.373 ± 0.037</td><td data-label="규칙으로 계산한 클릭률">0.354</td></tr>
+    </tbody></table></div>
+    <p class="hint"><b>표 읽는 법</b>: 「로그로 추정한 클릭률」은 남은 노출 가운데 노출 뒤 5분 안에 클릭이 나온 줄의 비율이고 ± 뒤의 값은 95% 범위(1.96 × 표준 오차)입니다. 「규칙으로 계산한 클릭률」은 이 랩이 클릭을 만들 때 쓴 규칙(영상 완주율, 사용자 완주율, 자리로 정한 확률)에 5분 안에 클릭할 확률 300 ÷ 420을 곱해 얻은 값을 같은 줄들에서 평균한 것입니다. 실제 서비스에서는 이 정답을 모르기 때문에 OPE가 필요하지만 랩은 규칙을 알고 있어 추정이 맞았는지 확인할 수 있습니다. 원본 랩에서 노출 1,200줄로 계산한 위 표에서는 네 줄 모두 규칙값이 추정 범위 안에 들어 있습니다.</p>
+    <ul class="qf-list">
+      <li><b>남은 노출과 추정 범위</b>: 새 정책이 기록 정책과 다를수록 겹치는 노출이 줄어 추정이 흔들리는데, 남은 노출이 1,200줄일 때 ± 0.025였던 범위가 646줄에서는 ± 0.037이 됩니다. 노출 확률로 나누는 IPS에서는 확률이 아주 작은 줄 하나가 큰 무게를 차지해 같은 문제가 더 크게 나타나므로, 무게에 상한을 두는 방법(clipping)이나 무게 합으로 다시 나누는 방법(self-normalized IPS)을 함께 씁니다.</li>
+      <li><b>점수순 로그의 한계</b>: 후보를 늘 같은 방식으로 골라 점수 위 몇 편만 보여 주는 서비스라면 점수가 바뀌기 전까지 같은 사용자에게 같은 영상이 나가고 나머지 영상은 노출 확률이 0입니다. 이런 로그에는 새 정책이 고를 영상이 없으므로 리플레이로도 IPS로도 계산할 수 없습니다. 이 랩의 추천 서버 역할(<a href="lab-pipeline-contract.html">모델 API 스펙</a>의 serve/show)은 영상 50편을 무작위로 뽑고 나서 그 안에서 점수 위 k편을 보여 주기 때문에 점수가 낮은 영상도 가끔 나갑니다. 다만 그 확률은 함께 뽑힌 영상에 따라 달라지는 데다 로그에 적혀 있지 않아서 IPS로 가중할 수 없습니다. 실무에서는 요청 일부에서 순서를 무작위로 섞는 탐색 트래픽(exploration)을 두고 그때의 노출 확률을 로그에 함께 남긴 뒤 그 로그로 정책 평가를 합니다.</li>
+      <li><b>오프라인 평가와 A/B 테스트의 순서</b>: 후보 정책 여러 개 가운데 A/B 테스트에 올릴 정책을 고를 때 OPE를 쓰고, 새 영상이 다음 날 시청을 늘리는 것처럼 로그가 담지 못한 효과는 A/B 테스트로 확인합니다.</li>
+    </ul>
+    <h3>새 정책 평가 다시 계산</h3>
+    <p>아래 단추를 누르면 위 표를 기록할 때 레이크에 있던 클릭 로그(노출 2,400줄)로 다시 계산한 결과가 나오는데, 레이크의 ctr_trainset을 읽는 SQL 하나를 배치 실행기에 보내는 방식이라 레이크의 값도 다른 저장소의 값도 바뀌지 않습니다.</p>
+    <ol class="howto">
+      <li><b>노출 로그로 새 정책 평가</b> 새 정책 4개 각각의 남은 노출 수, 로그로 추정한 클릭률과 그 범위, 규칙으로 계산한 클릭률을 구합니다. <span class="see">표가 새로 그려지고 그 아래 줄에 규칙값이 범위 안에 든 정책이 몇 개인지 나옵니다.</span></li>
+      <li><b>클릭 로그를 늘린 뒤 다시 계산</b> 원본 랩에서는 「피처와 학습 데이터」의 노출 로그 학습 절에서 「노출과 클릭 만들기」와 「두 로그 붙이기」를 한 번씩 더 누른 다음 이 단추를 다시 누릅니다. <span class="see">다시 계산하면 남은 노출이 늘어나고 ± 범위는 좁아집니다.</span></li>
+    </ol>
+    <div class="ctl"><button class="btn" id="ope-run" type="button">노출 로그로 새 정책 평가</button><span class="node-s" id="ope-say"></span></div>
+    <div class="res" id="ope-res"><span class="k">아직 단추를 누르지 않았습니다. 지금 위 표에 있는 값은 원본 랩에서 노출 1,200줄로 한 번 계산해 둔 결과입니다.</span></div>
+    <p class="hint"><b>결과 읽는 법</b>: 규칙값이 ± 범위 안에 들어오면 새 정책을 배포하지 않고도 로그만으로 그 정책의 클릭률을 맞게 추정했다는 뜻입니다. 이 랩의 클릭 규칙은 완주율이 높은 영상에 더 높은 확률을 주므로 영상 완주율 기준을 올릴수록 클릭률도 올라갑니다. 노출 로그 학습 절을 아직 누르지 않아 클릭 로그가 없을 때는 계산할 줄이 없다는 안내가 나옵니다.</p>
+  </section>
+
+  <section class="panel" id="sec-sql">
+    <h2>SQL 조회 <span class="no">레이크에 바로 질의. Spark SQL 역할의 DuckDB</span></h2>
+    <p class="say lead"><b>배치 결과가 이상하면 실무에서는 레이크에 SQL을 직접 실행해 원인을 찾습니다.</b> Spark SQL이나 DuckDB가 데이터를 데이터베이스에 다시 넣지 않고 Parquet 파일을 바로 읽기 때문에 이렇게 할 수 있습니다. 이 절에서는 DuckDB로 레이크에 바로 질의하고 원본 랩의 터미널에서는 <code>scripts/batch.sh sql "SELECT …"</code>로 같은 질의를 실행합니다.</p>
+    <p>뷰(view)는 이름을 붙인 질의로 테이블처럼 읽을 수 있으며 여기에는 데이터셋마다 하나씩 8개가 있습니다. 앞 3단계가 쓴 <code>play_events</code>, <code>feat_user_video</code>, <code>feat_video</code>, <code>trainset</code>, 로그에만 보이는 두 단계가 쓴 <code>impressions</code>와 <code>model_eval</code>, 카탈로그 스냅숏이 쓴 <code>catalog</code>, 클릭률 실험이 쓴 <code>ctr_trainset</code>이 그 8개입니다. 각 뷰는 자기 데이터셋의 날짜 파티션을 모두 합쳐 읽고 어느 뷰에나 파티션 날짜를 담은 <code>dt</code> 열이 있습니다.</p>
+    <p><code>WHERE dt = '2026-10-29'</code>처럼 날짜를 지정하면 DuckDB가 그 날짜 폴더의 파일만 읽는데, 이렇게 필요한 파티션만 골라 읽는 동작을 파티션 프루닝(partition pruning)이라고 부릅니다. 여기서는 실습하는 동안 레이크의 파일이 바뀌지 않도록 읽기 질의(SELECT, WITH, DESCRIBE 등)만 받고 결과는 200행까지 보여 줍니다.</p>
+    <ol class="howto">
+      <li><b>질의 선택</b> 준비된 질의 5개 가운데 하나를 고르면 아래 칸에 SQL이 채워지고 날짜가 들어가는 질의에는 맨 위 날짜 칸의 날짜가 쓰입니다. 원본 랩에서는 채워진 SQL을 고쳐 써도 되지만 이 페이지는 준비된 질의 5개와 오프라인 평가 질의만 기록해 두어 다른 질의에는 기록에 없다는 안내가 나옵니다. <span class="see">「leakage 행」은 위 point-in-time 조인 표에서 「다름」으로 나온 행을 SQL로 뽑아내는 질의입니다.</span></li>
+      <li><b>보내기</b> DuckDB가 칸에 적힌 SQL을 레이크에서 실행합니다. <span class="see">결과 표는 아래에 나오고 버튼 옆에는 행 수와 걸린 시간(ms)이 표시됩니다. 결과는 200행까지만 가져오므로 200행이 다 차면 「200행에서 잘림」이 붙습니다.</span></li>
+    </ol>
+    <h3>준비된 질의 5개</h3>
+    <div class="tw"><table class="read wrap1"><thead><tr><th>질의</th><th>보는 것</th><th>읽는 법</th></tr></thead><tbody><tr><td>날짜별 이벤트 수와 사용자 수</td><td>날짜별 이벤트 수(events)와 사용자 수(users), 고유한 event_id의 수(distinct_events)</td><td>events가 distinct_events보다 큰 날짜에는 중복 이벤트가 들어 있습니다</td></tr><tr><td>중복 event_id</td><td>같은 event_id로 두 번 이상 들어온 이벤트와 들어온 횟수(n)</td><td>2번 실험 「중복 전송」을 실행한 날짜에 나타나며 features는 이 가운데 하나만 남깁니다</td></tr><tr><td>영상별 집계를 SQL로</td><td>features가 쓴 feat_video에 담긴 영상별 시청자 수, 총 재생 시간, 평균 재생 시간, 완주율</td><td>총 재생 시간이 긴 영상부터 나옵니다</td></tr><tr><td>늦게 도착한 이벤트</td><td>같은 시청 기록에서 바로 앞에 도착한 이벤트보다 시각이 이른 이벤트</td><td>late_by_sec은 앞 이벤트보다 몇 초 이른지를 뜻하며 처리기가 늦은 데이터로 보고 버리는 이벤트가 이런 모양입니다</td></tr><tr><td>leakage 행</td><td>고른 날짜의 trainset에서 asof와 now가 다른 행</td><td>위 표의 「다름」 행과 같은 행이며 피처 4개의 asof와 now를 나란히 보여 줍니다</td></tr></tbody></table></div>
+    <div class="ctl">
+      <select class="inp" id="b-sql-preset">
+        <option value="dates">날짜별 이벤트 수와 사용자 수</option>
+        <option value="dups">중복 event_id (두 번 이상 들어온 이벤트)</option>
+        <option value="part2">영상별 집계를 SQL로 — 영상별 시청자, 총 재생, 완주율</option>
+        <option value="late">늦게 도착한 이벤트 — 도착 순서와 시각 순서가 다른 행</option>
+        <option value="leak">leakage 행 — asof와 now가 다른 학습 행</option>
+      </select>
+      <button class="btn" id="b-sql-run">보내기</button>
+      <span class="node-s" id="b-sql-note"></span>
+    </div>
+    <textarea class="inp code" id="b-sql" rows="5" spellcheck="false"></textarea>
+    <div class="tw ins-out" id="b-sql-out"></div>
+  </section>
+
+  <section class="panel ask">
+    <h2>설계 이유 <span class="no">예상 질문</span></h2>
+    <p class="sec-desc">답을 펼치기 전에 먼저 소리 내어 설명해 본 뒤 펼쳐서 빠진 근거와 숫자를 확인합니다.</p>
+    <details class="qa"><summary>스트림이 이미 Redis에 피처를 쓰는데 배치가 왜 또 필요합니까?</summary><div>
+      <p><b>결론</b>: 스트림이 맡기 어려운 일 3가지인 긴 기간 피처, 학습 데이터, 늦게 온 이벤트의 보정을 배치가 맡기 때문입니다.</p>
+      <p><b>원리</b>: 지난 30일 완주율 같은 긴 기간 피처를 스트림으로 만들려면 30일 치 상태를 메모리에 계속 보관해야 해서 비용이 큽니다. 학습 데이터는 몇 달 치 기록을 행마다 레이블 시각에 맞춰 잘라 붙여야 하므로 이력이 모두 남아 있는 레이크에서 만듭니다. 스트림은 지연을 줄이려고 짧게(이 랩은 2초) 기다렸다가 처리하므로 그보다 늦게 온 이벤트를 버리지만, 배치는 하루 치를 시각순으로 다시 정렬해 그런 이벤트까지 넣습니다.</p>
+      <p><b>나누는 기준</b>: 그래서 신선도는 스트림이, 정확도와 긴 기간은 배치가 맡습니다. 두 경로가 같은 규칙 파일(aggregate.py)을 써야 규칙 때문에 값이 달라지는 일이 없습니다. 10월 29일 비교에서 값이 달랐던 125건도 모두 늦은 이벤트(28건)와 집계 범위(97건)로 설명됩니다.</p>
+    </div></details>
+    <details class="qa"><summary>배치가 실패해서 어제 날짜를 다시 돌리면 무슨 일이 생깁니까?</summary><div>
+      <p><b>결론</b>: 배치는 어제 파티션 폴더를 비운 다음 새로 쓰기 때문에 결과가 처음 돌렸을 때와 같게 나옵니다.</p>
+      <p><b>원리</b>: 덧붙이기(append)로 썼다면 다시 돌린 날의 행이 두 배로 늘어납니다. 10월 29일의 경우 feat_user_video가 242건에서 484건이 되어 학습 데이터가 같은 시청 기록을 두 번 세게 됩니다. 그래서 날짜 파티션을 덮어쓰는 방식(INSERT OVERWRITE)을 기본으로 쓰며 백필도 날짜를 인자로 받는 같은 코드를 날짜마다 부릅니다.</p>
+      <p><b>순서</b>: 뒤 단계(trainset)는 앞 단계(extract, features)가 성공해야 실행되고 이 랩의 실행기도 한 단계가 실패하면 거기서 멈춥니다. Airflow는 이 순서를 DAG, 즉 작업 사이의 순서를 화살표로 잇되 되돌아가는 화살표는 없는 그래프로 적어 두고, 실패한 날짜와 단계만 골라 다시 돌립니다.</p>
+    </div></details>
+    <details class="qa"><summary>학습 데이터에 「지금 값」을 넣으면 왜 안 됩니까?</summary><div>
+      <p><b>결론</b>: 그렇게 하면 레이블이 생긴 뒤의 정보가 피처에 섞여 들어가 모델이 서빙에서는 받을 수 없는 값을 보고 배우기 때문입니다.</p>
+      <p><b>예</b>: 유진이 10월 29일 17:21에 SNL을 보다 멈춘 행을 보면 그 시각 전까지 유진이 본 다른 영상은 3개(asof)인데, 「지금 값」으로 세면 11월 1일까지 본 영상이 모두 들어가 8개(now)가 됩니다. 17:21에 추천했다면 모델이 받을 수 있는 값은 3이므로, 8로 배운 모델은 오프라인 지표는 좋게 나오지만 서빙에서는 그 점수를 재현하지 못합니다.</p>
+      <p><b>막는 법</b>: 레이블 시각 전의 값만 붙이는 point-in-time 조인으로 막습니다. 이 조인은 실무에서는 피처 스토어의 오프라인 스토어가, 이 랩에서는 trainset 단계가 맡습니다. 「다름」 행 수(10월 29일 242행 중 239행)는 이 조인을 빼먹었을 때 leakage가 생기는 행이 몇 개인지를 보여 줍니다.</p>
+    </div></details>
+    <details class="qa"><summary>Spark와 Airflow 없이 DuckDB로 배치를 돌려도 됩니까?</summary><div>
+      <p><b>결론</b>: 데이터가 서버 한 대에 들어오면 돌려도 되며 판단 기준은 데이터 규모와 파이프라인 수입니다.</p>
+      <p><b>원리</b>: DuckDB는 한 프로세스 안에서 여러 CPU 코어를 써서 계산하므로 몇천만 행까지는 빠르고 SQL 문법도 Spark SQL과 거의 같습니다. 데이터가 한 대의 디스크와 메모리를 넘으면 여러 서버에 나눠 계산하는 Spark가 필요하고, 여러 파이프라인을 날짜마다 돌리면서 실패 알림과 재시도까지 관리해야 한다면 Airflow 같은 스케줄러가 필요합니다.</p>
+      <p><b>도구보다 설계</b>: 이 랩은 도구보다 설계 방식을 보여 주는데, 날짜 파티션과 멱등 쓰기, 백필, point-in-time 조인은 DuckDB를 Spark로, cp-batch를 Airflow로 바꾸더라도 달라지지 않습니다.</p>
+    </div></details>
+  </section>
+
+<nav class="pn-nav" aria-label="이전 다음"><a href="lab-pipeline-flink.html">← 이전: Flink</a><a href="lab-pipeline-features.html">다음: 피처와 학습 데이터 →</a></nav>
+  <p class="source">원본 랩(맥 한 대에 컨테이너로 띄워 실습하던 랩)의 기본 컨테이너 13개 — cp-kafka, cp-kafka-init(토픽을 만들고 끝남), cp-redis, cp-redis-cache, cp-processor, cp-api, cp-batch, cp-trainer, cp-model, cp-model-gunicorn, cp-catalog-db, cp-qdrant, cp-indexer. Flink를 켜면 3개(cp-flink-jm, cp-flink-tm, cp-flink-tm-2)가, 모니터링을 켜면 2개(cp-prometheus, cp-grafana)가, 브라우저 도구를 켜면 5개가 더 생깁니다. 모델을 이미지로 배포하면 cp-model-v2가 하나 더 생깁니다.</p>
+<script>
+(function () {
+  const $ = (id) => document.getElementById(id);
+  const btn = $("ope-run"), say = $("ope-say"), box = $("ope-res");
+  if (!btn) return;
+  const esc = (v) => String(v ?? "-").replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" }[c]));
+  // 5분 안에 클릭할 확률은 지연이 1~420초 고른 분포라 300 ÷ 420
+  const Q = `WITH t AS (
+  SELECT *, 1 / (1 + exp(-(-2.6 + 2.4 * video_cr + 1.6 * user_cr - 0.3 * (position - 1)))) * 300.0 / 420 AS p_rule FROM ctr_trainset),
+pol AS (SELECT * FROM (VALUES (0, '기록 정책 그대로 (무작위 5편)', 0.0), (1, '영상 완주율 0.5 이상만', 0.5), (2, '영상 완주율 0.6 이상만', 0.6), (3, '영상 완주율 0.7 이상만', 0.7)) v(k, policy, th))
+SELECT k, policy, count(*) AS kept, avg(label) AS ctr_logs, 1.96 * sqrt(avg(label) * (1 - avg(label)) / count(*)) AS ci95, avg(p_rule) AS ctr_rule
+FROM pol JOIN t ON t.video_cr >= pol.th GROUP BY k, policy ORDER BY k`;
+  const f3 = (x) => (x == null ? "-" : Number(x).toFixed(3));
+  // 블로그 판: 기록 재생은 문서 끝의 스크립트가 깐다. 단추는 DOMContentLoaded 뒤에 이어 요청이 기록 재생으로 가게 한다
+  document.addEventListener("DOMContentLoaded", () => {
+  btn.addEventListener("click", async () => {
+    btn.disabled = true; say.textContent = "계산 중입니다";
+    box.removeAttribute("data-lab-rec");
+    try {
+      const r = await fetch("/batch/sql", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ q: Q }) });
+      const d = await r.json();
+      if (!r.ok) {
+        const msg = typeof d.detail === "string" ? d.detail : JSON.stringify(d.detail || d);
+        box.innerHTML = /ctr_trainset/.test(msg)
+          ? `<span class="no">계산할 클릭 로그가 없습니다</span> <a href="lab-pipeline-features.html#sec-ctr-gate">노출 로그 학습과 검증 관문</a>에서 「노출과 클릭 만들기」와 「두 로그 붙이기」를 먼저 누릅니다.`
+          : `<span class="no">계산하지 못했습니다</span> ${esc(msg)}`;
+        return;
+      }
+      const rows = d.rows.map((x) => Object.fromEntries(d.columns.map((c, i) => [c, x[i]])));
+      const inside = rows.filter((x) => Math.abs(x.ctr_logs - x.ctr_rule) <= x.ci95).length;
+      box.innerHTML = `<table><thead><tr><th>새 정책</th><th>남은 노출</th><th>로그로 추정한 클릭률</th><th>규칙으로 계산한 클릭률</th><th>범위 안</th></tr></thead><tbody>` +
+        rows.map((x) => `<tr><td>${esc(x.policy)}</td><td class="num">${Number(x.kept).toLocaleString("ko-KR")}줄</td><td class="num">${f3(x.ctr_logs)} ± ${f3(x.ci95)}</td><td class="num">${f3(x.ctr_rule)}</td><td>${Math.abs(x.ctr_logs - x.ctr_rule) <= x.ci95 ? '<span class="ok">듭니다</span>' : '<span class="no">벗어남</span>'}</td></tr>`).join("") +
+        `</tbody></table><div>새 정책 ${rows.length}개 가운데 ${inside}개에서 규칙값이 ± 범위 안에 듭니다. 계산에 ${esc(d.ms)}ms 걸렸습니다.</div>`;
+      // 블로그 판: 기록한 결과를 그린 칸이라 data-lab-rec="1"을 달고 틀이 바로 아래에 notices.rec 줄을 둔다
+      box.setAttribute("data-lab-rec", "1");
+    } catch (e) { box.innerHTML = `<span class="no">계산하지 못했습니다</span> ${esc(e.message)}`; }
+    finally { btn.disabled = false; say.textContent = ""; }
+  });
+  });
+})();
+</script>
+<script>
+(function () {
+  const $ = (id) => document.getElementById(id);
+  const sel = $("hh-cut"), say = $("hh-say"), up = $("hh-res-up"), cmp = $("hh-res-cmp");
+  const btns = [$("hh-up"), $("hh-cmp")];
+  const esc = (v) => String(v ?? "-").replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" }[c]));
+  // 블로그 판: 기록한 시각은 한국 시간(UTC+9)으로 그린다. 브라우저 시간대에 따라 본문 문장의 시각과 어긋나지 않게 9시간을 더해 UTC 값으로 읽는다
+  const hour = (ts) => { const d = new Date((ts + 32400) * 1000); return `${d.getUTCMonth() + 1}월 ${d.getUTCDate()}일 ${d.getUTCHours()}시`; };
+  const clock = (ts) => { if (!ts) return "-"; const d = new Date((ts + 32400) * 1000); return `${d.getUTCMonth() + 1}월 ${d.getUTCDate()}일 ${String(d.getUTCHours()).padStart(2, "0")}:${String(d.getUTCMinutes()).padStart(2, "0")}`; };
+  const STATUS = { same: "같음", missing: "없음", behind: "뒤처짐", recount: "세는 순서가 달라 다름", extra: "스트림에 없음" };
+  const lock = (on, msg) => { btns.forEach((b) => { b.disabled = on; }); say.textContent = msg || ""; };
+  // 블로그 판: 기록 재생이 답하지 않은 요청(409 lab_not_recorded)이면 길잡이 데이터의 안내를 보인다(고르는 방식은 실험 카드와 같다)
+  const labRecNote = (resp, n) => (resp && resp.reason === "settings" && n.recSettings) || n.notRecorded || "";
+  const notRec = (d) => (d && d.error === "lab_not_recorded" ? labRecNote(d, (window.LabGuide || {}).notices || {}) : "");
+  // 블로그 판: 칸에 원본 랩에서 기록한 값이 그려져 있으면 data-lab-rec="1"을 단다. 틀(lab-shell.js)이 칸 바로 아래에 notices.rec 줄을 둔다
+  const mark = (el, on) => { if (on) el.setAttribute("data-lab-rec", "1"); else el.removeAttribute("data-lab-rec"); };
+  const fail = (el, d) => { mark(el, false); const n = notRec(d); el.innerHTML = n ? `<span class="no">${esc(n)}</span>` : `<span class="no">하지 못했습니다</span> ${esc(((x) => (x == null ? "응답이 없습니다" : typeof x === "string" ? x : JSON.stringify(x)))(d && (d.detail || d.error)))}`; };
+  // 블로그 판: 기록한 적재 기준은 「지금」과 이 값(11월 1일 3시) 둘뿐이라 나머지 목록은 보이되 고를 수 없게 한다
+  const REC_CUTOFF = 1793469600;
+  async function choices() {
+    try {
+      const d = await (await fetch("/history/cutoffs?user_id=f39")).json();
+      sel.innerHTML = d.choices.map((c) => `<option value="${c.now ? "" : c.cutoff}"${c.now || c.cutoff === REC_CUTOFF ? "" : " disabled"}>${c.now ? "지금 (" + hour(c.cutoff) + " 정각)" : hour(c.cutoff) + " 정각. 그 뒤에 마지막으로 본 영상 " + esc(c.videos.join(", "))}</option>`).join("");
+      sel.value = "";
+      mark(up, !!d.meta);
+      if (d.meta) up.innerHTML = `지금 올라 있는 세대는 <code>${esc(d.current)}</code> (${hour(d.meta.cutoff)} 정각 기준, 사용자 ${esc(d.meta.users)}명, 시청 기록 ${esc(d.meta.pairs)}건)입니다.`;
+    } catch (e) { sel.innerHTML = "<option value=\"\">지금</option>"; }
+  }
+  $("hh-up").addEventListener("click", async () => {
+    lock(true, "적재 중입니다");
+    try {
+      const r = await fetch("/history/upload" + (sel.value ? "?cutoff=" + sel.value : ""), { method: "POST" });
+      const d = await r.json();
+      if (!r.ok) return fail(up, d);
+      up.innerHTML = `<b>${hour(d.cutoff)} 정각 기준으로 올렸습니다.</b> 세대 <code>${esc(d.generation)}</code>. 읽은 이벤트는 레이크 ${esc(d.lake_events)}건과 Kafka ${esc(d.kafka_events)}건이고 겹친 ${esc(d.duplicates)}건을 뺐습니다. 정각 전의 ${esc(d.events_used)}건을 쓰고 정각 뒤의 ${esc(d.events_after_cutoff)}건은 뺐습니다. ` +
+        `사용자 ${esc(d.users)}명의 시청 기록 ${esc(d.pairs)}건을 ${esc(d.write_ms)}ms에 쓰고 포인터를 바꿨습니다. 옛 세대(${esc(d.previous || "없음")})를 포함해 지금 세대가 아닌 키 ${esc(d.retired_keys)}개는 ${esc(d.retire_sec)}초 뒤에 지워지게 했습니다.`;
+      mark(up, true);
+      mark(cmp, false);
+      cmp.innerHTML = "";
+    } catch (e) { fail(up, { error: e.message }); } finally { lock(false); }
+  });
+  $("hh-cmp").addEventListener("click", async () => {
+    lock(true, "비교 중입니다");
+    mark(cmp, false);
+    try {
+      const r = await fetch("/history/compare?user_id=f39");
+      const d = await r.json();
+      if (!r.ok) return fail(cmp, d);
+      if (!d.loaded) { cmp.innerHTML = esc(d.note); return; }
+      const cell = (x) => x ? `${x.label ? "완주" : "미완주"}, ${esc(x.playtime)}초<br><span class="k">${clock(x.last_ts)}</span>` : "없음";
+      const rec = (xs) => xs.map((x) => `<code>${esc(x.video_id)}</code>`).join(" ");
+      const s = d.summary;
+      cmp.innerHTML = `<b>유진(f39)의 시청 기록</b>. 시간 단위 쪽은 ${hour(d.cutoff)} 정각 기준입니다.` +
+        `<table><thead><tr><th>영상</th><th>스트림 (피처 Redis)</th><th>시간 단위 (hist_h)</th><th>상태</th></tr></thead><tbody>` +
+        d.rows.map((x) => `<tr><td><code>${esc(x.video_id)}</code></td><td>${cell(x.stream)}</td><td>${cell(x.hourly)}</td><td>${x.status === "same" ? "같음" : `<span class="no">${esc(STATUS[x.status] || x.status)}</span>`}</td></tr>`).join("") + `</tbody></table>` +
+        `<table><thead><tr><th>시청 기록</th><th>추천 5편</th></tr></thead><tbody><tr><td>스트림 쪽으로 계산</td><td>${rec(d.recommend.stream)}</td></tr><tr><td>시간 단위 쪽으로 계산</td><td>${rec(d.recommend.hourly)}</td></tr></tbody></table>` +
+        `<div>${d.recommend.same ? '<span class="ok">두 추천이 같습니다</span>' : '<span class="no">두 추천이 다릅니다</span>'}. 점수는 ${esc(d.backend)}로 계산했습니다.</div>` +
+        `<div>모든 사용자 ${esc(s.users)}명 가운데 값이 다른 사용자는 ${esc(s.users_differ)}명입니다. 시청 기록으로 세면 같음 ${esc(s.same)}건, 없음 ${esc(s.missing)}건, 뒤처짐 ${esc(s.behind)}건, 세는 순서가 달라 다름 ${esc(s.recount)}건입니다.</div>`;
+      mark(cmp, true);
+    } catch (e) { fail(cmp, { error: e.message }); } finally { lock(false); }
+  });
+  // 블로그 판: 기록 재생은 문서 끝의 스크립트가 깐다. 첫 호출을 DOMContentLoaded 뒤로 미뤄 요청이 기록 재생으로 가게 한다
+  document.addEventListener("DOMContentLoaded", choices);
+})();
+</script>
+  </main>
+
+  <footer>
+    <div class="footer-content">
+      <p class="footer-text">&copy; 2026 Ad Tech Blog. 한국어로 읽는 애드테크 기술 블로그.</p>
+    </div>
+  </footer>
+
+  <script src="js/main.js"></script>
+  <script src="js/lab-seed-pipeline.js"></script>
+  <script src="js/lab-model-pipeline.js"></script>
+  <script src="js/lab-rec-pipeline.js"></script>
+  <script src="js/lab-rec-pipeline-b.js"></script>
+  <script src="js/lab-sim-pipeline.js"></script>
+  <script src="js/lab-backend.js"></script>
+  <script src="js/lab-guide-data.js"></script>
+  <script src="js/lab-shell.js"></script>
+  <script src="js/lab-pipeline-ui.js"></script>
+  <script src="js/lab-pipeline-depth.js"></script>
+</body>
+
+</html>

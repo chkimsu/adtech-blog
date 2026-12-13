@@ -48,6 +48,10 @@ html.lab-toc-open main.lab-doc { opacity: 0.38; }
 /* 준비 안 된 페이지로 가는 링크는 흐리게 두고 누를 수 없게 한다. 본문 링크 뒤의 「준비 중」은 흐리지 않고 글 줄에 맞춰 작게 둔다 */
 .lab-off, .lab-off:hover { opacity: 0.38; cursor: not-allowed; }
 .lab-src.lab-off-t { margin-left: 4px; font-size: 11px; padding: 0 6px; vertical-align: 1px; }
+/* 블로그 판에서 없앤 조작부 바로 뒤의 작은 줄(notices.originOnly). 「준비 중」 표시와 같은 글꼴과 크기이고, 문장이라 좁은 화면에서 줄을 바꾸며
+   준비 중 표시의 점선 대신 실선으로 그린다. 없앤 조작부는 흐리게 두고, 링크처럼 :disabled 가 없는 조작부는 aria-disabled 로 잡는다 */
+.lab-src.lab-src-o { margin-left: 4px; font-size: 11px; padding: 0 6px; vertical-align: 1px; white-space: normal; color: var(--ink3); border-color: var(--rule); background: var(--paper); }
+[data-lab-origin][aria-disabled="true"] { opacity: 0.38; cursor: not-allowed; }
 
 /* 안내 줄(notices). 저장이 막혔을 때 띠 바로 아래, 되돌리기가 실패했을 때 「가상 랩 지금 값」 띠 바로 아래에 둔다 */
 .lab-notes { max-width: 1600px; margin: 12px auto 0; padding: 0 24px; }
@@ -58,9 +62,14 @@ html.lab-toc-open main.lab-doc { opacity: 0.38; }
 .lab-vs + .lab-note { margin: -12px 0 22px; }
 /* 표지의 저장 안내는 길잡이 제목과 길잡이 상자 사이에 둔다. 상자와 같은 간격으로 제목에서 띄운다 */
 .lab-maph + .lab-note { margin-top: 8px; }
-/* 기록 재생 출처를 알리는 두 줄(결과 아래 rec, 실험 페이지 맨 위 recPage)은 경고가 아니므로 「기록 재생」 표시와 같은 회색으로 그린다.
+/* 기록 재생 출처를 알리는 줄(결과 아래 rec, 페이지 맨 위 recPage 와 그 바로 다음의 recOrder)은 경고가 아니므로 「기록 재생」 표시와 같은 회색으로 그린다.
    나머지 안내 줄(저장 막힘, 되돌리기 실패)은 위의 붉은 경고 색 그대로다 */
-.lab-note[data-notice="rec"], .lab-note[data-notice="recPage"] { border-color: var(--grey-bd); border-left-color: var(--grey); background: var(--grey-bg); }
+.lab-note[data-notice="rec"], .lab-note[data-notice="recPage"], .lab-note[data-notice="recOrder"] { border-color: var(--grey-bd); border-left-color: var(--grey); background: var(--grey-bg); }
+/* 맨 위 두 줄은 한 상자로 보이게 사이 테두리를 하나만 둔다 */
+.lab-note[data-notice="recPage"] + .lab-note[data-notice="recOrder"] { border-top: 0; }
+/* 순서 안내 줄 끝의 되돌리기 단추. 줄 안에 들어가게 작게 하고 넓은 폭에서는 오른쪽 끝, 좁은 폭에서는 글 아래로 내려간다 */
+.lab-note[data-notice="recOrder"] { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 16px; }
+.lab-btn.lab-btn-s { font-size: 12.5px; padding: 0 10px; line-height: 1.8; margin-left: auto; }
 /* 기록 재생 카드의 결과 바로 아래 줄. 결과 글과 그 아래 「결과 읽는 법」에 붙지 않게 위아래를 띄운다 */
 .lab-note[data-notice="rec"] { margin: 8px 0 12px; }
 

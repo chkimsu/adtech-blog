@@ -67,6 +67,8 @@ jobs:
         run: node scripts/check-lab-routes.js
       - name: 경로 검사 자체 시험 (삼항식, 이어 붙이기, 변수 하나)
         run: node scripts/test-check-lab-routes.js
+      - name: 랩 페이지 검사 자체 시험 (링크, 같은 페이지 링크, 브라우저 시간 세기)
+        run: node scripts/test-check-lab-pages.js
       - name: 과외 데모 순수 로직 시험
         run: for f in scripts/test-lesson-*.js; do node "$f" || exit 1; done
       - name: 코스 두 장 구조

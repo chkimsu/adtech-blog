@@ -6,7 +6,8 @@
   const fmt = (n) => (n === null || n === undefined ? "-" : Number(n).toLocaleString("ko-KR"));
   // 이 화면이 주고받은 것을 남긴다 — 「API 테스트」 아래 목록에서 눌러 볼 수 있다. 1초마다 받는 /state는 뺀다
   const LOG = [];
-  const NOISE = (p) => p.startsWith("/state") || p.startsWith("/health") || p.startsWith("/scenarios") || p.startsWith("/model/info") || p.startsWith("/model/runs") || p.startsWith("/model/log") || p.startsWith("/inspect/redis/overview") || p.startsWith("/inspect/kafka/tail") || p.startsWith("/inspect/redis/picture") || p.startsWith("/trace/status") || p.startsWith("/flink/status");
+  // 블로그 판: Flink 화면이 2초마다 읽는 Flink 가상 모델의 상태(/flink/sim-status)도 /flink/status 처럼 남기지 않는다
+  const NOISE = (p) => p.startsWith("/state") || p.startsWith("/health") || p.startsWith("/scenarios") || p.startsWith("/model/info") || p.startsWith("/model/runs") || p.startsWith("/model/log") || p.startsWith("/inspect/redis/overview") || p.startsWith("/inspect/kafka/tail") || p.startsWith("/inspect/redis/picture") || p.startsWith("/trace/status") || p.startsWith("/flink/status") || p.startsWith("/flink/sim-status");
   async function exchange(path, opts) {
     const o = Object.assign({ headers: { "Content-Type": "application/json" } }, opts || {});
     const r = await fetch(path, o);
@@ -257,7 +258,8 @@
         : br.state === "half_open" ? "다음 호출 한 번으로 닫을지 다시 열지 정합니다."
         : `연속 실패 ${br.failures || 0}/${br.threshold || 3}. ${br.threshold || 3}번이면 ${br.open_sec || 10}초 동안 열립니다.`;
     }
-    if (state && $("#m-rows")) $("#m-rows").textContent = fmt(state.redis.features.pair_count);
+    // 블로그 판: 이 값은 가상 랩의 피처 수라 이 상자의 다른 줄(기록 재생)과 구분되게 줄 끝에 출처 표시를 붙인다
+    if (state && $("#m-rows")) $("#m-rows").innerHTML = esc(fmt(state.redis.features.pair_count)) + (window.LabShell ? " " + window.LabShell.badge("sim") : "");
     if (!apiNode) return;
     // 블로그 판: 가상 랩은 요청마다 걸린 시간과 경로별 p50, p99를 측정하지 않아 null이다. 그 칸에는 -를 찍는다
     const dash = (v) => (v === null || v === undefined ? "-" : v);
@@ -327,7 +329,7 @@
       what: "처리기 플래그를 바꾸는데 paused, replay, hold_sec, delay_ms 가운데 보낸 값만 바뀌고 응답에는 바뀐 뒤의 값이 모두 옵니다." },
     { g: "제어", method: "POST", path: "/ctl/api", body: () => ({ slow_ms: 0, feature_timeout_ms: 200, cache_ttl_sec: 30 }),
       what: "API 플래그인 Redis 느리게(slow_ms), 피처 타임아웃, 캐시 TTL을 바꿉니다." },
-    { g: "모델", method: "POST", path: "/model/predict-pair", body: () => ({ pairs: [["u1", "v1"], ["f00", "m01"]] }),
+    { g: "모델", method: "POST", path: "/model/predict-pair", body: () => ({ pairs: [["f39", "m09"], ["f00", "m01"]] }),
       what: "[사용자, 영상] 목록을 주면 API가 보기 전 피처 200차원을 만들어 BentoML 모델 서버의 /predict로 보내고 쓴 피처와 완주 확률을 돌려줍니다." },
     { g: "모델", method: "POST", path: "/model/predict", body: () => ({ x: [Array.from({ length: 200 }, (_, i) => (i === 180 ? 0.7 : i === 185 ? 0.6 : 0))] }),
       what: "본문은 모델 서버가 받는 모양과 같은 숫자 200개짜리 행이며 BentoML의 /predict 엔드포인트로 그대로 넘어갑니다." },
@@ -336,8 +338,9 @@
     { g: "모델", method: "GET", path: "/model/runs", what: "모델 저장소 목록(bentoml models list), Bento 목록(bentoml list), 학습 기록을 돌려줍니다." },
     { g: "모델", method: "POST", path: "/model/reload", what: "모델 서버가 저장소의 최신 버전으로 가중치를 교체하며 응답에는 before와 after 태그가 옵니다." },
     { g: "모델 API 디버그", method: "POST", path: "/model-api/v0/score-all?debug=1",
-      body: () => ({ requests: [{ user_id: "u2", user_id_type: "COOKIE", context: { request_ts: Math.floor(Date.now() / 1000) }, video_pool: ["v0000", "v0001", "ghost"] }] }),
-      what: "모델 API에 ?debug=1을 붙여 보내면 점수는 그대로이고 결과마다 debug 칸이 추가로 붙습니다. 그 안의 user는 모델에 실제로 들어간 값이고 notes는 히스토리를 어디서 몇 개 썼는지 같은 처리 메모입니다. 주소 끝의 ?debug=1을 지우고 다시 보내 두 응답을 비교합니다." },
+      body: () => ({ requests: [{ user_id: "f12", user_id_type: "COOKIE", // 블로그 판: 기록 재생은 기록할 때 보낸 본문과 같을 때만 답하므로 요청 시각을 기록한 값으로 둔다
+      context: { request_ts: 1797149402 }, video_pool: ["v0000", "v0001", "ghost"] }] }),
+      what: "모델 API에 ?debug=1을 붙여 보내면 점수는 그대로이고 결과마다 debug 칸이 추가로 붙습니다. 그 안의 user는 모델에 실제로 들어간 값이고 notes는 히스토리를 어디서 몇 개 썼는지 같은 처리 메모입니다. ?debug=1을 뺀 응답과의 비교는 모델 API 스펙 페이지의 「엔드포인트 5개 호출」 절에서 합니다." },
     { g: "게이트웨이", method: "POST", path: "/auth/token", body: () => ({ client: "web-app", scopes: ["features:read"], ttl_sec: 600 }),
       what: "설명용 JWT를 발급하는데 실제로는 인증 서버가 하는 일입니다. 응답의 token은 Authorization: Bearer 헤더에 넣어 /secure/*를 부를 때 씁니다." },
     { g: "게이트웨이", method: "GET", path: "/auth/service-token",
@@ -460,11 +463,25 @@
 
   // ── 모델 학습과 배포(lab-pipeline-training.html)와 추천 서빙(lab-pipeline-serving.html) ──
   const mEl = (id) => $("#m-" + id);
+  // 블로그 판: 이 구간의 요청이 기록 재생에서 답을 얻지 못하면(409 lab_not_recorded) 오류 글 자리에 길잡이 데이터의 안내를 쓴다(고르는 방식은 다른 기록 재생 페이지와 같다)
+  const mNote = (rec) => (rec.status === 409 && rec.resp && rec.resp.error === "lab_not_recorded" ? labRecNote(rec.resp, (window.LabGuide || {}).notices || {}) : "");
+  const mApi = async (path, opts) => {
+    const rec = await exchange(path, opts);
+    const note = mNote(rec);
+    if (note) { const e = new Error(note); e.labNote = true; throw e; }
+    if (rec.status < 200 || rec.status >= 300) throw new Error(`${rec.status} ${path}`);
+    return rec.resp;
+  };
+  const mPost = (path, body) => mApi(path, { method: "POST", body: body === undefined ? undefined : JSON.stringify(body) });
+  // 블로그 판: 기록한 답을 그린 칸에만 data-lab-rec="1"을 달고(틀이 칸 바로 아래에 안내 줄을 둔다) 불러오는 중이거나 실패하면 그 칸에서만 뗀다
+  const mMark = (el, on) => { if (!el) return; if (on) el.setAttribute("data-lab-rec", "1"); else el.removeAttribute("data-lab-rec"); };
+  // 블로그 판: 한 상자에 가상 랩의 값과 기록한 값이 함께 있으면 줄 끝에 출처 표시(가상 랩, 기록 재생)를 붙인다
+  const mTag = (k) => (window.LabShell ? " " + window.LabShell.badge(k) : "");
   async function pollModel() {
     try {
-      const info = await api("/model/info");
+      const info = await mApi("/model/info");
       const st = mEl("state"); st.textContent = info.trained ? "학습한 모델" : "무작위 가중치"; st.className = "badge " + (info.trained ? "a" : "c");
-      mEl("tag").textContent = info.tag || "없음 (학습 전)";
+      mEl("tag").innerHTML = esc(info.tag || "없음 (학습 전)") + mTag("rec");
       const m = info.meta || {};
       mEl("meta").innerHTML = info.trained
         ? `<span>학습 행 <b>${fmt(m.rows)}</b></span><span>검증 정확도 <b>${m.val_acc}</b> (majority 클래스 기준선 ${m.majority_acc})</span><span>AUC <b>${m.val_auc === null || m.val_auc === undefined ? "-" : m.val_auc}</b></span>`
@@ -472,16 +489,19 @@
       const s = info.stats || {};
       mEl("stats").innerHTML = [["rows", "추론한 행", ""], ["batches", "배치 수", "a"], ["max_batch", "가장 큰 배치", "a"]].map(([k, l, c]) => `<div class="cnt ${c}"><div class="cn">${fmt(s[k] || 0)}</div><div class="cl">${l}</div></div>`).join("") +
         `<div class="cnt"><div class="cn">${info.avg_batch === null || info.avg_batch === undefined ? "-" : info.avg_batch}</div><div class="cl">평균 배치</div></div>`;
+      mEl("meta").insertAdjacentHTML("beforeend", mTag("rec"));
+      mMark(mEl("stats"), true);
       setStatus("model", true);
     } catch (e) {
-      const st = mEl("state"); st.textContent = "응답 없음"; st.className = "badge b"; mEl("tag").textContent = "cp-model이 켜져 있는지 확인합니다 (scripts/status.sh)";
+      mMark(mEl("stats"), false); mEl("stats").innerHTML = ""; mEl("meta").innerHTML = "";
+      const st = mEl("state"); st.textContent = "응답 없음"; st.className = "badge b"; mEl("tag").textContent = e.labNote ? e.message : "";
       setStatus("model", false);
     }
   }
   const when = (t) => (t ? String(t).replace("T", " ").slice(0, 19) : "");
   async function refreshRuns() {
     try {
-      const r = await api("/model/runs");
+      const r = await mApi("/model/runs");
       mEl("models").innerHTML = (r.models || []).length
         ? r.models.map((m) => `<div><span class="hb">${esc(m.tag)}</span> <span class="k">${esc(m.size || "")} ${esc(when(m.creation_time))}</span></div>`).join("")
         : "아직 없으며 학습을 돌리면 생깁니다.";
@@ -494,15 +514,23 @@
         (r.runs || []).forEach((x) => { if (x.ok && !last[x.source || "redis"]) last[x.source || "redis"] = x; });
         const rows = ["lake", "redis"].filter((k) => last[k]).map((k) => { const x = last[k]; return `<div><span class="${k === "lake" ? "hl" : "hb"}">${k === "lake" ? "레이크 asof" : "Redis 지금 값"}</span> <span class="k">행 ${fmt(x.rows)}${x.leak_rows !== undefined && x.leak_rows !== null ? `, asof≠now ${fmt(x.leak_rows)}` : ""}, 검증 정확도 ${x.val_acc} (majority 클래스 기준선 ${x.majority_acc}), AUC ${x.val_auc === null ? "-" : x.val_auc}</span> <span class="k">${esc((x.tag || "").replace("completion_mlp:", ""))}</span></div>`; });
         mEl("runs").innerHTML = rows.length ? rows.join("") : "아직 없으며 위 버튼으로 학습을 돌리면 생깁니다.";
+        mMark(mEl("runs"), rows.length > 0);
       }
+      mMark(mEl("models"), (r.models || []).length > 0); mMark(mEl("bentos"), (r.bentos || []).length > 0);
       setStatus("trainer", true);
-    } catch (e) { mEl("models").textContent = "학습 제어기가 응답하지 않으니 cp-trainer가 켜져 있는지 확인합니다."; setStatus("trainer", false); }
+    } catch (e) {
+      mMark(mEl("models"), false); mMark(mEl("bentos"), false); mMark(mEl("runs"), false);
+      if (mEl("bentos")) mEl("bentos").innerHTML = "";
+      if (mEl("runs")) mEl("runs").innerHTML = "";
+      mEl("models").textContent = e.labNote ? e.message : "학습 제어기가 응답하지 않습니다."; setStatus("trainer", false);
+    }
   }
   async function followLog(flagName, el) {
     for (let i = 0; i < 180; i++) {
       await sleep(1000);
-      const lg = await api("/model/log");
+      const lg = await mApi("/model/log");
       el.textContent = lg.lines.map((x) => x.line).join("\n") || "...";
+      mMark(el, lg.lines.length > 0);
       el.scrollTop = el.scrollHeight;
       if (!lg[flagName] && lg.lines.length) return lg;
     }
@@ -513,9 +541,10 @@
   trainBtns.forEach((btn) => btn.addEventListener("click", async () => {
     const source = btn.dataset.source || "lake";
     trainBtns.forEach((x) => { x.disabled = true; });
+    mMark(mEl("log"), false); mEl("log").textContent = "...";
     mEl("train-state").textContent = source === "lake" ? "레이크의 trainset으로 학습하는 중입니다..." : "Redis 지금 값으로 학습하는 중입니다 (비교용)...";
     try {
-      const r = await post(`/model/train?source=${source}`);
+      const r = await mPost(`/model/train?source=${source}`);
       if (!r.started) { mEl("train-state").textContent = r.reason || "시작하지 못했습니다"; return; }
       flowDot("ar5");
       const lg = await followLog("training", mEl("log"));
@@ -523,63 +552,77 @@
       mEl("train-state").textContent = failed ? "끝나지 못했으니 로그의 마지막 줄을 확인합니다." : "학습이 끝나 저장소에 새 버전이 생겼으며 「새 모델로 교체」를 누르면 서버가 이 버전을 올립니다.";
       if (!failed) flowDot("ar6", "b");
       refreshRuns(); refreshLake();
-    } catch (e) { mEl("train-state").textContent = "실패: " + e.message; }
+    } catch (e) { mMark(mEl("log"), false); mEl("log").textContent = "..."; mEl("train-state").textContent = (e.labNote ? "" : "실패: ") + e.message; }
     finally { trainBtns.forEach((x) => { x.disabled = false; }); }
   }));
   // 레이크의 trainset이 몇 행인지, 그중 asof와 now가 다른 행이 몇인지 — 배치 실행기의 SQL 칸에 묻는다
   async function refreshLake() {
     if (!mEl("rows-lake")) return;
     try {
-      const d = await post("/batch/sql", { q: "SELECT count(*) AS rows, coalesce(sum(CASE WHEN leak THEN 1 ELSE 0 END), 0) AS leak, count(DISTINCT dt) AS parts FROM trainset" });
+      const d = await mPost("/batch/sql", { q: "SELECT count(*) AS rows, coalesce(sum(CASE WHEN leak THEN 1 ELSE 0 END), 0) AS leak, count(DISTINCT dt) AS parts FROM trainset" });
       const [rows, leak, parts] = d.rows[0] || [0, 0, 0];
-      mEl("rows-lake").textContent = `${fmt(rows)} (파티션 ${parts})`;
-      mEl("leak-lake").textContent = fmt(leak);
-    } catch (e) { mEl("rows-lake").textContent = "레이크가 비어 있으니 배치 파이프라인 페이지에서 먼저 실행합니다."; mEl("leak-lake").textContent = "-"; }
+      mEl("rows-lake").innerHTML = esc(`${fmt(rows)} (파티션 ${parts})`) + mTag("rec");
+      mEl("leak-lake").innerHTML = esc(fmt(leak)) + mTag("rec");
+    } catch (e) { mEl("rows-lake").textContent = e.labNote ? e.message : "레이크가 비어 있으니 배치 파이프라인 페이지에서 먼저 실행합니다."; mEl("leak-lake").textContent = "-"; }
   }
   if (mEl("build")) mEl("build").addEventListener("click", async () => {
     mEl("build").disabled = true; mEl("build-state").textContent = "빌드하는 중이며 몇십 초 걸립니다.";
+    mMark(mEl("log"), false); mEl("log").textContent = "...";
     try {
-      const r = await post("/model/build");
+      const r = await mPost("/model/build");
       if (!r.started) { mEl("build-state").textContent = r.reason || "시작하지 못했습니다"; return; }
       await followLog("building", mEl("log"));
       mEl("build-state").textContent = "끝났습니다";
       refreshRuns();
-    } catch (e) { mEl("build-state").textContent = "실패: " + e.message; }
+    } catch (e) { mMark(mEl("log"), false); mEl("log").textContent = "..."; mEl("build-state").textContent = (e.labNote ? "" : "실패: ") + e.message; }
     finally { mEl("build").disabled = false; }
   });
   if (mEl("reload")) mEl("reload").addEventListener("click", async () => {
     mEl("reload").disabled = true;
     try {
-      const r = await post("/model/reload");
-      mEl("reload-res").textContent = r.after ? `${r.before || "없음"} → ${r.after}` : (r.note || "바뀐 것이 없습니다");
+      const r = await mPost("/model/reload");
+      mEl("reload-res").innerHTML = esc(r.after ? `${r.before || "없음"} → ${r.after}` : (r.note || "바뀐 것이 없습니다")) + mTag("rec");
       flowDot("ar7", "b");
       pollModel();
-    } catch (e) { mEl("reload-res").textContent = "실패: " + e.message; }
+    } catch (e) { mEl("reload-res").textContent = (e.labNote ? "" : "실패: ") + e.message; }
     finally { mEl("reload").disabled = false; }
   });
-  if (mEl("reset-stats")) mEl("reset-stats").addEventListener("click", async () => { await post("/model/reset-stats"); mEl("burst-res").textContent = ""; pollModel(); });
+  if (mEl("reset-stats")) mEl("reset-stats").addEventListener("click", async () => {
+    mMark(mEl("burst-res"), false); mEl("burst-res").textContent = "";
+    try { await mPost("/model/reset-stats"); } catch (e) { mEl("burst-res").textContent = e.message; return; }
+    pollModel();
+  });
   if (mEl("burst")) mEl("burst").addEventListener("click", async () => {
     const out = mEl("burst-res");
-    const st = await api("/state");
-    let pairs = st.redis.features.pairs.map((p) => [p.user_id, p.video_id]);
-    if (!pairs.length) { out.innerHTML = '<span class="no">피처가 아직 없습니다. 먼저 5번 실험을 실행합니다.</span>'; return; }
+    // 블로그 판: 보내는 쌍은 가상 랩의 피처가 아니라 기록한 요청 본문의 쌍이고, 걸린 시간과 실패 수도 기록한 값이다(LabRec.series)
+    const recd = window.LabRec ? window.LabRec.series("train.burst") : null;
+    mMark(out, false);
+    if (!recd || !recd.pair) { out.textContent = mNote({ status: 409, resp: { error: "lab_not_recorded" } }); return; }
     mEl("burst").disabled = true;
     try {
-      await post("/model/reset-stats");
-      pairs = Array.from({ length: 100 }, (_, i) => pairs[i % pairs.length]);
+      await mPost("/model/reset-stats");
+      const pairs = Array.from({ length: 100 }, () => recd.pair);
       out.textContent = "단건 100개를 동시에 보내는 중입니다...";
-      // 블로그 판: 요청 100개를 보내는 데 걸린 시간은 장비가 내던 값이라 브라우저에서 재지 않고 null로 둔다
+      // 블로그 판: 요청 100개를 보내는 데 걸린 시간과 실패 수는 장비가 내던 값이라 브라우저에서 재지 않고 원본 랩에서 기록한 값(LabRec.series("train.burst"))을 쓴다
       const rs = await Promise.all(pairs.map(([u, v]) => fetch("/model/predict-pair", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ pairs: [[u, v]] }) })));
-      const ms = null;
-      const failed = rs.filter((r) => !r.ok).length;
+      const ms = recd.ms;
+      const bad = rs.filter((r) => !r.ok);
+      if (bad.length) {
+        const note = mNote({ status: bad[0].status, resp: await bad[0].json().catch(() => null) });
+        const e = new Error(note || `${bad[0].status} /model/predict-pair`);
+        e.labNote = !!note;
+        throw e;
+      }
+      const failed = recd.fail;
       await sleep(300);
-      const info = await api("/model/info");
+      const info = await mApi("/model/info");
       const s = info.stats || {};
       const hist = Object.entries(s.batch_sizes || {}).sort((a, b) => +a[0] - +b[0]).map(([k, n]) => `${k}개짜리 ${n}번`).join(", ");
       // 블로그 판: 걸린 시간이 없으면 -를 찍는다. 문장에 ms가 붙어 있어 도우미의 숫자 부분만 쓴다
       out.innerHTML = `요청 <b>100</b>개를 동시에 보내는 데 ${labMs(ms, 0).replace(/ms$/, "")}ms 걸렸습니다${failed ? ` (실패 ${failed})` : ""}. 서버는 이것을 배치 <b>${fmt(s.batches)}</b>번으로 계산했습니다(평균 ${info.avg_batch}건, 가장 큰 배치 ${s.max_batch}건).<br>배치 크기 분포: ${esc(hist)}<br><span class="k">브라우저는 한 건씩 보냈지만 모델 서버는 동시에 온 요청을 묶어 한 번에 계산했습니다. GPU 모델 서버는 이렇게 묶어서 처리량을 올리는 대신 먼저 온 요청이 최대 30ms 기다릴 수 있습니다.</span>`;
+      mMark(out, true);
       pollModel();
-    } catch (e) { out.innerHTML = `<span class="no">실패</span> ${esc(e.message)}`; }
+    } catch (e) { mMark(out, false); out.innerHTML = e.labNote ? esc(e.message) : `<span class="no">실패</span> ${esc(e.message)}`; }
     finally { mEl("burst").disabled = false; }
   });
   if (mEl("backend")) mEl("backend").addEventListener("click", async () => {
@@ -593,44 +636,50 @@
     const box = $("#mi-servers");
     if (!box) return;
     try {
-      const d = await api("/model/servers");
-      const row = (k, s) => `<tr class="${d.active === k ? "" : "dim"}"><td><b>${k === "code" ? "개발 서버" : "이미지 서버"}</b><br><span class="k">${esc(s.container)}, ${esc(s.url.replace("http://", ""))}</span></td><td>${esc(s.how)}</td><td>${s.up ? '<span class="ok">켜짐</span>' : `<span class="no">꺼짐</span>${k === "image" ? ' <span class="k">scripts/model-image.sh build 뒤 deploy</span>' : ""}`}</td><td>${s.up ? `${esc(s.tag || "학습 전")}${s.source ? ` <span class="k">(출처 ${esc(s.source)}, AUC ${s.val_auc === null || s.val_auc === undefined ? "-" : s.val_auc})</span>` : ""}` : "-"}</td><td>${d.active === k ? "<b>지금 답함</b>" : "대기"}</td></tr>`;
+      const d = await mApi("/model/servers");
+      const row = (k, s) => `<tr class="${d.active === k ? "" : "dim"}"><td><b>${k === "code" ? "개발 서버" : "이미지 서버"}</b><br><span class="k">${esc(s.container)}, ${esc(s.url.replace("http://", ""))}</span></td><td>${esc(s.how)}</td><td>${s.up ? '<span class="ok">켜짐</span>' : `<span class="no">꺼짐</span>${k === "image" ? ' <span class="k">원본 랩 명령: scripts/model-image.sh build 뒤 deploy</span>' : ""}`}</td><td>${s.up ? `${esc(s.tag || "학습 전")}${s.source ? ` <span class="k">(출처 ${esc(s.source)}, AUC ${s.val_auc === null || s.val_auc === undefined ? "-" : s.val_auc})</span>` : ""}` : "-"}</td><td>${d.active === k ? "<b>지금 답함</b>" : "대기"}</td></tr>`;
       box.innerHTML = `<table><thead><tr><th>서버</th><th>실행 방식</th><th>상태</th><th>올라 있는 모델</th><th>추천</th></tr></thead><tbody>${row("code", d.servers.code)}${row("image", d.servers.image)}</tbody></table>`;
       $("#mi-to-image").disabled = !d.servers.image.up || d.active === "image";
       $("#mi-to-code").disabled = d.active === "code";
-    } catch (e) { box.innerHTML = `<p class="empty">${esc(e.message)}</p>`; }
+      mMark(box, true);
+    } catch (e) { mMark(box, false); box.innerHTML = `<p class="empty">${esc(e.message)}</p>`; }
   }
   [["#mi-to-image", "image"], ["#mi-to-code", "code"]].forEach(([sel, target]) => { const b = $(sel); if (!b) return; b.addEventListener("click", async () => {
     b.disabled = true; $("#mi-say").textContent = target === "image" ? "추천을 이미지 서버로 넘기는 중입니다..." : "개발 서버로 되돌리는 중입니다...";
     try {
       await post("/ctl/api", { model_target: target, model_backend: "bentoml" });
-      const r = await api("/recommend/switch-test?nocache=1");
-      $("#mi-say").innerHTML = `끝났습니다. 추천 백엔드를 모델 서버로 두고 시험 요청을 한 번 보냈으며 답한 서버는 <b>${esc((r.timings || {}).model_server || "-")}</b>입니다.${(r.timings || {}).model_server_ms !== undefined ? ` 모델 서버 왕복은 ${r.timings.model_server_ms}ms였습니다.` : ""} ${target === "image" ? "블루(개발 서버)는 그대로 떠 있어 문제가 보이면 바로 되돌릴 수 있습니다." : "블루로 되돌렸으며 이렇게 스위치 한 번이 곧 롤백입니다."}`;
-    } catch (e) { $("#mi-say").textContent = "실패: " + e.message; }
+      const r = await mApi("/recommend/switch-test?nocache=1");
+      $("#mi-say").innerHTML = `끝났습니다. 추천 백엔드를 모델 서버로 두고 시험 요청을 한 번 보냈으며 답한 서버는 <b>${esc((r.timings || {}).model_server || "-")}</b>입니다.${(r.timings || {}).model_server_ms !== undefined ? ` 모델 서버 왕복은 ${r.timings.model_server_ms}ms였습니다.` : ""} ${target === "image" ? "블루(개발 서버)는 그대로 떠 있어 문제가 보이면 바로 되돌릴 수 있습니다." : "블루로 되돌렸으며 이렇게 스위치 한 번이 곧 롤백입니다."}` + mTag("rec");
+    } catch (e) { $("#mi-say").textContent = (e.labNote ? "" : "실패: ") + e.message; }
     finally { refreshServers(); }
   }); });
   // ANN 후보 검색 — 색인 상태(3초마다), 하린의 후보 비교, 카탈로그에 넣고 지우기, 다시 색인
   const annNum = (x, d = 3) => (x === null || x === undefined ? "-" : Number(x).toFixed(d));
   const annWait = (ms) => new Promise((ok) => setTimeout(ok, ms));
+  // 블로그 판: 다시 색인을 기다리는 동안은 3초마다 읽는 색인 상태가 기록의 읽을 차례를 가져가지 않게 쉰다
+  let annBusy = false;
   async function annStatus() {
     const box = $("#ann-status");
-    if (!box) return;
+    if (!box || annBusy) return;
     try {
-      const d = await api("/retrieval/status");
+      const d = await mApi("/retrieval/status");
       const ix = d.index || {}, c = d.collection || {}, ir = d.indexer || {}, m = d.model || {}, cat = d.catalog || {}, cg = d.consumer || {};
       box.innerHTML = `<b>색인 상태</b> 별칭 <code>videos</code> → <b>${esc(c.name || "-")}</b> (모델 v${esc(ix.version_no || "-")}, 점 ${esc(c.points ?? "-")}개)<br>` +
         `<span class="k">카탈로그의 지우지 않은 영상 ${esc(cat.active ?? "-")}편, 아웃박스의 안 보낸 줄 ${esc(d.outbox_pending ?? "-")}, 인덱서 ${esc(ir.state || "-")}(받은 변경 ${esc(ir.consumed_total || 0)}건, 아직 안 읽은 변경 ${cg.error ? "수를 Kafka에서 읽지 못했습니다" : esc(cg.lag_total ?? "-") + "건"}), ` +
         `모델 서버의 리트리벌 모델 버전 ${esc((m.versions || []).map((v) => v.version_no).join(", ") || "-")}${ir.last_reindex ? `, 마지막 재색인 ${esc(ir.last_reindex)}` : ""}. ` +
-        `Qdrant 화면 <a href="http://localhost:6333/dashboard" target="_blank" rel="noopener">localhost:6333/dashboard</a></span>`;
-    } catch (e) { box.innerHTML = `<span class="no">색인 상태를 읽지 못했습니다</span> ${esc(e.message)}`; }
+        `</span>`;
+      mMark(box, true);
+    } catch (e) { mMark(box, false); box.innerHTML = e.labNote ? esc(e.message) : `<span class="no">색인 상태를 읽지 못했습니다</span> ${esc(e.message)}`; }
   }
   if ($("#ann-status")) { annStatus(); labEvery(annStatus, 3000); }
   if ($("#ann-compare")) $("#ann-compare").addEventListener("click", async () => {
     const b = $("#ann-compare");
     b.disabled = true; $("#ann-say").textContent = "보내는 중입니다...";
+    // 블로그 판: 보내는 동안 앞의 기록한 결과가 표시 없이 남지 않게 결과 칸을 비우고 표시를 뗀다
+    mMark($("#ann-res"), false); $("#ann-res").innerHTML = "";
     try {
-      const [pop, ann, srch] = await Promise.all([api("/recommend/c07?retrieval=popular&nocache=1"), api("/recommend/c07?retrieval=ann&nocache=1"),
-        api("/retrieval/search?user_id=c07&exact=1")]);
+      const [pop, ann, srch] = await Promise.all([mApi("/recommend/c07?retrieval=popular&nocache=1"), mApi("/recommend/c07?retrieval=ann&nocache=1"),
+        mApi("/retrieval/search?user_id=c07&exact=1")]);
       const picked = new Set((ann.items || []).map((i) => i.video_id));
       const rowsPop = (pop.items || []).map((i, n) => `<tr><td>${n + 1}</td><td><code>${esc(i.video_id)}</code></td><td>${Math.round(i.popularity)}</td><td>${annNum(i.score, 4)}</td></tr>`).join("");
       const rowsAnn = (srch.results || []).slice(0, 10).map((r, n) => `<tr class="${picked.has(r.video_id) ? "" : "dim"}"><td>${n + 1}${picked.has(r.video_id) ? " <b>추천</b>" : ""}</td><td><code>${esc(r.video_id)}</code></td><td>${esc(r.genre)}</td><td>${annNum(r.ann_score)}</td></tr>`).join("");
@@ -643,66 +692,80 @@
         `<div><b>ANN 후보</b> <span class="k">하린의 벡터로 찾은 30편 중 위 10편 (${esc(ann.retrieval)}, 모델 v${esc(ann.index_version ?? "-")})</span>` +
         `<div class="tw"><table><thead><tr><th>순위</th><th>영상</th><th>장르</th><th>내적</th></tr></thead><tbody>${rowsAnn}</tbody></table></div>` +
         `<span class="k">추천 5편 — ${(ann.items || []).map((i) => `${esc(i.video_id)}(내적 ${annNum(i.ann_score)})`).join(", ")}</span></div></div>`;
-    } catch (e) { $("#ann-say").textContent = "실패: " + e.message; }
+      mMark($("#ann-res"), true);
+    } catch (e) { $("#ann-say").textContent = (e.labNote ? "" : "실패: ") + e.message; }
     finally { b.disabled = false; }
   });
-  async function annUntil(video, exists) {
-    // 블로그 판: 벡터 DB에 반영되기까지 걸린 시간은 장비가 내던 값이라 브라우저에서 재지 않고 null로 둔다
+  async function annUntil(video, exists, name) {
+    // 블로그 판: 벡터 DB에 반영되기까지 걸린 시간은 브라우저에서 재지 않고 원본 랩에서 기록한 값(LabRec.series(name), 초)을 쓴다. 기록에 없으면 null로 둔다
     for (let n = 0; n < 75; n++) {
-      const d = await api(`/retrieval/point?video_id=${encodeURIComponent(video)}`);
-      if (d.exists === exists) return { ms: null, d };
+      const d = await mApi(`/retrieval/point?video_id=${encodeURIComponent(video)}`);
+      if (d.exists === exists) { const rec = window.LabRec ? window.LabRec.series(name) : null; return { ms: rec && typeof rec.sec === "number" ? rec.sec * 1000 : null, d }; }
       await annWait(200);
     }
-    throw new Error("15초 안에 반영되지 않았으니 인덱서(cp-indexer)가 켜져 있는지 봅니다");
+    throw new Error("15초 안에 반영되지 않았습니다");
   }
   if ($("#ann-add")) $("#ann-add").addEventListener("click", async () => {
     const b = $("#ann-add");
     b.disabled = true; $("#ann-say").textContent = "카탈로그에 넣는 중입니다...";
+    mMark($("#ann-res"), false); $("#ann-res").innerHTML = "";
     try {
-      const r = await post("/catalog/videos", { video_id: "ent999", title: "새 예능", genre: "variety", channel_id: "ent-ch1", duration_bucket: "SHORT", release_bucket: "NEW" });
-      const w = await annUntil("ent999", true);
+      const r = await mPost("/catalog/videos", { video_id: "ent999", title: "새 예능", genre: "variety", channel_id: "ent-ch1", duration_bucket: "SHORT", release_bucket: "NEW" });
+      const w = await annUntil("ent999", true, "ann.add");
       $("#ann-say").textContent = "";
       // 블로그 판: 걸린 시간이 없으면 -를 찍는다. 문장에 초가 붙어 있어 도우미의 숫자 부분만 쓴다
       $("#ann-res").innerHTML = `ent999를 카탈로그 DB에 넣었습니다(바뀜 ${esc(r.changed)}). 트리거, 아웃박스, Kafka, 인덱서, 아이템 타워를 지나 벡터 DB에 들어가기까지 <b>${labMs(w.ms === null ? null : w.ms / 1000, 1).replace(/ms$/, "")}초</b> 걸렸습니다.` +
         `<br><span class="k">벡터 DB의 payload ${esc(JSON.stringify(w.d.payload))}</span>`;
+      mMark($("#ann-res"), true);
       annStatus();
-    } catch (e) { $("#ann-say").textContent = "실패: " + e.message; }
+    } catch (e) { $("#ann-say").textContent = (e.labNote ? "" : "실패: ") + e.message; }
     finally { b.disabled = false; }
   });
   if ($("#ann-del")) $("#ann-del").addEventListener("click", async () => {
     const b = $("#ann-del");
     b.disabled = true; $("#ann-say").textContent = "지움 표시를 하는 중입니다...";
+    mMark($("#ann-res"), false); $("#ann-res").innerHTML = "";
     try {
-      const r = await api("/catalog/videos/ent999", { method: "DELETE" });
-      const w = await annUntil("ent999", false);
+      const r = await mApi("/catalog/videos/ent999", { method: "DELETE" });
+      const w = await annUntil("ent999", false, "ann.del");
       $("#ann-say").textContent = "";
       // 블로그 판: 걸린 시간이 없으면 -를 찍는다. 문장에 초가 붙어 있어 도우미의 숫자 부분만 쓴다
       $("#ann-res").innerHTML = `ent999에 지움 표시를 했습니다(${r.deleted ? "지움" : "이미 지운 상태"}). 벡터 DB에서 빠지기까지 <b>${labMs(w.ms === null ? null : w.ms / 1000, 1).replace(/ms$/, "")}초</b> 걸렸고 카탈로그 DB에는 줄이 그대로 남은 채 is_deleted만 참입니다.`;
+      mMark($("#ann-res"), true);
       annStatus();
-    } catch (e) { $("#ann-say").textContent = "실패: " + e.message; }
+    } catch (e) { $("#ann-say").textContent = (e.labNote ? "" : "실패: ") + e.message; }
     finally { b.disabled = false; }
   });
   if ($("#ann-reindex")) $("#ann-reindex").addEventListener("click", async () => {
     const b = $("#ann-reindex");
     b.disabled = true; $("#ann-say").textContent = "재색인을 요청했습니다...";
+    mMark($("#ann-res"), false); $("#ann-res").innerHTML = "";
+    annBusy = true;
     try {
-      const before = (await api("/retrieval/status")).index || {};
-      await post("/retrieval/reindex");
-      let now = before;
-      for (let n = 0; n < 100 && now.collection === before.collection; n++) { await annWait(300); now = (await api("/retrieval/status")).index || {}; }
-      const st = await api("/retrieval/status");
+      let before = (await mApi("/retrieval/status")).index || {};
+      await mPost("/retrieval/reindex");
+      // 블로그 판: 기록은 다시 색인이 한 번 끝난 모습뿐이라, 이미 다시 색인한 장면에서 또 누르면 누르기 전의 읽기가 끝난 뒤의 컬렉션을 돌려준다.
+      // 요청 뒤 첫 읽기가 아직 처리 중(reindex_requested)이면 그 컬렉션을 옮기기 전 모습으로 삼는다
+      const asked = await mApi("/retrieval/status");
+      if (asked.reindex_requested) before = asked.index || {};
+      let now = asked.index || {};
+      for (let n = 0; n < 100 && now.collection === before.collection; n++) { await annWait(300); now = (await mApi("/retrieval/status")).index || {}; }
+      const st = await mApi("/retrieval/status");
       $("#ann-say").textContent = "";
       $("#ann-res").innerHTML = now.collection === before.collection ? `<span class="no">30초 안에 바뀌지 않았습니다</span> 인덱서 상태 ${esc((st.indexer || {}).state || "-")} ${esc((st.indexer || {}).last_error || "")}`
         : `별칭 <code>videos</code>를 <b>${esc(before.collection)}</b>에서 <b>${esc(now.collection)}</b>로 옮겼습니다(점 ${esc(now.points)}개, ${annNum((st.indexer || {}).last_reindex_seconds, 2)}초). 옛 컬렉션은 지웠습니다.`;
+      mMark($("#ann-res"), true);
+      annBusy = false;
       annStatus();
-    } catch (e) { $("#ann-say").textContent = "실패: " + e.message; }
-    finally { b.disabled = false; }
+    } catch (e) { $("#ann-say").textContent = (e.labNote ? "" : "실패: ") + e.message; }
+    finally { annBusy = false; b.disabled = false; }
   });
   if ($("#ann-bench")) $("#ann-bench").addEventListener("click", async () => {
     const b = $("#ann-bench");
-    b.disabled = true; $("#ann-bench-say").textContent = "측정하는 중이며 처음이면 벡터 10만 개를 넣고 HNSW 그래프를 만드느라 약 8초 걸립니다...";
+    b.disabled = true; $("#ann-bench-say").textContent = "기록한 결과를 읽는 중입니다...";
+    mMark($("#ann-bench-res"), false); $("#ann-bench-res").innerHTML = "";
     try {
-      const d = await post("/retrieval/bench", {});
+      const d = await mPost("/retrieval/bench", {});
       const row = (name, r, p50, p95, inside) => `<tr><td>${name}</td><td>${annNum(r, 3)}</td><td>${annNum(p50, 2)}</td><td>${annNum(p95, 2)}</td><td>${annNum(inside, 2)}</td></tr>`;
       const rows = (d.rows || []).map((r) => row(`ef ${esc(r.ef)}`, r.recall, r.p50_ms, r.p95_ms, r.server_p50_ms)).join("") +
         row("정확 검색", d.exact_recall, d.exact_p50_ms, d.exact_p95_ms, d.exact_server_p50_ms);
@@ -710,7 +773,8 @@
       $("#ann-bench-res").innerHTML = `컬렉션 <code>${esc(d.collection)}</code> — 벡터 ${Number(d.n).toLocaleString()}개, ${esc(d.dim)}차원, 세그먼트 ${esc(d.segments)}개, 쿼리 ${esc(d.queries)}개, 위 ${esc(d.k)}개. ` +
         (d.build_seconds > 0 ? `이번에 벡터를 넣고 HNSW 그래프를 만드는 데 <b>${annNum(d.build_seconds, 1)}초</b> 걸렸습니다.` : "만들어 둔 컬렉션을 다시 썼습니다.") +
         `<div class="tw"><table><thead><tr><th>검색</th><th>재현율</th><th>p50 ms</th><th>p95 ms</th><th>Qdrant 안 p50 ms</th></tr></thead><tbody>${rows}</tbody></table></div>`;
-    } catch (e) { $("#ann-bench-say").textContent = "실패: " + e.message; }
+      mMark($("#ann-bench-res"), true);
+    } catch (e) { $("#ann-bench-say").textContent = (e.labNote ? "" : "실패: ") + e.message; }
     finally { b.disabled = false; }
   });
   if (mEl("state")) { pollModel(); refreshRuns(); refreshLake(); refreshServers(); labEvery(pollModel, 2000); labEvery(refreshRuns, 15000); labEvery(refreshLake, 15000); labEvery(refreshServers, 3000); }
@@ -1875,38 +1939,52 @@
       return b ? ((ts - b) < 0 ? "−" + (b - ts) : "+" + (ts - b)) : String(ts);
     };
     const latestBase = () => { const vs = Object.values(bases).map(Number); return vs.length ? Math.max(...vs) : null; };
-    const ago = (t) => (t ? `${Math.max(0, Math.round(Date.now() / 1000 - t))}초 전` : "-");
+    // 블로그 판: 이 화면이 「N초 전」으로 찍던 시각(작업의 마지막 오류, 최근 체크포인트, 세이브포인트)은 모두 원본 랩에서 기록한 시각이라
+    // 브라우저 시계와 견주면 기록한 날부터 지난 시간이 된다. 그 구절은 그리지 않으므로 지난 초를 세는 도우미를 두지 않는다
     const same = (a, b) => a && b && a.playtime_sec === b.playtime_sec && (a.completed | 0) === (b.completed | 0);
+    // 블로그 판: 틀의 출처 표시(가상 랩, 기록 재생). tag 는 줄 끝에 붙이고 src 는 상자 맨 위에 한 줄로 둔다
+    const tag = (k) => (window.LabShell ? " " + window.LabShell.badge(k) : "");
+    const src = (k) => (window.LabShell ? `<div>${window.LabShell.badge(k)}</div>` : "");
     function draw(s) {
       bases = Object.assign(bases, s.bases || {});
       if (!s.up) {
-        box.innerHTML = `<div><span class="off">꺼져 있음</span> — JobManager에 못 닿음</div><div class="dim">켜기: 터미널에서 <b>scripts/flink.sh on</b> (랩을 켤 때 <b>scripts/on.sh</b>가 같이 켬)</div>${s.error ? `<div class="dim">${esc(s.error)}</div>` : ""}`;
+        box.innerHTML = `${src("rec")}<div><span class="off">꺼져 있음</span> — JobManager에 못 닿음</div>${s.error ? `<div class="dim">${esc(s.error)}</div>` : ""}`;
         $("#fr-wm").innerHTML = `<div class="dim">Flink가 꺼져 있음. 마지막으로 남은 값 — 워터마크 ${s.watermark ? rel(s.watermark) : "-"}, 가장 큰 ts ${s.max_ts ? rel(s.max_ts) : "-"}, 처리 ${fmt(s.stat.processed || 0)}건, 늦음 ${fmt(s.stat.late_dropped || 0)}건</div>`;
       } else {
         const f = s.flink || {}, j = s.job;
-        box.innerHTML =
+        box.innerHTML = src("rec") +
           `<div><span class="on">켜짐</span> Flink ${esc(f.version || "")}, TaskManager <b>${f.taskmanagers}</b>, 슬롯 <b>${f.slots_total - f.slots_available}</b>/${f.slots_total} 사용</div>` +
           (j ? `<div>작업 <b>${esc(j.name)}</b> <span class="${j.state === "RUNNING" ? "on" : "off"}">${esc(j.state)}</span>, 돌아간 지 ${fmt(j.duration_sec)}초, 태스크 ${j.tasks ? `${j.tasks.running}/${j.tasks.total}` : "-"} 실행 중</div>` +
-               `<div>다시 시작 <b>${j.restarts === null || j.restarts === undefined ? "-" : j.restarts}</b>번${j.last_error ? ` — 마지막 오류 ${ago(j.last_error.at)}: <span class="dim">${esc(j.last_error.text.slice(0, 120))}</span>` : ""}</div>`
-             : `<div class="off">제출된 작업 없음. scripts/flink.sh on</div>`) +
-          `<div>Python 함수 하트비트 ${s.alive ? `<span class="on">살아 있음</span>` : `<span class="dim">응답 없음</span>`} ${s.alive_sec_ago !== null && s.alive_sec_ago !== undefined ? `(마지막 이벤트 ${s.alive_sec_ago}초 전)` : "(아직 이벤트 없음)"}</div>` +
-          `<div class="dim">Flink 화면 <a href="${esc(s.ui)}" target="_blank" rel="noopener">${esc(s.ui)}</a></div>`;
-        const op = s.operator || {}, ck = s.checkpoints;
+               `<div>다시 시작 <b>${j.restarts === null || j.restarts === undefined ? "-" : j.restarts}</b>번${j.last_error ? ` — 마지막 오류: <span class="dim">${esc(j.last_error.text.slice(0, 120))}</span>` : ""}</div>`
+             : `<div class="off">제출된 작업 없음</div>`) +
+          // 블로그 판: 하트비트는 Flink 가상 모델이 이벤트를 받은 가상 시각에서 센 값이라 줄 끝에 가상 랩 표시를 붙인다
+          `<div>Python 함수 하트비트 ${s.alive ? `<span class="on">살아 있음</span>` : `<span class="dim">응답 없음</span>`} ${s.alive_sec_ago !== null && s.alive_sec_ago !== undefined ? `(마지막 이벤트 ${s.alive_sec_ago}초 전)` : "(아직 이벤트 없음)"}${tag("sim")}</div>` +
+          "";
+        // 블로그 판: 워터마크 두 줄과 적용 수 줄은 Flink 가상 모델의 값이고 체크포인트 줄은 원본 랩에서 기록한 값이라 줄마다 출처 표시를 붙인다. 기록의 operator 칸
+        // (실제 Flink 작업의 지표)은 가상 모델의 데이터와 맞지 않아 기록에서 뺐고, 연산자 워터마크는 가상 모델의 워터마크로 그린다. 가상 모델은
+        // 연산자로 들어온 건수를 내지 않아 그 구절은 그리지 않는다. 최근 체크포인트의 시각은 기록한 시각이라 「N초 전」을 그리지 않는다
+        const ck = s.checkpoints;
         $("#fr-wm").innerHTML =
-          `<div>연산자 워터마크 <b>${op.watermark ? rel(op.watermark) : "아직 없음"}</b> <span class="dim">(Flink 지표. 최근 데이터 시작을 0으로 둔 초)</span></div>` +
-          `<div>Python 함수가 본 워터마크 <b>${s.watermark ? rel(s.watermark) : "-"}</b>, 가장 큰 ts <b>${s.max_ts ? rel(s.max_ts) : "-"}</b></div>` +
-          `<div>적용 <b>${fmt(s.stat.processed || 0)}</b>건, 타이머 ${fmt(s.stat.timers || 0)}번, 늦은 데이터 <b>${fmt(s.stat.late_dropped || 0)}</b>건, 연산자로 들어온 ${fmt(op.records_in || 0)}건</div>` +
-          (ck ? `<div>체크포인트 완료 <b>${fmt(ck.completed)}</b>, 실패 ${fmt(ck.failed)}${ck.latest_id ? ` — 최근 #${ck.latest_id} ${ago(ck.latest_at)}, ${ck.latest_ms}ms, ${fmt(ck.latest_size)}바이트` : ""}</div>` +
+          `<div>연산자 워터마크 <b>${s.watermark ? rel(s.watermark) : "아직 없음"}</b> <span class="dim">(Flink 가상 모델의 워터마크. 최근 데이터 시작을 0으로 둔 초)</span>${tag("sim")}</div>` +
+          `<div>Python 함수가 본 워터마크 <b>${s.watermark ? rel(s.watermark) : "-"}</b>, 가장 큰 ts <b>${s.max_ts ? rel(s.max_ts) : "-"}</b>${tag("sim")}</div>` +
+          `<div>적용 <b>${fmt(s.stat.processed || 0)}</b>건, 타이머 ${fmt(s.stat.timers || 0)}번, 늦은 데이터 <b>${fmt(s.stat.late_dropped || 0)}</b>건${tag("sim")}</div>` +
+          (ck ? `<div>체크포인트 완료 <b>${fmt(ck.completed)}</b>, 실패 ${fmt(ck.failed)}${ck.latest_id ? ` — 최근 #${ck.latest_id}, ${ck.latest_ms}ms, ${fmt(ck.latest_size)}바이트` : ""}${tag("rec")}</div>` +
                 `<div class="dim">${esc(ck.path || "")}</div>` : `<div class="dim">체크포인트 정보 없음</div>`);
       }
+      // 블로그 판: 상태 상자는 하트비트 줄 말고는 기록한 값을, 워터마크 상자는 체크포인트 줄에 기록한 값을 그린다. 칸에 data-lab-rec="1"을 달면
+      // 틀(lab-shell.js)이 칸 바로 아래에 notices.rec 줄을 둔다
+      labRecMark(box, true);
+      labRecMark($("#fr-wm"), !!(s.up && s.checkpoints));
       const g = s.group || {};
       $("#fr-group").innerHTML = g.partitions
-        ? `<div class="tw"><table class="fr-rows"><thead><tr><th>파티션</th><th>커밋</th><th>끝</th><th>lag</th></tr></thead><tbody>` +
+        ? src("rec") + `<div class="tw"><table class="fr-rows"><thead><tr><th>파티션</th><th>커밋</th><th>끝</th><th>lag</th></tr></thead><tbody>` +
           g.partitions.map((p) => `<tr><td class="num">p${p.partition}</td><td class="num">${p.committed === null ? "없음" : fmt(p.committed)}</td><td class="num">${fmt(p.end)}</td><td class="num">${p.lag === null ? "-" : fmt(p.lag)}</td></tr>`).join("") +
           `</tbody></table></div><p class="hint">Flink는 체크포인트가 끝날 때(10초마다) 커밋하므로 lag가 최대 10초치까지 보입니다. 처리기 그룹 ${esc(s.python_group)}은 반복마다 커밋합니다.</p>`
         : `<p class="empty">${esc((g.error || "그룹 정보 없음"))}</p>`;
+      labRecMark($("#fr-group"), !!g.partitions);
       const rows = s.rows || [];
-      $("#fr-rows").innerHTML = rows.length
+      // 블로그 판: 결과 비교 표, 최근 적용, 늦은 데이터는 Flink 가상 모델의 값이라 상자 맨 위에 가상 랩 표시를 둔다
+      $("#fr-rows").innerHTML = src("sim") + (rows.length
         ? `<table class="fr-rows"><thead><tr><th>사용자</th><th>영상</th><th colspan="3">Python 처리기</th><th colspan="6">Flink</th><th>비교</th></tr>` +
           `<tr><th></th><th></th><th>재생 초</th><th>완주</th><th>이벤트</th><th>재생 초</th><th>완주</th><th>이벤트</th><th>대기</th><th>늦음</th><th>서브태스크</th><th></th></tr></thead><tbody>` +
           rows.map((r) => { const py = r.python, fl = r.flink; const eq = same(py, fl); const waiting = fl.pending > 0;
@@ -1915,38 +1993,53 @@
               `<td class="num">${fl.playtime_sec === undefined ? "-" : fl.playtime_sec}</td><td class="num">${fl.completed ? "완주" : "-"}</td><td class="num">${fl.events || 0}</td><td class="num ${waiting ? "fr-wait" : ""}">${fl.pending || 0}</td><td class="num ${fl.late ? "fr-diff" : ""}">${fl.late || 0}</td><td class="num">${fl.subtask === undefined || fl.subtask === null || fl.subtask === "" ? "-" : fl.subtask}</td>` +
               `<td>${waiting ? `<span class="fr-wait">대기 ${fl.pending}건</span>` : eq ? `<span class="fr-same">같음</span>` : `<span class="fr-diff">다름</span>`}</td></tr>`; }).join("") +
           `</tbody></table>`
-        : `<p class="empty">아직 Flink가 본 시청 기록이 없는데, 위 버튼으로 데이터를 보냅니다.</p>`;
-      $("#fr-recent").innerHTML = (s.recent || []).length
+        : `<p class="empty">아직 Flink가 본 시청 기록이 없는데, 위 버튼으로 데이터를 보냅니다.</p>`);
+      $("#fr-recent").innerHTML = src("sim") + ((s.recent || []).length
         ? `<ul class="fs-log">` + s.recent.map((x) => `<li>${esc(x.user_id)} ${esc(x.video_id)} ${esc(x.action)}(${rel(x.ts, x.video_id)}) → ${x.playtime_sec}초${x.completed ? " 완주" : ""} <span class="k">(${esc(x.note)}, 받은 뒤 ${x.wait_sec}초 기다림${x.subtask !== undefined ? `, 서브태스크 ${x.subtask}` : ""}, 워터마크 ${rel(x.wm, x.video_id)})</span></li>`).join("") + `</ul>`
-        : `<p class="empty">아직 없음</p>`;
+        : `<p class="empty">아직 없음</p>`);
       if ($("#fo-backend")) {
         const j = s.job || {}, cfg = j.config || {}, f = s.flink || {};
+        // 블로그 판: 상태 저장소, TaskManager, 세이브포인트 목록은 원본 랩에서 기록한 값이라 상자 맨 위에 기록 재생 표시를 두고 칸에 기록 표시를 단다
         $("#fo-backend").innerHTML = s.up && j.state
-          ? `<div>상태 저장소 <b>${esc((cfg.state_backend || "-").replace("EmbeddedRocksDBStateBackend", "RocksDB (디스크)").replace("HashMapStateBackend", "hashmap (메모리)"))}</b>, 증분 체크포인트 <b>${cfg.incremental ? "켜짐" : "꺼짐"}</b></div>` +
+          ? src("rec") + `<div>상태 저장소 <b>${esc((cfg.state_backend || "-").replace("EmbeddedRocksDBStateBackend", "RocksDB (디스크)").replace("HashMapStateBackend", "hashmap (메모리)"))}</b>, 증분 체크포인트 <b>${cfg.incremental ? "켜짐" : "꺼짐"}</b></div>` +
             `<div>체크포인트 저장 <b>${esc((cfg.checkpoint_storage || "-").replace("FileSystemCheckpointStorage", "파일 시스템 /ckpt"))}</b>, 주기 <b>${cfg.interval_ms ? cfg.interval_ms / 1000 + "초" : "-"}</b>, 취소해도 남김 ${cfg.externalization ? "예" : "아니요"}</div>` +
             `<div>병렬도 <b>${j.parallelism || "-"}</b>, 태스크 ${j.tasks ? `${j.tasks.running}/${j.tasks.total}` : "-"} 실행 중, 다시 시작 <b>${j.restarts === null || j.restarts === undefined ? "-" : j.restarts}</b>번</div>` +
             `<div class="dim">${(j.vertices || []).map((v) => `${esc(v.name)} ×${v.parallelism}`).join(" → ")}</div>`
           : `<div class="dim">Flink가 꺼져 있거나 작업이 없음</div>`;
         const tms = f.taskmanager_list || [];
         $("#fo-tm").innerHTML = s.up
-          ? `<div>TaskManager <b>${f.taskmanagers}</b>대, 슬롯 ${f.slots_total - f.slots_available}/${f.slots_total} 사용</div>` +
-            tms.map((t) => `<div class="dim">${esc(t.host || t.id)} 슬롯 ${t.slots}, 빈 슬롯 ${t.free}</div>`).join("") +
-            `<div>서브태스크 하트비트 ${Object.keys(s.subtasks || {}).length ? Object.entries(s.subtasks).map(([k, v]) => `<b>#${esc(k)}</b> ${v}초 전`).join(", ") : "<span class=\"dim\">아직 이벤트 없음</span>"}</div>`
+          ? src("rec") + `<div>TaskManager <b>${f.taskmanagers}</b>대, 슬롯 ${f.slots_total - f.slots_available}/${f.slots_total} 사용</div>` +
+            // 블로그 판: 기록에서 TaskManager 의 주소와 id 를 뺐다. 이름이 없으면 슬롯 수만 찍는다
+            tms.map((t) => `<div class="dim">${t.host || t.id ? esc(t.host || t.id) + " " : ""}슬롯 ${t.slots}, 빈 슬롯 ${t.free}</div>`).join("") +
+            // 블로그 판: 서브태스크 하트비트는 Flink 가상 모델의 값이라 줄 끝에 가상 랩 표시를 붙인다
+            `<div>서브태스크 하트비트 ${Object.keys(s.subtasks || {}).length ? Object.entries(s.subtasks).map(([k, v]) => `<b>#${esc(k)}</b> ${v}초 전`).join(", ") : "<span class=\"dim\">아직 이벤트 없음</span>"}${tag("sim")}</div>`
           : `<div class="dim">꺼져 있음</div>`;
-        $("#fo-dlq").innerHTML = `<div>읽지 못한 메시지 <b>${fmt(s.stat.bad_records || 0)}</b>건 (fl:dlq)</div>` +
+        // 블로그 판: 읽지 못한 메시지 수는 Flink 가상 모델의 통계(fl:stat)에서 오므로 줄 끝에 가상 랩 표시를 붙인다
+        $("#fo-dlq").innerHTML = `<div>읽지 못한 메시지 <b>${fmt(s.stat.bad_records || 0)}</b>건 (fl:dlq)${tag("sim")}</div>` +
           (s.dlq || []).slice(0, 3).map((x) => `<div class="dim">${esc((x.raw || "").slice(0, 60))} — ${esc(x.why || "")}</div>`).join("");
         const sps = s.savepoints || [];
         $("#fo-sp-list").innerHTML = sps.length
-          ? sps.slice(0, 5).map((x) => `<div><span class="dim">${ago(x.at)}</span> ${esc((x.path || "").replace("file:", ""))} ${x.stopped ? "<b>(찍고 멈춤)</b>" : ""}</div>`).join("")
+          ? src("rec") + sps.slice(0, 5).map((x) => `<div>${esc((x.path || "").replace("file:", ""))} ${x.stopped ? "<b>(찍고 멈춤)</b>" : ""}</div>`).join("")
           : `<div class="dim">아직 없음</div>`;
+        labRecMark($("#fo-backend"), !!(s.up && j.state));
+        labRecMark($("#fo-tm"), !!s.up);
+        labRecMark($("#fo-sp-list"), sps.length > 0);
       }
-      $("#fr-late").innerHTML = (s.late || []).length
+      $("#fr-late").innerHTML = src("sim") + ((s.late || []).length
         ? `<ul class="fs-log">` + s.late.map((x) => `<li>${esc(x.user_id)} ${esc(x.video_id)} ${esc(x.action)}(${rel(x.ts, x.video_id)}) — 도착 때 워터마크 ${rel(x.wm, x.video_id)}${x.late_sec !== null && x.late_sec !== undefined ? `, 늦음 ${x.late_sec}초` : ""} <span class="k">(${x.why === "key_frontier" ? "이 키가 이미 더 뒤 시각까지 적용함" : "워터마크보다 과거"})</span></li>`).join("") + `</ul>`
-        : `<p class="empty">없음</p>`;
+        : `<p class="empty">없음</p>`);
     }
+    // 블로그 판: 기록 재생의 답(/flink/status) 위에 Flink 가상 모델의 칸(/flink/sim-status)을 덮어 그린다. 켜짐 여부(up)와 나머지 칸은
+    // 기록의 것이다. 2초마다 읽을 때와 단추를 누른 뒤 읽을 때 모두 이 둘을 함께 받는다
+    const SIM_KEYS = ["stat", "watermark", "max_ts", "bases", "rows", "recent", "late", "alive", "alive_sec_ago", "subtasks"];
     async function poll() {
-      try { draw(await api("/flink/status")); }
-      catch (e) { box.innerHTML = `<div class="off">API에 못 붙음</div><div class="dim">${esc(e.message)}</div>`; }
+      try {
+        const [rec, sim] = await Promise.all([api("/flink/status"), api("/flink/sim-status")]);
+        const s = Object.assign({}, rec);
+        SIM_KEYS.forEach((k) => { s[k] = sim[k]; });
+        draw(s);
+      }
+      catch (e) { labRecMark(box, false); box.innerHTML = `<div class="off">API에 못 붙음</div><div class="dim">${esc(e.message)}</div>`; }
     }
     const buttons = () => $$(".fr-send, #fr-tick");
     async function run(btn, fn) {
@@ -1958,14 +2051,16 @@
       say.textContent = `${b.textContent} 보내는 중이며 한 건씩 0.4초 간격으로 나가므로 아래 표의 숫자가 바뀌는지 봅니다. 「늦은 이벤트」는 마지막 한 건만 1.5초 뒤에 나갑니다.`;
       const r = await post(`/flink/send/${b.dataset.ds}`);
       bases[r.suffix] = r.base;
-      say.innerHTML = `<b>${esc(r.title)}</b> ${r.count}건을 보냈습니다 (영상 이름 뒤 ${esc(r.suffix)}, 시작 시각 ${r.base}). ${esc(r.expect)}`;
+      // 블로그 판: 보낸 결과와 기대 결과는 Flink 가상 모델이 답한 것이라 끝에 가상 랩 표시를 붙인다
+      say.innerHTML = `<b>${esc(r.title)}</b> ${r.count}건을 보냈습니다 (영상 이름 뒤 ${esc(r.suffix)}, 시작 시각 ${r.base}). ${esc(r.expect)}${tag("sim")}`;
     })));
     if ($("#fr-tick")) $("#fr-tick").addEventListener("click", () => run($("#fr-tick"), async () => {
       const rec = await exchange("/flink/tick", { method: "POST" });
-      if (rec.status === 409) { say.innerHTML = `<span class="no">아직</span> ${esc(rec.resp.detail || "")}`; return; }
+      // 블로그 판: 시계 돌리기의 답도 Flink 가상 모델의 것이라 끝에 가상 랩 표시를 붙인다
+      if (rec.status === 409) { say.innerHTML = `<span class="no">아직</span> ${esc(rec.resp.detail || "")}${tag("sim")}`; return; }
       if (rec.status >= 300) throw new Error(`${rec.status} /flink/tick`);
       const r = rec.resp;
-      say.textContent = `TICK ${r.count}건을 보냈습니다 (ts ${rel(r.ts)}). 워터마크가 ${rel(r.watermark_after)}로 올라 대기 중이던 이벤트가 적용되지만 TICK 자체는 상태를 바꾸지 않습니다.`;
+      say.innerHTML = esc(`TICK ${r.count}건을 보냈습니다 (ts ${rel(r.ts)}). 워터마크가 ${rel(r.watermark_after)}로 올라 대기 중이던 이벤트가 적용되지만 TICK 자체는 상태를 바꾸지 않습니다.`) + tag("sim");
     }));
     const spSay = $("#fo-sp-say");
     [["#fo-sp", 0], ["#fo-sp-stop", 1]].forEach(([sel, stop]) => { const b = $(sel); if (!b) return; b.addEventListener("click", async () => {
@@ -1974,7 +2069,7 @@
         const rec = await exchange(`/flink/savepoint?stop=${stop}`, { method: "POST" });
         if (rec.status >= 300) { spSay.innerHTML = `<span class="no">실패</span> ${esc(rec.resp.detail || rec.status)}`; return; }
         const r = rec.resp;
-        spSay.innerHTML = `<b>${esc((r.path || "").replace("file:", ""))}</b> — ${stop ? "찍고 멈췄는데, 멈춘 동안 보낸 이벤트는 Kafka에 쌓여 있다가 터미널에서 <b>scripts/flink.sh restore</b>로 다시 올리면 마저 적용됩니다." : "찍었습니다. 작업은 계속 돕니다."}`;
+        spSay.innerHTML = `<b>${esc((r.path || "").replace("file:", ""))}</b> — ${stop ? "찍고 멈췄는데, 멈춘 동안 보낸 이벤트는 Kafka에 쌓여 있다가 원본 랩의 터미널에서 <b>scripts/flink.sh restore</b>로 다시 올리면 마저 적용됩니다." : "찍었습니다. 작업은 계속 돕니다."}${tag("rec")}`;
       } catch (e) { spSay.innerHTML = `<span class="no">실패</span> ${esc(e.message)}`; }
       finally { b.disabled = false; poll(); }
     }); });
@@ -2059,8 +2154,13 @@
   const run = $("#b-run");
   if (!run) return;
   const esc = (s) => String(s === null || s === undefined ? "" : s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
-  const get = async (p) => { const r = await fetch(p); const d = await r.json(); if (!r.ok) throw new Error(d.detail || r.status); return d; };
-  const post = async (p, body) => { const r = await fetch(p, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body || {}) }); const d = await r.json(); if (!r.ok) throw new Error(d.detail || r.status); return d; };
+  // 블로그 판: 기록 재생이 답하지 않은 요청(409 lab_not_recorded)이면 오류 글 자리에 길잡이 데이터의 안내를 쓴다(고르는 방식은 실험 카드와 같다)
+  const labRecNote = (resp, n) => (resp && resp.reason === "settings" && n.recSettings) || n.notRecorded || "";
+  const notRec = (r, d) => (r.status === 409 && d && d.error === "lab_not_recorded" ? labRecNote(d, (window.LabGuide || {}).notices || {}) : "");
+  // 블로그 판: 칸에 원본 랩에서 기록한 값이 그려져 있으면 data-lab-rec="1"을 단다. 틀(lab-shell.js)이 칸 바로 아래에 notices.rec 줄을 둔다
+  const mark = (el, on) => { if (!el) return; if (on) el.setAttribute("data-lab-rec", "1"); else el.removeAttribute("data-lab-rec"); };
+  const get = async (p) => { const r = await fetch(p); const d = await r.json(); if (!r.ok) throw new Error(notRec(r, d) || d.detail || r.status); return d; };
+  const post = async (p, body) => { const r = await fetch(p, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body || {}) }); const d = await r.json(); if (!r.ok) throw new Error(notRec(r, d) || d.detail || r.status); return d; };
   const hhmmss = (sec) => { const d = new Date(sec * 1000); return [d.getHours(), d.getMinutes(), d.getSeconds()].map((x) => String(x).padStart(2, "0")).join(":"); };
   const kst = (ts) => { if (ts === null || ts === undefined) return "-"; const d = new Date(ts * 1000); return d.toLocaleString("ko-KR", { timeZone: "Asia/Seoul", hour12: false }); };
   const fmtB = (b) => (b >= 1048576 ? (b / 1048576).toFixed(1) + " MB" : b >= 1024 ? (b / 1024).toFixed(1) + " KB" : b + " B");
@@ -2071,9 +2171,11 @@
   async function loadDates(keep) {
     const d = await get("/batch/dates");
     const cur = keep || sel.value || d.today;
-    sel.innerHTML = d.dates.map((x) => `<option value="${esc(x)}">${esc(x)}${d.kafka[x] ? ` (Kafka ${d.kafka[x]}건)` : x === d.today ? " (오늘)" : ""}</option>`).join("");
+    sel.innerHTML = d.dates.map((x) => `<option value="${esc(x)}"${x === d.today ? "" : " disabled"}>${esc(x)}${d.kafka[x] ? ` (Kafka ${d.kafka[x]}건)` : x === d.today ? " (기록한 날)" : ""}</option>`).join("");
     sel.value = d.dates.includes(cur) ? cur : d.today;
     if (!$("#b-start").value) { $("#b-start").value = d.today; $("#b-end").value = d.today; }
+    // 블로그 판: 날짜 범위 다시 돌리기(백필)는 원본 랩에서만 쓴다. 단추는 길잡이 데이터의 offOrigin 이 끄고 날짜 입력 둘은 여기서 끈다
+    ["#b-start", "#b-end"].forEach((q) => { $(q).disabled = true; $(q).setAttribute("aria-disabled", "true"); });
   }
 
   function renderRun(rec) {
@@ -2098,6 +2200,7 @@
     const d = await get("/batch/runs");
     const mine = d.runs.find((x) => x.dt === dt()) || null;
     renderRun(mine);
+    mark($(".mflow.bdag"), !!mine);
     if (d.running) { state.textContent = `실행 중입니다 (${d.running})`; state.classList.add("hl"); }
     else if (mine) { state.textContent = `${dt()}은 ${hhmmss(mine.started_at)}에 마지막으로 실행했고 ${mine.seconds}초 걸려 ${mine.ok ? ((mine.optional_failed || []).length ? `성공했습니다(덧붙는 작업 ${esc(mine.optional_failed.join(", "))}만 실패)` : "성공했습니다") : "실패했습니다"}. 실행 기록은 ${d.runs.length}개입니다.`; }
     else { state.textContent = `${dt()}은 아직 실행한 적이 없습니다.`; }
@@ -2107,10 +2210,12 @@
     const d = await get("/batch/log");
     log.textContent = d.lines.length ? d.lines.slice(-40).map((l) => `${hhmmss(l.at)}  ${l.line}`).join("\n") : "아직 실행한 적이 없습니다.";
     log.scrollTop = log.scrollHeight;
+    mark(log, d.lines.length > 0);
   }
   async function loadParts() {
     const d = await get("/batch/partitions");
     const out = $("#b-parts");
+    mark(out, d.partitions.length > 0);
     if (!d.partitions.length) { out.innerHTML = '<p class="empty">레이크가 비어 있으며 위에서 날짜를 실행하면 파티션이 생깁니다.</p>'; return; }
     out.innerHTML = `<table><thead><tr><th>데이터셋</th><th>dt</th><th>파일</th><th>행</th><th>크기</th><th>_SUCCESS</th><th>마지막 쓴 때</th><th>경로</th></tr></thead><tbody>` +
       d.partitions.map((p) => `<tr><td><code>${esc(p.dataset)}</code></td><td>${esc(p.dt)}</td><td class="num">${p.files}</td><td class="num">${p.rows.toLocaleString("ko-KR")}</td><td class="num">${fmtB(p.bytes)}</td><td>${p.success ? '<span class="ok">있음</span>' : '<span class="no">없음</span>'}</td><td>${esc(kst(p.updated_at))}</td><td class="json">${esc(p.path)}</td></tr>`).join("") + "</tbody></table>";
@@ -2118,6 +2223,7 @@
   async function loadCompare() {
     const d = await get(`/batch/compare?dt=${encodeURIComponent(dt())}`);
     const out = $("#b-cmp"), sum = $("#b-cmp-sum");
+    mark(out, !d.note);
     if (d.note) { sum.textContent = d.note; out.innerHTML = ""; return; }
     const s = d.summary;
     sum.textContent = `시청 기록 ${s.pairs}건 중 같음 ${s.same}건, 배치가 더 큼 ${s.batch_bigger}건, 스트림이 더 큼 ${s.stream_bigger}건, 스트림에 없음 ${s.stream_missing}건입니다.`;
@@ -2127,6 +2233,7 @@
   async function loadTrainset() {
     const d = await get(`/batch/trainset?dt=${encodeURIComponent(dt())}`);
     const out = $("#b-pit"), sum = $("#b-pit-sum");
+    mark(out, !d.note);
     if (d.note) { sum.textContent = d.note; out.innerHTML = ""; return; }
     sum.textContent = `학습 데이터 ${d.summary.rows}행 중 asof와 now가 다른 행은 ${d.summary.leak_rows}행입니다. 지금 값을 피처로 쓰면 이 행들에 데이터 leakage가 생깁니다.`;
     const cols = ["user_id", "video_id", "label", "label_ts", "user_n_asof", "user_cr_asof", "user_n_now", "user_cr_now", "video_viewers_asof", "video_viewers_now", "leak"];
@@ -2153,11 +2260,13 @@
   async function runSql() {
     const out = $("#b-sql-out"), note = $("#b-sql-note");
     note.textContent = "보내는 중...";
+    mark(out, false);
     try {
       const d = await post("/batch/sql", { q: sqlBox.value });
       note.textContent = `${d.rows.length}행${d.truncated ? " (200행에서 잘림)" : ""}, ${d.ms}ms`;
       out.innerHTML = d.rows.length ? `<table><thead><tr>${d.columns.map((c) => `<th>${esc(c)}</th>`).join("")}</tr></thead><tbody>` +
         d.rows.map((r) => `<tr>${r.map((v) => `<td class="${typeof v === "number" ? "num" : ""}">${v === null ? "-" : esc(v)}</td>`).join("")}</tr>`).join("") + "</tbody></table>" : '<p class="empty">0행</p>';
+      mark(out, d.rows.length > 0);
     } catch (e) { note.textContent = ""; out.innerHTML = `<p class="empty">${esc(e.message)}</p>`; }
   }
   $("#b-sql-run").addEventListener("click", runSql);
@@ -2183,7 +2292,7 @@
 
   (async () => {
     try { await loadDates(); fillPreset(); const running = await loadRuns(); await loadLog(); await refresh(); if (running) follow(); }
-    catch (e) { state.textContent = "배치 실행기에 연결하지 못했는데, scripts/status.sh로 cp-batch가 떠 있는지 확인합니다."; }
+    catch (e) { state.textContent = "배치 실행기에 연결하지 못했습니다."; }
   })();
 })();
 

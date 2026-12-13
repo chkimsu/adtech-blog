@@ -170,6 +170,45 @@
     return text.split('{date}').join(date).split('{kafka}').join(kafka).split('{pairs}').join(pairs);
   }
 
+  // 길잡이 데이터의 { 랩: { 페이지: 값 } } 꼴 칸에서 그 페이지의 값을 읽는다. 페이지 id 가 프로토타입의 이름이어도 제 칸만 본다. 없으면 undefined 다
+  function pageValue(box, labId, pageId) {
+    const own = (o, k) => !!o && typeof o === 'object' && Object.prototype.hasOwnProperty.call(o, k);
+    const lab = own(box, labId) ? box[labId] : null;
+    return own(lab, pageId) ? lab[pageId] : undefined;
+  }
+
+  // 페이지 맨 위 줄(recPageLine)이 쓸 기록 파일의 값 { at, lab }. recPart 에 적힌 번호(없으면 0)의 rec.parts 값이다.
+  // rec 은 window.LabRec 이다. parts 가 없는 기록이면 0번만 rec 의 at, lab 이다. 그 번호의 파일이 없거나 번호가 틀렸으면 null 이다
+  function recPart(guide, labId, pageId, rec) {
+    if (!rec || typeof rec !== 'object') return null;
+    const v = pageValue(guide.recPart, labId, pageId);
+    const n = v === undefined ? 0 : v;
+    if (!Number.isInteger(n) || n < 0) return null;
+    if (!Array.isArray(rec.parts)) return n === 0 ? { at: rec.at, lab: rec.lab } : null;
+    const p = rec.parts[n];
+    return p && typeof p === 'object' ? { at: p.at, lab: p.lab } : null;
+  }
+
+  // 기록한 순서를 알리는 줄(notices.recOrder)을 그릴 페이지인지. 장면이 있는 페이지를 적은 scenePages 에 있으면 참이다.
+  // 어느 기록 파일을 쓰는지(recPart)와는 상관없다. 그 줄은 맨 위 줄 다음에만 그리므로 맨 위 줄을 그렸는지는 그리는 쪽이 본다
+  function recOrderPage(guide, labId, pageId) {
+    const pages = guide.scenePages && Object.prototype.hasOwnProperty.call(guide.scenePages, labId) ? guide.scenePages[labId] : null;
+    return Array.isArray(pages) && pages.indexOf(pageId) >= 0;
+  }
+
+  // 순서 안내 줄 끝에 「누르기 전으로 되돌리기」 단추를 그릴지. 순서 안내 줄을 그리는 페이지이고 단추 글(notices.recReset)이 있을 때만 참이다
+  function recResetShown(guide, labId, pageId) {
+    const n = guide.notices;
+    const t = n && Object.prototype.hasOwnProperty.call(n, 'recReset') ? n.recReset : '';
+    return recOrderPage(guide, labId, pageId) && typeof t === 'string' && t !== '';
+  }
+
+  // 블로그 판에서 없앤 조작부(offOrigin)의 선택자 목록. 비지 않은 글자만 남긴 사본이고 없으면 빈 배열이다
+  function originControls(guide, labId, pageId) {
+    const list = pageValue(guide.offOrigin, labId, pageId);
+    return Array.isArray(list) ? list.filter((s) => typeof s === 'string' && s !== '') : [];
+  }
+
   // 기록 재생 카드의 결과 아래 안내 줄을 지금 보일지 정한다. state 는 cardState 의 답이고 mark 는 결과 칸의 data-lab-rec 값이다.
   // 화면 스크립트는 기록한 값을 다 그렸을 때만 "1"을 달므로, 준비된 기록 재생 카드에 "1"이 달려 있을 때만 참이다.
   function recNoteShown(state, mark) {
@@ -201,13 +240,14 @@
   }
 
   return {
-    logic: { storageLost: storageLost, read: read, setDone: setDone, setRound: setRound, nextStep: nextStep, strip: strip, cardState: cardState, coverRound: coverRound, recPageLine: recPageLine, recNoteShown: recNoteShown, looseRecNote: looseRecNote },
+    logic: { storageLost: storageLost, read: read, setDone: setDone, setRound: setRound, nextStep: nextStep, strip: strip, cardState: cardState, coverRound: coverRound, recPageLine: recPageLine, recNoteShown: recNoteShown, looseRecNote: looseRecNote,
+      recPart: recPart, recOrderPage: recOrderPage, recResetShown: recResetShown, originControls: originControls },
     badge: badge,
   };
 });
 
 // ===================================================================
-// 그리기 부분 — 회차 띠, 차례, 지금 할 일, 출처 표시, 가상 랩 지금 값, 안내 줄, 표지
+// 그리기 부분 — 회차 띠, 차례, 지금 할 일, 출처 표시, 가상 랩 지금 값, 안내 줄, 없앤 조작부, 표지
 //
 // 브라우저에서 <html data-lab> 이 있는 페이지에서만 돌고, DOM 이 준비되면
 // 스스로 시작한다. 보여 줄 내용의 계산은 위의 logic 에 맡긴다. node 에서
@@ -376,12 +416,31 @@
   }
 
   // 지금 페이지가 recPages 에 있으면 본문 맨 위에 기록한 날과 그때 랩에 쌓여 있던 양을 채운 notices.recPage 줄을 한 번 그린다.
-  // 「지금 할 일」은 이 줄보다 나중에 본문 맨 앞에 들어가므로 이 줄은 그 아래에 놓인다. 채운 글이 비면 그리지 않는다.
+  // 날과 양은 recPart 가 고른 기록 파일(LabRec.parts 의 그 번호)의 값이다. 「지금 할 일」은 이 줄보다 나중에 본문 맨 앞에 들어가므로
+  // 이 줄은 그 아래에 놓인다. 채운 글이 비면 그리지 않는다. 장면이 있는 페이지(scenePages, logic.recOrderPage)는
+  // 이 줄 바로 다음에 notices.recOrder 줄을 같은 모양으로 둔다. recOrder 글이 비었거나 맨 위 줄을 그리지 않았으면 그리지 않는다
   function drawRecPage(guide, logic, main, pageId) {
     const box = guide.recPages && Object.prototype.hasOwnProperty.call(guide.recPages, labId) ? guide.recPages[labId] : null;
     if (!Array.isArray(box) || box.indexOf(pageId) < 0 || main.querySelector('.lab-note[data-notice="recPage"]')) return;
-    const text = logic.recPageLine(noticeText(guide, 'recPage'), window.LabRec);
-    if (text) main.insertBefore(noteEl('recPage', text), main.firstChild);
+    const text = logic.recPageLine(noticeText(guide, 'recPage'), logic.recPart(guide, labId, pageId, window.LabRec));
+    if (!text) return;
+    const line = noteEl('recPage', text);
+    main.insertBefore(line, main.firstChild);
+    const order = logic.recOrderPage(guide, labId, pageId) ? noticeText(guide, 'recOrder') : '';
+    if (!order) return;
+    const orderLine = noteEl('recOrder', order);
+    main.insertBefore(orderLine, line.nextSibling);
+    // 글 끝에 장면만 되돌리는 단추를 둔다. 가상 랩과 체크한 기록은 건드리지 않고 장면을 지운 뒤 새로 고친다
+    const label = noticeText(guide, 'recReset');
+    if (!logic.recResetShown(guide, labId, pageId) || !window.LAB_BACKEND || typeof window.LAB_BACKEND.resetScenes !== 'function') return;
+    const btn = h('button', { type: 'button', class: 'lab-btn lab-btn-s', text: label });
+    const tip = noticeText(guide, 'recResetTip');
+    if (tip) btn.setAttribute('title', tip);
+    btn.addEventListener('click', () => {
+      try { window.LAB_BACKEND.resetScenes(); } catch (e) { /* 저장이 막혀 있으면 메모리의 장면은 새로 고치면 처음이 된다 */ }
+      window.location.reload();
+    });
+    orderLine.appendChild(btn);
   }
 
   // ---- 준비 안 된 페이지로 가는 링크 -----------------------------------
@@ -482,6 +541,31 @@
     if (!list.length) return;
     main.addEventListener('click', (ev) => {
       if (ev.target.closest && ev.target.closest('[data-lab-hold]')) {
+        ev.preventDefault();
+        ev.stopPropagation();
+      }
+    }, true);
+  }
+
+  // ---- 블로그 판에서 없앤 조작부 ----------------------------------------
+  // 길잡이 데이터의 offOrigin 에 적힌 조작부를 hold 와 같은 방식(disabled 와 속성)으로 끄고, 바로 뒤에 notices.originOnly 글을
+  // 「준비 중」 표시와 같은 계열의 작은 줄로 붙인다. 준비 중인 것이 아니므로 title 에 「준비 중」을 달지 않는다.
+  // 글이 비어 있으면 끄기만 하고 줄은 그리지 않는다. 빈 표시 상자가 남지 않게 하려는 것이다
+  function offOriginPage(guide, logic, main, pageId) {
+    const list = logic.originControls(guide, labId, pageId);
+    if (!list.length) return;
+    const text = noticeText(guide, 'originOnly');
+    list.forEach((sel) => {
+      let el = null;
+      try { el = main.querySelector(sel); } catch (e) { el = null; }
+      if (!el) return;
+      if ('disabled' in el) el.disabled = true;
+      el.setAttribute('aria-disabled', 'true');
+      el.setAttribute('data-lab-origin', '');
+      if (text && el.parentNode) el.parentNode.insertBefore(h('span', { class: 'lab-src lab-src-o', 'data-notice': 'originOnly', text: text }), el.nextSibling);
+    });
+    main.addEventListener('click', (ev) => {
+      if (ev.target.closest && ev.target.closest('[data-lab-origin]')) {
         ev.preventDefault();
         ev.stopPropagation();
       }
@@ -691,6 +775,7 @@
       markLooseRecResults(guide, logic, main);
       drawRecPage(guide, logic, main, pageId);
       holdPage(page, main);
+      offOriginPage(guide, logic, main, pageId);
       if (page && page.src === 'sim') drawLive(guide, main, storageOk);
     }
     const host = doc.getElementById('lab-strip');

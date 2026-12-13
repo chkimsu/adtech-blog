@@ -3,7 +3,7 @@
 //   js/lab-guide-data.js
 //
 // 데이터만 둔다. 계산은 js/lab-shell.js 의 logic 이 맡는다.
-// 준비되지 않은 회차는 제목과 단계 수만 두고, 단계 문장은 준비되면 채운다.
+// 회차 다섯이 모두 열려 있다. 아직 열지 않는 회차를 둔다면 제목과 단계 수(count)만 두고, 단계 문장은 열 때 채운다.
 // ===================================================================
 (function (root, factory) {
   const api = factory();
@@ -20,10 +20,18 @@
     bypass: 'API Bypass', console: 'API 테스트', latency: '지연 분석', deploy: '코어와 배포', monitor: '모니터링',
     platform: 'ML 플랫폼 구성', interview: '면접 준비', 'system-design': '설계 면접', concepts: '개념도', glossary: '용어', depth: '요구 역량',
   };
-  const READY = { easy: 'sim', index: 'sim', trace: 'sim', experiments: 'sim', inspect: 'sim', console: 'sim', latency: 'rec', monitor: 'rec', glossary: null, redis: null, bypass: null, concepts: null, depth: null, logs: null, interview: null, platform: null, 'system-design': null };
+  const READY = { easy: 'sim', index: 'sim', trace: 'sim', experiments: 'sim', inspect: 'sim', console: 'sim', latency: 'rec', monitor: 'rec', glossary: null, redis: null, bypass: null, concepts: null, depth: null, logs: null, interview: null, platform: null, 'system-design': null,
+    flink: 'sim', batch: 'rec', features: 'rec', training: 'rec', 'two-tower': 'rec', serving: 'rec', contract: 'rec', deploy: 'rec' };
   // 준비된 페이지에서 아직 쓸 수 없는 조작부의 선택자다. 가상 랩이 아직 답하지 않는 경로를 부르거나
   // 누른 값을 엔진이 쓰지 않는 조작부이고, 틀이 그 조작부를 끈다. 그 경로가 준비되면 여기서 뺀다.
   const HOLD = {};
+  // 블로그 판에서 없앤 조작부의 선택자다. 페이지 id 마다 [선택자, …] 이고 원본 랩에서만 쓸 수 있는 조작부다.
+  // 틀이 그 조작부를 끄고 바로 뒤에 notices.originOnly 글을 붙인다. HOLD 와 달리 경로가 준비되어도 빼지 않는다.
+  // Flink(flink)의 「찍고 멈추기」는 작업을 멈춘 뒤 터미널 명령으로만 다시 올릴 수 있어 기록하지 않았다.
+  // 배치(batch)의 「날짜 범위 다시 돌리기」(백필)는 단추만 올린다. 안내 글이 선택자마다 하나씩 생겨서 날짜 입력 둘(#b-start, #b-end)은
+  // 화면 코드가 끈다
+  // 모델 API 스펙(contract)의 「집계 지우기」와 노출 로그 「비우기」는 기록에 그 뒤의 화면이 없어 단추만 없앤다
+  const offOrigin = { pipeline: { flink: ['#fo-sp-stop'], batch: ['#b-backfill'], training: ['#m-reset-stats'], contract: ['#f-reset', '#sv-clear'] } };
 
   const pages = {};
   Object.keys(TITLES).forEach((id) => {
@@ -134,8 +142,78 @@
               see: '단계 합이 CPU와 기다림으로 나뉘고 사용률 0.95에서는 p50이 처리 시간의 여러 배가 되며 리틀의 법칙 두 열은 거의 같게 나옵니다' },
           ],
         },
-        { n: 4, title: 'Flink와 배치', ready: false, count: 7 },
-        { n: 5, title: '학습, 배포, 모델 API, 면접', ready: false, count: 13 },
+        {
+          n: 4, title: 'Flink와 배치', ready: true,
+          say: '도착 시각 hold와 이벤트 시각 워터마크의 차이, 체크포인트와 세이브포인트, 배치와 스트림이 다른 답을 내는 이유를 말합니다',
+          steps: [
+            { id: '4a', page: 'flink', href: 'lab-pipeline-flink.html#sec-flink', short: 'Flink 시뮬레이션 4가지',
+              do: 'Flink 시뮬레이션에서 데이터 4가지를 한 줄씩 실행합니다',
+              see: '워터마크가 움직이고 타이머가 울리는 줄과 늦은 데이터가 빠지는 줄이 나옵니다' },
+            { id: '4b', page: 'flink', href: 'lab-pipeline-flink.html#sec-flink-real', short: '시각순 도착과 시계 돌리기',
+              do: 'Flink 가상 모델에 「예제 16건, 시각순 도착」을 보내고 「시계 돌리기」를 누릅니다',
+              see: '결과 비교 표에서 Python 처리기와 Flink가 「같음」으로 나오고 서브태스크 열에는 0과 1이 보입니다' },
+            { id: '4c', page: 'flink', href: 'lab-pipeline-flink.html#sec-flink-real', short: '파일 순서 도착',
+              do: '앞 단계에서 「시계 돌리기」를 누른 지 5초 넘게 지난 다음 「예제 16건, 파일 순서 도착」을 보냅니다',
+              see: 'p1로 온 a2와 a3의 9건이 늦은 데이터로 빠져 세 줄이 「다름」으로 나오며 늦은 건수가 보내는 때에 따라 달라지는 이유는 아래 설명에서 확인합니다' },
+            { id: '4d', page: 'flink', href: 'lab-pipeline-flink.html#sec-flink-ops', short: '세이브포인트와 복구',
+              do: '「세이브포인트 찍기」를 누르고 TaskManager를 끄고 다시 켜는 원본 랩의 터미널 명령을 읽습니다',
+              see: '「세이브포인트」 상자의 목록에 세이브포인트 경로가 한 줄 생깁니다. 원본 랩에서 TaskManager를 끄고 다시 켜면(원본 랩의 터미널 명령 scripts/flink.sh kill-tm, scripts/flink.sh revive-tm) RESTARTING 뒤 RUNNING으로 돌아오고 적용 수가 0으로 가지 않습니다' },
+            { id: '4e', page: 'batch', href: 'lab-pipeline-batch.html#sec-batch', short: '배치 한 번 실행',
+              do: '배치 페이지에서 기록한 날짜(2026-12-13)를 실행합니다',
+              see: 'extract, features, trainset 3단계가 성공하고 레이크 파티션 표에 그 날짜 줄이 7개 생깁니다' },
+            { id: '4f', page: 'batch', href: 'lab-pipeline-batch.html#sec-lake', short: '한 번 더 돌리기',
+              do: '「한 번 더 돌리기」를 누릅니다',
+              see: '행 수와 값이 그대로 나오는데, 멱등 쓰기라서 백필이 안전합니다' },
+            { id: '4g', page: 'batch', href: 'lab-pipeline-batch.html#sec-cmp', short: '배치 대 스트림, point-in-time 조인',
+              do: '배치 대 스트림 표와 point-in-time 조인 표를 봅니다',
+              see: '값이 다른 시청 기록의 「이유」와 asof와 now가 다른 행 수가 나옵니다' },
+          ],
+        },
+        {
+          n: 5, title: '학습, 배포, 모델 API, 면접', ready: true,
+          say: '학습-서빙 불일치가 생기는 지점 3곳, 피처가 서빙에 오는 경로 4가지, 버전과 롤백, 적응형 배칭, 블루 그린, 그리고 랩에 없는 칸이 실제로 어떻게 생겼는지 말합니다',
+          steps: [
+            { id: '5a', page: 'training', href: 'lab-pipeline-training.html#m-node-train', short: '레이크로 학습',
+              do: '「레이크(point-in-time)로 학습」을 누릅니다',
+              see: '로그에 파티션 수와 asof와 now가 다른 행 수가 나오고 끝에 검증 정확도와 AUC가 나옵니다' },
+            { id: '5b', page: 'training', href: 'lab-pipeline-training.html#m-node-train', short: 'Redis 지금 값으로 학습',
+              do: '「Redis 지금 값으로 학습」을 누르고 두 결과를 비교합니다',
+              see: 'Redis 쪽은 검증 정확도가 더 높게 나오지만 정답 비율이 달라 기준선도 더 높으며 AUC는 레이크 쪽보다 낮게 나옵니다' },
+            { id: '5c', page: 'training', href: 'lab-pipeline-training.html#m-node-server', short: '모델 교체와 단건 100개',
+              do: '「새 모델로 교체」를 누른 뒤 「단건 100개 동시 전송」을 누릅니다',
+              see: '올라 있는 모델 태그가 바뀌고 배치 수가 추론한 행보다 작습니다' },
+            { id: '5d', page: 'training', href: 'lab-pipeline-training.html#m-node-server', short: '추천을 모델 서버로',
+              do: '「추천을 모델 서버로 보내기」를 켜고 실험 페이지의 9번 실험에서 「추천 요청」을 다시 누릅니다',
+              see: '결과 줄에 「점수는 bentoml」(응답의 backend)이 나오고 괄호 안에 「모델 서버 왕복」(model_server_ms) 칸이 생깁니다. 가상 랩은 모델 서버 왕복 시간을 측정하지 않아 그 칸은 「-」로 나옵니다' },
+            { id: '5e', page: 'training', href: 'lab-pipeline-training.html#sec-model-image', short: '이미지 서버로 전환과 되돌리기',
+              do: '화면의 스위치로 추천을 이미지 서버로 넘겼다가 되돌립니다. 이미지를 만들어 띄우는 일은 원본 랩의 터미널 명령(scripts/model-image.sh build, scripts/model-image.sh deploy)으로 하며 이 페이지의 기록은 이미지 서버가 이미 떠 있는 상태에서 시작합니다',
+              see: '이미지 서버는 처음부터 「켜짐」이고 「지금 답함」이 이미지 서버로 옮겨 가며 되돌릴 때는 버튼 한 번이면 됩니다' },
+            { id: '5h', page: 'contract', href: 'lab-pipeline-contract.html#sec-store', short: '영상 저장소와 폴링',
+              do: '모델 API 스펙에서 「샘플 영상 200개 넣기」를 누르고 「지금 폴링」을 누릅니다',
+              see: '넣은 직후에는 저장소 「문서 수」만 200이고 「캐시 영상」은 0이며, 폴링 뒤에 「캐시 영상」도 200이 됩니다' },
+            { id: '5i', page: 'contract', href: 'lab-pipeline-contract.html#sec-paths', short: 'v0와 v1 점수 비교',
+              do: '히스토리 절에서 ①, ②, ③을 차례로 누릅니다',
+              see: '②와 ③의 p_play가 소수점까지 같게 나오는데, 이는 v0와 v1이 같은 입력을 만들었다는 뜻입니다' },
+            { id: '5j', page: 'contract', href: 'lab-pipeline-contract.html#sec-gaps', short: '외부 임베딩 버전 불일치',
+              do: '누락 값 절에서 「버전 틀리게」를 누릅니다',
+              see: '다른 버전의 벡터는 같은 위치의 숫자라도 뜻이 다르므로 외부 임베딩이 0 벡터로 들어갑니다' },
+            { id: '5k', page: 'contract', href: 'lab-pipeline-contract.html#sec-serve', short: '노출 로그와 라벨',
+              do: '추천 서버 역할 절에서 ①, ②, ③, ④를 차례로 누릅니다',
+              see: '「최근 노출 로그」 줄의 재생과 완주가 「예」로 바뀌고 모델 버전별 재생률이 나옵니다' },
+            { id: '5f', page: 'platform', href: 'lab-pipeline-platform.html#p-map', short: '플랫폼 구성 연습',
+              do: 'ML 플랫폼 구성에서 「연습 시작」을 누르고 랩에 있는 칸을 고릅니다',
+              see: '15칸 중 몇 개를 맞혔는지 점수가 나옵니다' },
+            { id: '5g', page: 'interview', href: 'lab-pipeline-interview.html', short: '2분 설명 연습',
+              do: '「면접 답변 순서」대로 2분 동안 소리 내어 설명합니다',
+              see: '첫 2분, 그림 한 장, 숫자 3개가 막힘없이 나오면 끝납니다' },
+            { id: '5m', page: 'system-design', href: 'lab-pipeline-system-design.html#sec-replay', short: '보드 그리기 재생',
+              do: '「설계 면접」의 「보드 그리기 재생」에서 「재생」을 눌러 추천 문제를 끝까지 보고, 두 번째에는 「말할 문장 먼저 숨기기」를 켠 채 장마다 먼저 소리 내어 말합니다',
+              see: '보드의 구역이 45분 시간표 순서대로 한 장씩 채워지고 장마다 지금 쓰는 내용과 말할 문장이 나옵니다' },
+            { id: '5l', page: 'system-design', href: 'lab-pipeline-system-design.html#sec-practice', short: '질문 하나 뽑아 답하기',
+              do: '「설계 면접」에서 「질문 하나 뽑기」를 누르고 2분 동안 소리 내어 답한 뒤 「답 보기」를 누릅니다',
+              see: '뽑힌 질문의 단계와 시간이 나오고 「답 보기」가 그 질문의 답을 펼치면 결론, 원리, 트레이드오프 순서로 말했는지 비교합니다' },
+          ],
+        },
       ],
     },
     { id: 'search', title: '검색 랩', ready: false },
@@ -160,8 +238,15 @@
 
   // 기록한 값이 섞인 페이지의 키(pages 의 키). 틀이 이 페이지의 본문 맨 위에 notices.recPage 줄을 한 번 그린다.
   // API 테스트(console)는 예시 요청 가운데 둘(단건과 배치 비교, 호출자 폭주)을 기록이 답한다. 지연 분석(latency)은 측정 단추가 모두 기록 재생이다.
-  // 모니터링(monitor)은 알림 상태와 단계별 측정값(걸린 시간, p99)을 기록이 답하고 상태 코드와 건수는 가상 랩이 답한다
-  const recPages = { pipeline: ['experiments', 'console', 'latency', 'monitor'] };
+  // 모니터링(monitor)은 알림 상태와 단계별 측정값(걸린 시간, p99)을 기록이 답하고 상태 코드와 건수는 가상 랩이 답한다.
+  // 코어와 배포(deploy)는 Gunicorn 부하 측정 단추 둘이 모두 둘째 기록 파일의 답이다.
+  // Flink(flink)는 클러스터, 작업, 체크포인트, 컨슈머 그룹, 세이브포인트를 둘째 기록 파일이 답하고 보낸 데이터의 결과는 Flink 가상 모델이 답한다
+  const recPages = { pipeline: ['experiments', 'console', 'latency', 'monitor', 'flink', 'batch', 'features', 'training', 'two-tower', 'serving', 'contract', 'deploy'] };
+  // recPages 의 페이지마다 맨 위 줄이 LabRec.parts 의 몇째 기록 파일 값(기록한 날과 그때 쌓여 있던 양)을 쓰는지. 적지 않은 페이지는 0(첫 파일)이다
+  const recPart = { pipeline: { flink: 1, batch: 1, features: 1, training: 1, 'two-tower': 1, serving: 1, contract: 1, deploy: 1 } };
+  // 단추를 기록한 순서가 화면에 드러나는 페이지, 곧 기록 재생에 장면이 있는 페이지의 키다. 틀이 이 페이지의 맨 위 줄 바로 다음에 notices.recOrder 줄을 그린다.
+  // recPages 에도 있어야 한다. 장면이 없는 페이지는 둘째 기록 파일을 써도 넣지 않는다
+  const scenePages = { pipeline: ['batch', 'features', 'training', 'serving', 'contract'] };
 
   // 틀이 그리는 안내 줄의 글. 칸이 없거나 빈 문자열이면 그 안내를 그리지 않는다.
   //   storage      브라우저가 저장을 막았을 때 회차 띠 아래 한 줄. 표지에서는 회차 길잡이 상자 위 한 줄
@@ -171,6 +256,10 @@
   //   notRecorded  기록 재생에 기록에 없는 요청이 왔을 때(409 lab_not_recorded) 결과 칸과 API 테스트 상태 줄의 글
   //   recSettings  기록에는 있는 요청인데 그 단추가 바꾸지 않는 설정이 처음 값과 다를 때(409 의 reason 이 settings) 같은 두 자리의 글
   //   notListed    API 테스트에서 예시 목록에 없는 요청(또는 준비 중인 예시)을 보내려 할 때 상태 줄의 글. 요청은 보내지 않는다
+  //   originOnly   블로그 판에서 없앤 조작부(offOrigin) 바로 뒤에 붙이는 작은 줄의 글
+  //   recOrder     scenePages 의 페이지에서 recPage 줄 바로 다음 한 줄. 단추를 기록한 순서를 알린다
+  //   recReset     recOrder 줄 끝 단추의 글. 이 랩의 기록 재생 장면만 처음으로 되돌린다. 비면 단추를 그리지 않는다
+  //   recResetTip  그 단추의 title(마우스를 올렸을 때 설명)
   const notices = {
     storage: '이 브라우저는 저장이 막혀 있어 체크한 기록과 가상 랩에 보낸 이벤트가 페이지를 옮기면 사라집니다.',
     resetFailed: '처음 상태로 되돌리지 못했습니다. 페이지를 새로 고친 뒤 다시 누릅니다.',
@@ -179,27 +268,28 @@
     notRecorded: '이 요청은 기록에 없습니다. 기록 재생은 원본 랩에서 기록해 둔 요청에만 답합니다.',
     recSettings: '지금 켜 둔 설정이 기록할 때와 달라 기록을 보여 주지 않습니다. 「처음으로 되돌리기」를 누른 뒤 다시 시도합니다.',
     notListed: '가상 랩은 목록에 있는 예시 요청만 답합니다. 목록에서 다시 고릅니다.',
+    originOnly: '원본 랩에서만',
+    recOrder: '이 페이지의 단추는 원본 랩에서 순서대로 한 번씩 눌러 기록한 것이라 순서를 건너뛰어 누르면 앞 단추의 결과가 이미 든 화면이 나옵니다.',
+    recReset: '누르기 전으로 되돌리기',
+    recResetTip: '이 랩의 기록 재생 단추를 누르기 전 처음 화면으로 돌아갑니다. 가상 랩에 보낸 이벤트와 체크한 기록은 남습니다.',
   };
 
   // 화면이 부르지만 가상 랩이 아직 답하지 않는 경로. 줄마다 [메서드, 경로 틀]이고 틀의 {x} 는 경로 한 마디다.
-  // 준비 안 된 카드와 꺼 둔 조작부가 부르는 경로이며, 엔진의 경로 표(LabSimPipeline.ROUTES)에 더하거나 기록 파일(LAB_REC_PIPELINE)이
+  // 준비 안 된 카드와 꺼 둔 조작부가 부르는 경로이며, 엔진의 경로 표(LabSimPipeline.ROUTES)에 더하거나 기록 파일이
   // 답하게 되면 여기서 뺀다. scripts/check-lab-routes.js 가 화면 코드, 이 목록, 경로 표, 기록 파일을 대조한다. 순서는 화면 코드에 처음 나오는 순서다.
   // API 테스트의 예시 목록(화면 코드의 PRESETS)에서 이 목록에 맞는 예시는 고를 수도 보낼 수도 없다(「준비 중」이 붙는다)
   const pending = {
-    pipeline: [
-      ['POST', '/model/predict-pair'], ['POST', '/model/predict'], ['GET', '/model/info'], ['POST', '/model/train'], ['GET', '/model/runs'],
-      ['POST', '/model/reload'], ['POST', '/model-api/v0/score-all'], ['GET', '/model/log'], ['POST', '/batch/sql'], ['POST', '/model/build'],
-      ['POST', '/model/reset-stats'], ['GET', '/model/servers'],
-      ['GET', '/retrieval/status'], ['GET', '/retrieval/search'], ['GET', '/retrieval/point'],
-      ['POST', '/catalog/videos'], ['DELETE', '/catalog/videos/ent999'], ['POST', '/retrieval/reindex'], ['POST', '/retrieval/bench'],
-      ['GET', '/flink/status'], ['POST', '/flink/send/{x}'], ['POST', '/flink/tick'], ['POST', '/flink/savepoint'],
-      ['GET', '/batch/dates'], ['GET', '/batch/runs'], ['GET', '/batch/log'], ['GET', '/batch/partitions'], ['GET', '/batch/compare'],
-      ['GET', '/batch/trainset'], ['POST', '/batch/backfill'], ['POST', '/batch/run'],
-    ],
+    pipeline: [],
+  };
+
+  // 화면이 부르지만 블로그 판에서는 답하지 않는 것이 맞는 경로. 형식은 pending 과 같고, 없앤 조작부가 부르는 경로가 든다.
+  // 기록할 수 없는 경로라 언젠가 답하게 되는 것이 아니므로 pending 과 달리 예시 목록에 「준비 중」을 붙이는 데 쓰지 않는다
+  const gone = {
+    pipeline: [['POST', '/batch/backfill'], ['POST', '/model-api/v0/features/reset'], ['POST', '/model-api/v0/serve/clear']],
   };
 
   // 회차의 마지막 단계 다음에 가는 표지 링크
   const cover = { href: 'labs.html#guide', label: '표지의 회차 길잡이' };
 
-  return { labs: labs, exps: { pipeline: pipeline }, cards: cards, pending: pending, cover: cover, recPages: recPages, notices: notices };
+  return { labs: labs, exps: { pipeline: pipeline }, cards: cards, pending: pending, gone: gone, cover: cover, recPages: recPages, recPart: recPart, scenePages: scenePages, offOrigin: offOrigin, notices: notices };
 });

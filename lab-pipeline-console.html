@@ -229,7 +229,7 @@
       <text class="cf-code jf-code" x="62" y="150" xml:space="preserve">{</text>
       <text class="cf-code jf-code" x="62" y="194" xml:space="preserve">  "requests": [</text>
       <text class="cf-code jf-code" x="62" y="238" xml:space="preserve">    {</text>
-      <text class="cf-code jf-code" x="62" y="282" xml:space="preserve">      "user_id": "u2",</text>
+      <text class="cf-code jf-code" x="62" y="282" xml:space="preserve">      "user_id": "f12",</text>
       <text class="cf-code jf-code" x="62" y="326" xml:space="preserve">      "user_id_type": "COOKIE",</text>
       <text class="cf-code jf-code" x="62" y="370" xml:space="preserve">      "context": { "hour": 21, "is_holiday": false, "age_group": null },</text>
       <text class="cf-code jf-code" x="62" y="414" xml:space="preserve">      "video_pool": ["v0000", "v0001", "ghost"]</text>
@@ -261,7 +261,7 @@
       </g>
     </svg>
     </div>
-    <p class="hint"><b>이 본문의 뜻</b>: requests는 사용자 한 명당 요청 하나씩을 담는 배열이며 이 예시에는 사용자 u2의 요청 하나만 들어 있습니다. user_id_type은 user_id가 어떤 종류의 ID인지 알려 주는 값으로, 여기서는 COOKIE이므로 u2는 쿠키 ID입니다. context의 age_group처럼 null로 보낸 값은 서버가 UNKNOWN 같은 기본값으로 채워 넣습니다. video_pool에는 점수를 매길 영상을 나열하는데, 그중 ghost는 영상 저장소에 없는 이름이라서 아래 디버그 절의 응답에서 점수가 null로 나옵니다.</p>
+    <p class="hint"><b>이 본문의 뜻</b>: requests는 사용자 한 명당 요청 하나씩을 담는 배열이며 이 예시에는 사용자 f12의 요청 하나만 들어 있습니다. user_id_type은 user_id가 어떤 종류의 ID인지 알려 주는 값으로, 여기서는 COOKIE이므로 f12는 쿠키 ID입니다. context의 age_group처럼 null로 보낸 값은 서버가 UNKNOWN 같은 기본값으로 채워 넣습니다. video_pool에는 점수를 매길 영상을 나열하는데, 그중 ghost는 영상 저장소에 없는 이름이라서 아래 디버그 절의 응답에서 점수가 null로 나옵니다.</p>
     <script>
     // JSON 그림 — 글자 위치를 측정해서 손으로 그은 듯한 밑줄, 동그라미, 번호를 붙인다. 글꼴이 늦게 오면 다시 그린다
     (function jsonFigure() {
@@ -271,7 +271,7 @@
       const marks = svg.querySelector("#jf-marks");
       // [번호, 줄, 찾을 글자, 색, 표시] — 표시는 u 밑줄, o 동그라미
       const TOK = [
-        [1, 0, "{", "b", "o"], [2, 3, '"user_id"', "a", "u"], [3, 3, ":", "c", "o"], [4, 3, '"u2"', "a", "u"], [5, 3, ",", "c", "o"],
+        [1, 0, "{", "b", "o"], [2, 3, '"user_id"', "a", "u"], [3, 3, ":", "c", "o"], [4, 3, '"f12"', "a", "u"], [5, 3, ",", "c", "o"],
         [6, 5, "21", "a", "u"], [7, 5, "false", "a", "u"], [8, 5, "null", "a", "u"], [9, 6, '["v0000", "v0001", "ghost"]', "b", "u"], [10, 6, "]", "c", "o", true],
       ];
       let seed = 11;
@@ -332,15 +332,15 @@
     <p class="say lead"><b>추천 점수가 이상할 때 응답에 찍힌 점수만 봐서는 모델에 어떤 값이 들어갔는지 알 수 없으므로, 디버그 모드를 켜서 모델에 들어간 값까지 응답으로 받아 봅니다.</b> 디버그 모드는 서버가 안에서 계산한 값을 평소 응답에 덧붙여 돌려주게 하는 스위치입니다. 이 랩의 모델 API는 주소 끝에 <code>?debug=1</code>을 붙이면 결과마다 <code>debug</code> 칸이 추가되고, 그 안에 모델에 실제로 들어간 값(user)과 처리 메모(notes)가 담겨 옵니다. 서버는 점수를 다 계산한 다음에 debug 칸을 덧붙이기만 하므로 디버그를 켜도 점수는 바뀌지 않습니다.</p>
     <ol class="howto">
       <li><b>「모델 API 디버그」</b> 위 콘솔의 엔드포인트 목록에서 이 그룹에 든 <code>POST /model-api/v0/score-all?debug=1</code>을 고르고 보내기를 누릅니다. <span class="see">응답의 results를 보면 결과마다 debug 칸이 하나씩 더 붙어 있습니다.</span></li>
-      <li><b>?debug=1 빼고 다시</b> 경로 끝에서 ?debug=1만 지운 뒤 같은 요청을 한 번 더 보냅니다. <span class="see">p_play 값은 앞의 응답과 같고 debug 칸만 빠져 있습니다.</span></li>
+      <li><b>?debug=1 빼고 다시</b> 이 페이지의 기록에는 ?debug=1을 뺀 같은 요청이 없으므로 <a href="lab-pipeline-contract.html#sec-call">모델 API 스펙</a> 페이지의 「엔드포인트 5개 호출」 절에서 ?debug=1 체크를 켜고 끈 두 응답을 비교합니다. <span class="see">p_play 값은 두 응답이 같고 debug 칸만 빠져 있습니다.</span></li>
     </ol>
     <div class="dbg-two">
       <div><div class="c-lab">보통 응답 <span class="node-s">POST /model-api/v0/score-all의 결과 하나</span></div>
 <pre class="raw">{
-  "user_id": "u2",
-  "model_version": "two-tower-v3",
+  "user_id": "f12",
+  "model_version": "two-tower-v4",
   "target_video_ids": ["v0000", "v0001", "ghost"],
-  "p_play": [0.3815, 0.4119, null],
+  "p_play": [0.4079, 0.3239, null],
   "unknown_items": 1
 }</pre></div>
       <div><div class="c-lab">디버그로 더 붙는 칸 <span class="node-s">?debug=1이면 결과마다 debug</span></div>
@@ -350,7 +350,7 @@
       "age_group": "UNKNOWN",
       "device_type": "UNKNOWN",
       "platform": "UNKNOWN",
-      "hour": 6,
+      "hour": 8,
       "history": [],
       "ext_embedding": [0.0, 0.0, 0.0, 0.0]
     },
@@ -363,7 +363,7 @@
 }</pre></div>
     </div>
     <p class="hint"><b>debug 칸 읽는 법</b>: 이 요청에는 연령대, 기기, 플랫폼, 시청 히스토리, 외부 임베딩이 담기지 않았기 때문에 모델에는 기본값이 들어갔습니다. age_group, device_type, platform에는 UNKNOWN이, history에는 빈 목록이, ext_embedding에는 0 벡터가 채워졌고 notes의 ext 값 missing은 요청에 외부 임베딩이 없었다는 표시입니다. 외부 임베딩(ext_embedding)은 다른 모델이 만든 사용자 벡터로, 실제로는 숫자 16개이지만 위 예시에서는 4개만 남기고 줄였습니다. 두 상자는 실제 응답에서 일부 키만 옮긴 것이고 p_play도 소수점 아래 6자리를 4자리로 줄여 적었습니다.</p>
-    <p class="hint"><b>hour와 ghost</b>: 콘솔의 「모델 API 디버그」 그룹에 든 요청은 context에 hour를 적지 않고 요청 시각(request_ts)만 보내므로, 서버가 그 시각을 UTC 기준으로 계산한 시(時)를 hour에 넣습니다. 위 응답의 6이 그렇게 들어간 값이라 한국 시각과는 다르게 나오고 요청을 보내는 시각에 따라 달라집니다. 반대로 JSON 절의 그림처럼 hour 21을 직접 적어 보내면 21이 그대로 들어갑니다. ghost는 영상 저장소에 없는 영상이라 p_play의 마지막 값이 null로 나오고 unknown_items도 1이 됩니다. 점수가 이상해 보이면 debug 칸부터 확인합니다.</p>
+    <p class="hint"><b>hour와 ghost</b>: 콘솔의 「모델 API 디버그」 그룹에 든 요청은 context에 hour를 적지 않고 요청 시각(request_ts)만 보내므로, 서버가 그 시각을 UTC 기준으로 계산한 시(時)를 hour에 넣습니다. 위 응답의 8이 그렇게 들어간 값이라 한국 시각과는 다르게 나오고 원본 랩에서는 요청을 보내는 시각에 따라 달라집니다. 반대로 JSON 절의 그림처럼 hour 21을 직접 적어 보내면 21이 그대로 들어갑니다. ghost는 영상 저장소에 없는 영상이라 p_play의 마지막 값이 null로 나오고 unknown_items도 1이 됩니다. 점수가 이상해 보이면 debug 칸부터 확인합니다.</p>
 
     <h3>보통 켜는 방식</h3>
     <div class="tw"><table class="read">
@@ -429,6 +429,7 @@
   <script src="js/lab-seed-pipeline.js"></script>
   <script src="js/lab-model-pipeline.js"></script>
   <script src="js/lab-rec-pipeline.js"></script>
+  <script src="js/lab-rec-pipeline-b.js"></script>
   <script src="js/lab-sim-pipeline.js"></script>
   <script src="js/lab-backend.js"></script>
   <script src="js/lab-guide-data.js"></script>

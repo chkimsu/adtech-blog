@@ -8,7 +8,7 @@
 // 반올림과 float 표기, 파이썬과 같은 JSON 읽기와 값 표기, 추천 점수,
 // 고정 난수, 토큰 서명에 쓰는 SHA-256 과 HMAC.
 // 뒤쪽은 그 위의 엔진이다 — 상수와 예제, 피처 Redis, Kafka 로그, 처리기,
-// 시계, 요청 검사, 서킷 브레이커, 추천, 게이트웨이, 토큰 인증, 경로,
+// 시계, Flink 가상 모델, 요청 검사, 서킷 브레이커, 추천, 게이트웨이, 토큰 인증, 경로,
 // 저장과 되살리기.
 // 추천 점수의 가중치는 js/lab-model-pipeline.js 에 있다. node 에서는 require 로,
 // 브라우저에서는 먼저 읽은 그 파일의 LAB_MODEL_PIPELINE 으로 받는다.
@@ -495,7 +495,7 @@
   // =================================================================
 
   // ---- 상수 --------------------------------------------------------
-  const VERSION = 4;
+  const VERSION = 5;
   const TOPIC = 'play_events';
   const DLQ_TOPIC = 'play_events_dlq';
   const GROUP_ID = 'playtime-agg';
@@ -562,7 +562,8 @@
   // 가상 랩만 세지 않는 경로다.
   //   /fallback   실험 페이지가 1초마다 읽는 경로다. 세면 상태가 1초마다 저장되고 다른 탭이 그때마다 상태를 다시 읽는다. 원본은 센다.
   //   /ctl/scale  블로그 판에만 있는 경로다. 원본은 터미널 스크립트로 처리기를 더하므로 API 에 이 요청이 오지 않는다.
-  const LAB_UNCOUNTED_PATHS = ['/fallback', '/ctl/scale'];
+  //   /flink/sim-status  블로그 판에만 있는 경로다. 같은 칸을 내는 원본의 /flink/status 를 세지 않는다.
+  const LAB_UNCOUNTED_PATHS = ['/fallback', '/ctl/scale', '/flink/sim-status'];
   const REQ_KEEP = 30;    // 저장하는 최근 요청 수
   const REQ_SHOWN = 12;   // /state 가 보이는 최근 요청 수
   // 폴백 모델(numpy 3층 MLP 200-256-128-1)의 가중치 모양이다. float32 라 값 하나가 4바이트다.
@@ -590,6 +591,16 @@
     CTL_API: 'ctl:api',
     GW_STAT: 'gw:stat',
     SAMPLE_RUNS: 'meta:sample_runs',
+    flFeat: (u, v) => `fl:feat:user:${u}:video:${v}`,
+    FL_STAT: 'fl:stat',
+    FL_RECENT: 'fl:recent',
+    FL_LATE: 'fl:late',
+    FL_PAIRS: 'fl:idx:pairs',
+    FL_WM: 'fl:wm',
+    FL_MAXTS: 'fl:maxts',
+    FL_INFO: 'fl:info',
+    FL_RUNS: 'meta:flink_runs',
+    FL_BASES: 'meta:flink_bases',
   };
 
   // 처리기 수마다의 컨슈머 그룹 구성원이다. 이름 순서로 적었고, range 배정은 멤버 id 순서로 앞 멤버가 앞 파티션을
@@ -843,6 +854,7 @@
   // ---- Kafka 로그 ----------------------------------------------------
   // 파티션마다 { base, log, committed, pos } 를 든다. log[i] 는 오프셋 base + i 의 메시지
   // [키, 값, 보낸 시각(ms)] 이다. 값은 이벤트 객체이고, /events/raw 로 넣은 것은 받은 글자 그대로다.
+  // Flink 페이지가 보낸 메시지는 Flink 가 이벤트 시각으로 읽도록 보낸 시각 자리에 이벤트 시각(ts)을 넣는다.
   // begin 은 base, end 는 base + log.length 다.
   // committed 는 처리기 그룹이 커밋한 오프셋, pos 는 처리기가 다음에 받을 오프셋이다.
   function endOf(part) {
@@ -858,14 +870,14 @@
     }
   }
 
-  function produce(st, events) {
+  function produce(st, events, eventTime) {
     const sent = [];
     for (const ev of events) {
       const key = String(ev.user_id);
       const p = partitionOf(key, N_PARTS);
       const part = st.parts[p];
       const offset = endOf(part);
-      part.log.push([key, ev, st.ms]);
+      part.log.push([key, ev, eventTime ? ev.ts * 1000 : st.ms]);
       trimLog(part);
       sent.push({ partition: p, offset: offset, key: ev.user_id, event: ev });
     }
@@ -879,9 +891,11 @@
   // 예약은 상태(due)에 들어 있어 저장된다. 그래서 요청을 받은 탭이 아니어도, 그 상태를 읽어 온 탭의 시계가 그 시각을 지나면 보내고
   // 어느 탭이 보냈든 한 번만 들어간다. due 는 시각 순서로 놓는다.
   // 번호는 예약할 때의 rev 다. 대역은 처음으로 되돌릴 때도 rev 를 이어 가므로 되돌리기 전의 번호와 겹치지 않는다.
-  function schedule(st, at, events) {
+  // fl 이 참이면 Flink 페이지가 보내는 이벤트다. 그 표시(fl: 1)가 붙은 예약은 Flink 가상 모델에도 넣는다.
+  function schedule(st, at, events, fl) {
     st.rev += 1;
     const job = { id: st.rev, at: at, events: events };
+    if (fl) job.fl = 1;
     let i = st.due.length;
     while (i > 0 && st.due[i - 1].at > at) i -= 1;
     st.due.splice(i, 0, job);
@@ -889,8 +903,13 @@
   }
 
   // 예약한 일을 보내고 [번호, 보낸 자리([파티션, 오프셋])의 목록]을 done 에 남긴다. 기다리던 요청이 그 자리를 답에 싣는다.
-  // 최근 DONE_KEEP 건만 둔다.
+  // 최근 DONE_KEEP 건만 둔다. Flink 페이지의 예약은 보낸 기록을 남기지 않는다. 한 번에 15건까지 예약해 4번 실험의 기록을
+  // 밀어내지 않게 하려는 것이고, 기다리던 요청은 보낸 자리를 Kafka 로그에서 찾는다.
   function deliver(st, job) {
+    if (job.fl) {
+      flinkDeliver(st, job.events);
+      return;
+    }
     const sent = produce(st, job.events);
     st.done.push([job.id, sent.map((x) => [x.partition, x.offset])]);
     if (st.done.length > DONE_KEEP) st.done.splice(0, st.done.length - DONE_KEEP);
@@ -1130,6 +1149,7 @@
 
   // ---- 시계 ----------------------------------------------------------
   // 0.25초 경계마다 처리기를 한 바퀴 돌리고, 예약한 일은 그 시각에 보낸다. 같은 시각이면 처리기 바퀴가 먼저다.
+  // 바퀴 앞에서 Flink 가상 모델의 워터마크도 다시 본다. 조용해진 파티션이 빠지면 워터마크가 오를 수 있다.
   function advance(st, sec) {
     const add = Math.round(Number(sec) * 1000);
     if (!(add > 0)) return;
@@ -1142,11 +1162,302 @@
         deliver(st, st.due.shift());
       } else if (t <= target) {
         st.ms = t;
+        flinkWatermark(st);
         tick(st);
         t += TICK_MS;
       } else break;
     }
     st.ms = target;
+  }
+
+  // ---- Flink 가상 모델 -----------------------------------------------
+  // Flink 페이지가 보내는 데이터와 시계 이벤트(TICK)만 보는 Flink 작업이다. 같은 이벤트는 가상 Kafka 에도 들어가 처리기가 평소처럼 적용한다.
+  // 결과는 피처 Redis 의 fl: 키(fl:feat:user:*, fl:stat, fl:recent, fl:late, fl:idx:pairs, fl:wm, fl:maxts, fl:info)와
+  // meta:flink_runs, meta:flink_bases 에 쓰고, Flink 안에만 있는 상태는 st.fl 에 둔다.
+  //   parts  파티션마다 [본 가장 큰 이벤트 시각(ms), 마지막으로 이벤트를 본 가상 시각(ms)]. 본 것이 없으면 [null, null]
+  //   src    Kafka 소스 서브태스크마다 낸 워터마크(ms). 아직 없으면 null 이고 뒤로 가지 않는다
+  //   op     연산자 워터마크(ms). 아직 없으면 null 이고 뒤로 가지 않는다
+  //   keys   키(사용자|영상)마다 { s: 적용한 상태, q: 기다리는 이벤트, t: 걸어 둔 타이머 시각(ms)의 오름차순 }
+  //   ids    이 상태에서 보낸 Flink 데이터마다 마지막 예약의 번호(최근 FLINK_IDS_KEEP 건). 기다리던 답이 자기 요청의 상태인지 이것으로 본다
+  // 규칙은 다음과 같다.
+  //   워터마크    파티션마다 가장 큰 이벤트 시각 - 2초 - 1ms 다(Flink 의 bounded out-of-orderness 가 1ms 를 더 뺀다). 5초 넘게 이벤트가 없는
+  //              파티션은 조용하다. 소스도 병렬도 2 라서 Kafka 소스가 파티션을 번호 % 2 로 나눠 맡는다({0, 2}, {1, 3}). 소스는 조용하지 않은
+  //              자기 파티션의 가장 작은 값을 내고 그 값은 내려가지 않으며, 파티션이 모두 조용하면 소스도 조용하다. 연산자는 조용하지 않은
+  //              소스의 가장 작은 값을 쓰고, 소스가 모두 조용하면 그대로 둔다. 그래서 한쪽 소스가 조용할 때 다른 쪽이 혼자 올려 둔 값은
+  //              나중에 그 소스의 다른 파티션이 깨어나도 내려가지 않는다. Flink 는 워터마크를 0.2초마다 내고 이벤트는 0.4초 간격으로
+  //              오므로, 가상 랩은 이벤트를 받은 바로 뒤에 올리고 시계의 0.25초 경계마다 다시 본다
+  //   늦은 데이터  이벤트 시각이 받을 때의 연산자 워터마크보다 이르거나 그 키에서 마지막으로 적용한 시각보다 이르면 집계하지 않고 fl:late 에 남긴다.
+  //              둘째 조건은 이 모델에서 걸리지 않지만(적용한 시각은 늘 워터마크 아래다) 답의 why 칸이 두 값을 그대로 갖도록 둔다
+  //   타이머      늦지 않은 이벤트는 키마다 쌓아 두고 이벤트 시각에 타이머를 둔다. 연산자 워터마크가 그 시각에 닿으면 그 키에 쌓인 것 가운데
+  //              워터마크까지의 이벤트를 (ts, 받은 시각) 순서로 집계 규칙에 넣는다. 여러 키가 함께 울리면 가장 이른 타이머의 키부터다
+  //   서브태스크  병렬도 2 다. 실제 Flink 는 키 그룹 해시로 정하는데, 가상 랩은 키를 파티션 계산에 넣어 2로 나눈 나머지로 정한다
+  //   기다린 초    최근 적용의 wait_sec 은 받은 가상 시각에서 적용한 가상 시각까지다
+  //   하트비트    이벤트를 받을 때마다(늦은 데이터로 빠지는 것도) fl:info 에 받은 가상 시각을 전체 칸과 그 서브태스크의 칸에 적는다. TICK 은
+  //              작업에 닿기 전에 걸러지므로 적지 않는다. 상태 조회는 마지막으로 적은 뒤 15초가 되기 전까지 살아 있다고 본다
+  const FLINK_GAP_SEC = 0.4;     // 이벤트 사이 간격. 워터마크가 한 번 나간 뒤에 다음 이벤트가 온다
+  const FLINK_LAG_MS = 2000;
+  const FLINK_IDLE_MS = 5000;
+  const FLINK_ALIVE_SEC = 15;    // 하트비트가 이만큼 끊기면 응답 없음
+  const FLINK_PARALLEL = 2;      // 소스와 연산자의 병렬도
+  const FLINK_IDS_KEEP = 20;
+  const FLINK_RECENT_KEEP = 50;  // fl:recent 에 두는 건수
+  const FLINK_LATE_KEEP = 20;    // fl:late 에 두는 건수
+  const FLINK_RECENT_SHOWN = 20, FLINK_LATE_SHOWN = 10, FLINK_ROWS = 16;   // 상태 조회가 보이는 건수
+  // 데이터 4가지다. 이벤트는 [사용자, 영상, action, 시작 시각에서 지난 초]이고 보내는 순서대로다. gaps 는 그 차례의 이벤트 앞에서 기본 간격 대신
+  // 기다리는 초다. 파일 순서는 1번 실험의 예제 16건을 첫 시각을 0으로 둔 것이고, 시각순은 그것을 시각으로 정렬한 것이다.
+  const FLINK_SAMPLE = SAMPLE.events.map(([u, v, a, t]) => [u, v, a, t - SAMPLE.events[0][3]]);
+  const FLINK_DATA = {
+    sorted: {
+      title: '예제 16건, 시각순 도착',
+      expect: '앞서 보낸 데이터나 시계 돌리기가 5초 넘게 없을 때 보내면, 다 보낸 직후에는 가장 느린 p1의 워터마크(+397)에 맞춰 a2 c2의 END(+400)도 기다리다가 p1에 5초 넘게 이벤트가 없으면 적용되고, 마지막 2초 안의 이벤트인 a1 c1의 END(+440)까지 「시계 돌리기」로 적용하면 a1 c1 390초 완주, a2 c1 180초, a3 c2 250초 완주, a2 c2 90초 완주가 나옵니다. 다른 파티션이 마지막 이벤트(시계 돌리기 포함)를 받은 지 5초가 안 되어 계산에 남아 있으면 그 파티션이 조용해질 때까지 더 많은 이벤트가 기다리지만 결과는 같습니다.',
+      events: FLINK_SAMPLE.slice().sort((x, y) => x[3] - y[3]),
+    },
+    file: {
+      title: '예제 16건, 파일 순서 도착',
+      expect: '앞서 보낸 데이터나 시계 돌리기가 5초 넘게 없을 때 보내면 a1의 7건이 p3으로 먼저 와 워터마크가 +437까지 오르는 동안 p1은 계산에서 빠져 있으므로 뒤에 p1로 온 a2와 a3의 9건이 모두 늦은 데이터로 빠지고, 「시계 돌리기」 뒤 Flink에는 a1 c1 390초 완주만 남습니다. p1의 이벤트가 올 때까지 p1이나 다른 파티션이 마지막 이벤트(시계 돌리기 포함)를 받은 지 5초가 안 되어 계속 계산에 남아 있으면 그 파티션이 워터마크를 붙잡아 늦은 데이터가 줄거나 생기지 않으며, 시각순을 보낸 바로 뒤라면 a2의 PAUSE(+220) 뒤에 온 a3의 START(+10)와 PLAY(+15) 2건만 늦습니다. Python 처리기는 시청 기록마다 이벤트가 시각순으로 도착하므로 어느 경우에도 a1 c1 390초, a2 c1 180초, a3 c2 250초, a2 c2 90초를 냅니다.',
+      events: FLINK_SAMPLE,
+    },
+    ooo: {
+      title: '순서 뒤바뀜 1초',
+      expect: '어느 상태에서 보내도 먼저 온 PAUSE(+11)와 뒤에 온 PLAY(+10)는 워터마크가 둘을 지날 때까지 기다렸다가 시각순으로 적용되므로 「시계 돌리기」 뒤 Flink의 재생 시간은 1초입니다. 앞서 보낸 데이터나 시계 돌리기가 5초 넘게 없을 때는 다 보낸 직후에 START(+0)만 적용되어 있고, 다른 파티션이 마지막 이벤트를 받은 지 5초가 안 되어 계산에 남아 있으면 START도 그 파티션이 조용해질 때까지 기다립니다. Python 처리기는 0.4초 간격으로 따로 도착한 두 건을 도착 순서대로 적용하므로 PLAY(+10)를 이 시청 기록의 마지막 시각보다 과거라 버리고 0초를 냅니다.',
+      events: [['u9', 'v1', 'START', 0], ['u9', 'v1', 'PAUSE', 11], ['u9', 'v1', 'PLAY', 10]],
+    },
+    late: {
+      title: '늦은 이벤트',
+      expect: '앞서 보낸 데이터나 시계 돌리기가 5초 넘게 없을 때 보내면 END(+100)를 받아 워터마크가 +97로 오른 뒤에 PAUSE(+50)가 도착하므로 이 PAUSE는 늦은 데이터로 빠지고, 「시계 돌리기」 뒤에 END(+100)까지 적용하면 90초 완주입니다. PAUSE가 도착하는 때(보낸 지 2.3초 뒤)에 다른 파티션이 마지막 이벤트(시계 돌리기 포함)를 받은 지 5초가 안 되어 계산에 남아 있으면 그 파티션이 워터마크를 붙잡아 PAUSE가 늦지 않고 시각순으로 적용되므로 40초 완주가 됩니다. Python 처리기는 어느 경우에도 이 PAUSE를 이 시청 기록의 마지막 시각보다 과거라 버리므로 90초 완주를 냅니다.',
+      events: [['u8', 'v1', 'START', 0], ['u8', 'v1', 'PLAY', 10], ['u8', 'v1', 'END', 100], ['u8', 'v1', 'PAUSE', 50]],
+      gaps: { 3: 1.5 },   // END 뒤에 워터마크가 오른 다음 오게 한다
+    },
+  };
+
+  function flinkFresh() {
+    return { parts: Array.from({ length: N_PARTS }, () => [null, null]), src: Array.from({ length: FLINK_PARALLEL }, () => null), op: null, keys: dict(), ids: [] };
+  }
+
+  function subtaskOf(key) {
+    return partitionOf(key, FLINK_PARALLEL);
+  }
+
+  // 글자를 코드 단위 순서로 비교한다
+  function byText(a, b) {
+    return a < b ? -1 : a > b ? 1 : 0;
+  }
+
+  // fl:wm 과 fl:maxts 는 지금 값보다 클 때만 바꾼다. 화면이 읽는 두 값이 줄어드는 일이 없게 하려는 것이다
+  function forward(st, key, value) {
+    const cur = sget(st, key);
+    if (cur === null || value > parseInt(cur, 10)) st.db[key] = { v: String(value) };
+  }
+
+  // 소스가 파티션 p 에서 이벤트 시각 tsMs 를 본다
+  function flinkSee(st, p, tsMs) {
+    const max = st.fl.parts[p][0];
+    st.fl.parts[p] = [max === null ? tsMs : Math.max(max, tsMs), st.ms];
+  }
+
+  // 소스마다 조용하지 않은 자기 파티션의 가장 작은 값으로 소스 워터마크를 올리고, 조용하지 않은 소스의 가장 작은 값으로 연산자 워터마크를
+  // 올린다. 연산자 워터마크가 올랐으면 타이머를 울린다
+  function flinkWatermark(st) {
+    const fl = st.fl, low = fl.src.map(() => null);
+    fl.parts.forEach(([max, last], p) => {
+      if (last === null || st.ms - last > FLINK_IDLE_MS) return;
+      const s = p % FLINK_PARALLEL;
+      low[s] = low[s] === null ? max : Math.min(low[s], max);
+    });
+    let changed = false, opLow = null;
+    low.forEach((max, s) => {
+      if (max === null) return;
+      const wm = max - FLINK_LAG_MS - 1;
+      if (fl.src[s] === null || wm > fl.src[s]) {
+        fl.src[s] = wm;
+        changed = true;
+      }
+      opLow = opLow === null ? fl.src[s] : Math.min(opLow, fl.src[s]);
+    });
+    if (opLow !== null && (fl.op === null || opLow > fl.op)) {
+      fl.op = opLow;
+      flinkFire(st);
+      changed = true;
+    }
+    if (changed) st.rev += 1;
+  }
+
+  // 워터마크까지 온 타이머를 울린다. 적용한 줄은 fl:recent 에, 키의 상태 복사본은 fl:feat:user:* 에 쓴다
+  function flinkFire(st) {
+    const fl = st.fl, op = fl.op, now = st.ms / 1000, wm = Math.floor(op / 1000);
+    const keys = Object.keys(fl.keys).filter((k) => fl.keys[k].t.length && fl.keys[k].t[0] <= op)
+      .sort((a, b) => fl.keys[a].t[0] - fl.keys[b].t[0] || byText(a, b));
+    if (!keys.length) return;
+    forward(st, K.FL_WM, wm);
+    for (const key of keys) {
+      const ks = fl.keys[key], sub = subtaskOf(key);
+      ks.t = ks.t.filter((t) => t > op);
+      const ready = ks.q.filter((e) => e.ts * 1000 <= op).sort((a, b) => a.ts - b.ts || a.arrived - b.arrived);
+      if (!ready.length) continue;
+      ks.q = ks.q.filter((e) => e.ts * 1000 > op);
+      let s = ks.s;
+      const rows = ready.map((e) => {
+        const [next, delta] = applyRule(s, e.action, e.ts);
+        s = next;
+        return Object.assign({}, e, {
+          note: delta.note, added: delta.added, playtime_sec: s.playtime_sec, completed: s.completed, wm: wm, at: now,
+          wait_sec: pyRound((st.ms - Math.round(e.arrived * 1000)) / 1000, 1), subtask: sub,
+        });
+      });
+      ks.s = s;
+      lpush(st, K.FL_RECENT, rows, FLINK_RECENT_KEEP);
+      hset(st, K.flFeat(ready[0].user_id, ready[0].video_id), Object.assign(stateToHash(s), {
+        pending: String(ks.q.length), wm: String(wm), updated_at: pyNum(now), subtask: String(sub),
+      }));
+      hincrby(st, K.FL_STAT, 'processed', ready.length);
+      hincrby(st, K.FL_STAT, 'timers', 1);
+    }
+  }
+
+  // 이벤트 한 건을 받는다. p 는 그 이벤트가 들어간 Kafka 파티션이다. 늦은 데이터 판정은 이 이벤트를 보기 전의 워터마크로 하고,
+  // 이 이벤트의 시각은 그 뒤에 소스의 워터마크에 들어간다.
+  function flinkTake(st, ev, p) {
+    const fl = st.fl, now = st.ms / 1000, op = fl.op, wm = op === null ? null : Math.floor(op / 1000);
+    const u = String(ev.user_id), v = String(ev.video_id), action = String(ev.action).toUpperCase(), ts = Math.trunc(ev.ts), eid = String(ev.event_id);
+    const key = `${u}|${v}`, sub = subtaskOf(key);
+    hset(st, K.FL_INFO, { alive_at: pyNum(now), subtask: String(sub), [`alive_at_${sub}`]: pyNum(now) });
+    if (wm !== null) forward(st, K.FL_WM, wm);
+    forward(st, K.FL_MAXTS, ts);
+    const ks = fl.keys[key], last = ks && ks.s ? ks.s.last_ts : null;
+    const byWm = op !== null && ts * 1000 < op, byKey = last !== null && ts < last;
+    if (byWm || byKey) {
+      lpush(st, K.FL_LATE, [{
+        user_id: u, video_id: v, action: action, ts: ts, event_id: eid, wm: wm,
+        late_sec: op === null ? null : Math.floor((op - ts * 1000) / 1000), why: byWm ? 'watermark' : 'key_frontier', at: now,
+      }], FLINK_LATE_KEEP);
+      hincrby(st, K.FL_STAT, 'late_dropped', 1);
+      hincrby(st, K.flFeat(u, v), 'late', 1);
+    } else {
+      const k = ks || (fl.keys[key] = { s: null, q: [], t: [] });
+      k.q.push({ user_id: u, video_id: v, action: action, ts: ts, event_id: eid, arrived: now });
+      if (!k.t.includes(ts * 1000)) k.t = k.t.concat([ts * 1000]).sort((a, b) => a - b);
+      hset(st, K.flFeat(u, v), { pending: String(k.q.length), wm: wm === null ? '' : String(wm) });
+    }
+    sadd(st, K.FL_PAIRS, key);
+    flinkSee(st, p, ts * 1000);
+    flinkWatermark(st);
+    st.rev += 1;
+  }
+
+  // 이벤트를 Kafka 에 이벤트 시각으로 넣고, 들어간 차례대로 Flink 에도 넣는다
+  function flinkDeliver(st, events) {
+    const sent = produce(st, events, true);
+    sent.forEach((x) => flinkTake(st, x.event, x.partition));
+    return sent;
+  }
+
+  // POST /flink/send/{name}. 실행 번호 run 을 올리고 영상 이름에 _f<run> 을 붙여, 같은 데이터를 다시 보내도 앞 실행의 시청 기록과 섞이지 않게 한다.
+  // 이벤트 시각의 시작(base)은 지금(초)과 fl:maxts + 10초 가운데 큰 값이다. 연산자 워터마크는 내려가지 않으므로 앞 실행보다 이른 시각으로 보내면
+  // 모두 늦은 데이터가 된다. 첫 이벤트는 바로 넣고 나머지는 간격마다 예약하며, 답은 마지막 이벤트를 넣은 뒤에 끝나므로 later 를 돌려주고
+  // handle 이 resume 으로 바꾼다. 시작 시각은 보내는 도중에도 화면이 +N 으로 보일 수 있게 처음에 적는다.
+  function flinkSend(st, name) {
+    if (!has(FLINK_DATA, name)) throw new HttpError(404, `모르는 데이터 ${name}이며 데이터 이름은 ${pyRepr(Object.keys(FLINK_DATA))} 중 하나여야 합니다`);
+    const d = FLINK_DATA[name], run = incr(st, K.FL_RUNS), suffix = `_f${run}`;
+    const base = Math.max(Math.floor(st.ms / 1000), parseInt(sget(st, K.FL_MAXTS) || '0', 10) + 10);
+    hset(st, K.FL_BASES, { [suffix]: String(base) });
+    let wait = 0;
+    const plan = d.events.map(([u, v, a, t], i) => {
+      if (i) wait += Math.round((d.gaps && has(d.gaps, i) ? d.gaps[i] : FLINK_GAP_SEC) * 1000);
+      return [wait, Object.assign(makeEvent(st, u, v + suffix, a, base + t), { sent_at: (st.ms + wait) / 1000 })];
+    });
+    const first = flinkDeliver(st, [plan[0][1]]);
+    let last = null;
+    for (const [w, ev] of plan.slice(1)) last = schedule(st, st.ms + w, [ev], true);
+    if (last !== null) {
+      st.fl.ids.push(last);
+      if (st.fl.ids.length > FLINK_IDS_KEEP) st.fl.ids.splice(0, st.fl.ids.length - FLINK_IDS_KEEP);
+    }
+    const seen = new Set(), pairs = [];
+    for (const [u, v] of d.events) {
+      if (seen.has(u + '|' + v)) continue;
+      seen.add(u + '|' + v);
+      pairs.push({ user_id: u, video_id: v + suffix });
+    }
+    pairs.sort((x, y) => byText(x.user_id, y.user_id) || byText(x.video_id, y.video_id));
+    const body = { name: name, title: d.title, expect: d.expect, run: run, suffix: suffix, base: base, count: 0, sent: [], pairs: pairs, gap_sec: FLINK_GAP_SEC };
+    // 이벤트가 한 건뿐인 데이터는 기다릴 것이 없으므로 바로 답한다
+    if (last === null) return ok(Object.assign(body, { count: first.length, sent: first }));
+    return { cost_ms: wait, later: { id: last, flink: true, events: plan.map((x) => x[1]), body: body } };
+  }
+
+  // flinkSend 의 답을 끝낸다. 예약이 남아 있으면 시계를 마지막 예약 시각까지 보낸다. 보낸 자리는 그 사용자의 파티션 로그에서 event_id 로 찾는다.
+  // 마지막 예약의 번호가 이 상태의 ids 에 없으면 그 요청 뒤에 처음으로 되돌린 상태다. 되돌린 뒤 같은 가상 초에 같은 데이터를 다시 보내면 이벤트
+  // 이름까지 같아지므로 로그를 찾지 않고 보낸 것이 없는 답을 돌려주며 세지 않는다. 마지막 이벤트가 들어가 있으면 API 상자에 한 번 센다.
+  function flinkSettle(st, ticket) {
+    if (!st.fl.ids.includes(ticket.id)) return ok(Object.assign(ticket.body, { count: 0, sent: [] }));
+    const job = st.due.filter((j) => j.id === ticket.id)[0];
+    if (job) advance(st, (job.at - st.ms) / 1000);
+    const sent = [];
+    for (const ev of ticket.events) {
+      const p = partitionOf(String(ev.user_id), N_PARTS), part = st.parts[p];
+      const i = part.log.findIndex((m) => isObj(m[1]) && m[1].event_id === ev.event_id);
+      if (i >= 0) sent.push({ partition: p, offset: part.base + i, key: ev.user_id, event: ev });
+    }
+    const res = ok(Object.assign(ticket.body, { count: sent.length, sent: sent }));
+    const lastIn = sent.length > 0 && sent[sent.length - 1].event === ticket.events[ticket.events.length - 1];
+    if (lastIn && ticket.note) noteRequest(st, ticket.note[0], ticket.note[1], ticket.note[2], res.status);
+    return res;
+  }
+
+  // POST /flink/tick. 파티션 4개에 시각 fl:maxts + 3초의 TICK 을 한 건씩 넣는다. 메시지 시각도 그 값이라 모든 파티션의 워터마크가
+  // fl:maxts 위로 올라가고, 그래서 기다리던 타이머가 모두 울린다. 처리기는 TICK 을 세기만 하고 Flink 는 워터마크에만 쓴다.
+  function flinkTick(st) {
+    const maxts = sget(st, K.FL_MAXTS);
+    if (maxts === null) throw new HttpError(409, 'Flink가 아직 본 이벤트가 없으니 먼저 데이터를 보냅니다');
+    const ts = parseInt(maxts, 10) + 3, sent = [];
+    for (let p = 0; p < N_PARTS; p++) {
+      const ev = makeEvent(st, 'tick', '-', 'TICK', ts), part = st.parts[p];
+      sent.push({ partition: p, offset: endOf(part), key: 'tick', event: ev });
+      part.log.push(['tick', ev, ts * 1000]);
+      trimLog(part);
+    }
+    lpush(st, K.RECENT_PRODUCED, sent, 100);
+    st.rev += 1;
+    sent.forEach((x) => flinkSee(st, x.partition, ts * 1000));
+    flinkWatermark(st);
+    return { ts: ts, watermark_after: ts - 2, count: sent.length, sent: sent };
+  }
+
+  // GET /flink/sim-status. 원본 상태 조회의 칸 가운데 Flink 작업이 Redis 에 쓴 것만 같은 모양으로 낸다. by_subtask 는 블로그 판에만 있는 칸이고
+  // 서브태스크마다 적용한 수와 늦어서 버린 수다. 줄은 Flink 가 본 시청 기록마다 Flink 쪽과 처리기 쪽 값이다. 하트비트의 지난 초(alive_sec_ago 와
+  // subtasks 의 값)는 fl:info 의 시각에서 가상 시계의 지금까지를 소수 한 자리로 반올림한 것이고, 적은 것이 없으면 null 과 빈 객체다
+  function flinkStatus(st) {
+    const num = (key) => { const x = sget(st, key); return x === null ? null : parseInt(x, 10); };
+    const now = st.ms / 1000, info = hgetall(st, K.FL_INFO), aliveAt = parseFloat(info.alive_at || '0') || 0, subtasks = {};
+    Object.keys(info).forEach((k) => {
+      if (k.startsWith('alive_at_') && info[k]) subtasks[k.split('_').pop()] = pyRound(now - parseFloat(info[k]), 1);
+    });
+    const bases = {}, bh = hgetall(st, K.FL_BASES), by = {};
+    Object.keys(bh).forEach((k) => { bases[k] = parseInt(bh[k], 10); });
+    for (let i = 0; i < FLINK_PARALLEL; i++) by[i] = { processed: 0, late_dropped: 0 };
+    const rows = smembers(st, K.FL_PAIRS).sort().map((pair) => {
+      const i = pair.indexOf('|'), u = pair.slice(0, i), v = pair.slice(i + 1);
+      const h = hgetall(st, K.flFeat(u, v)), n = (f) => parseInt(h[f] || '0', 10) || 0;
+      by[subtaskOf(pair)].processed += n('events');
+      by[subtaskOf(pair)].late_dropped += n('late');
+      return {
+        user_id: u, video_id: v,
+        flink: Object.assign({}, stateFromHash(h) || {}, {
+          pending: n('pending'), late: n('late'), wm: h.wm || null,
+          updated_at: parseFloat(h.updated_at || '0') || null, subtask: has(h, 'subtask') ? h.subtask : null,
+        }),
+        python: stateFromHash(hgetall(st, K.userVideo(u, v))),
+      };
+    });
+    // 마지막으로 적용한 시각이 늦은 것부터, 같으면 영상 이름의 역순이다
+    rows.sort((x, y) => (y.flink.updated_at || 0) - (x.flink.updated_at || 0) || (x.video_id < y.video_id ? 1 : x.video_id > y.video_id ? -1 : 0));
+    return {
+      now: now, alive: !!aliveAt && now - aliveAt < FLINK_ALIVE_SEC, alive_sec_ago: aliveAt ? pyRound(now - aliveAt, 1) : null,
+      stat: intsOf(hgetall(st, K.FL_STAT)), watermark: num(K.FL_WM), max_ts: num(K.FL_MAXTS), runs: num(K.FL_RUNS) || 0, bases: bases,
+      recent: lrange(st, K.FL_RECENT, 0, FLINK_RECENT_SHOWN - 1).map((x) => Object.assign({}, x)),
+      late: lrange(st, K.FL_LATE, 0, FLINK_LATE_SHOWN - 1).map((x) => Object.assign({}, x)),
+      subtasks: subtasks, by_subtask: by, rows: rows.slice(0, FLINK_ROWS), lag_sec: FLINK_LAG_MS / 1000, idle_sec: FLINK_IDLE_MS / 1000,
+    };
   }
 
   // ---- 요청 검사 -----------------------------------------------------
@@ -2609,6 +2920,7 @@
     ['POST', '/ctl/api', 'sim'], ['POST', '/ctl/reset-bulkhead', 'sim'], ['POST', '/auth/token', 'sim'], ['GET', '/auth/service-token', 'sim'],
     ['GET', '/secure/whoami', 'sim'], ['GET', '/secure/features/{x}/{x}', 'sim'], ['POST', '/chaos/noisy', 'sim'],
     ['GET', '/recommend/{x}', 'sim'], ['POST', '/ctl/flush-cache', 'sim'], ['POST', '/ctl/reset-hot', 'sim'], ['POST', '/ctl/breaker/reset', 'sim'],
+    ['POST', '/flink/send/{x}', 'sim'], ['POST', '/flink/tick', 'sim'], ['GET', '/flink/sim-status', 'blog'],
   ].map((r) => Object.freeze(r)));
 
   function listed(method, path) {
@@ -2658,7 +2970,9 @@
   //   예약이 아직 남아 있으면 시계를 예약 시각까지 보낸다. 그러면 advance 가 예약한 이벤트를 보낸다.
   //   보낸 기록(done)에 그 번호가 있으면 보낸 자리를 답의 then.sent 에 싣고 API 상자에 한 번 센다.
   //   예약도 보낸 기록도 없으면 그 요청 뒤에 처음으로 되돌린 상태다. 아무것도 바꾸지 않고 보낸 것이 없는 답을 돌려준다.
+  // Flink 페이지의 보내기는 flinkSettle 이 끝낸다.
   function settle(st, ticket) {
+    if (ticket.flink) return flinkSettle(st, ticket);
     const job = st.due.filter((j) => j.id === ticket.id)[0];
     if (job) advance(st, (job.at - st.ms) / 1000);
     const hit = st.done.filter((d) => d[0] === ticket.id)[0];
@@ -2693,6 +3007,7 @@
           case '/inspect/redis/key': return ok(redisKey(st, q));
           case '/inspect/redis/overview': return ok(redisOverview(st));
           case '/auth/service-token': return ok(serviceTokenReply(st));
+          case '/flink/sim-status': return ok(flinkStatus(st));
           case '/secure/whoami': return ok({ claims: requireScope(st, headers, 'features:read'), note: '토큰이 유효하고 features:read 스코프가 있어 통과했습니다' });
         }
         if (seg.length === 4 && seg[0] === '' && seg[1] === 'features' && seg[2] && seg[3]) {
@@ -2723,10 +3038,15 @@
           case '/ctl/breaker/reset': return ok(breakerReset(st));
           case '/auth/token': return ok(authToken(st, body));
           case '/chaos/noisy': return ok(chaosNoisy(st, q));
+          case '/flink/tick': return ok(flinkTick(st));
         }
         if (seg.length === 3 && seg[0] === '' && seg[1] === 'scenario' && seg[2]) {
           params.push(['name', seg[2]]);
           return runScenario(st, seg[2], q);
+        }
+        if (seg.length === 4 && seg[0] === '' && seg[1] === 'flink' && seg[2] === 'send' && seg[3]) {
+          params.push(['name', seg[3]]);
+          return flinkSend(st, seg[3]);
         }
       }
       return null;
@@ -2742,7 +3062,7 @@
   }
 
   // ---- 저장과 되살리기 -----------------------------------------------
-  // 저장 형식: { v, ms, t0, rev, nonce, tag, procs, rebalanceUntil, parts, bufs, dlq, db, reqs, buckets, breaker, due, done }. JSON 으로 그대로 남길 수 있다.
+  // 저장 형식: { v, ms, t0, rev, nonce, tag, procs, rebalanceUntil, parts, bufs, dlq, db, reqs, buckets, breaker, due, done, fl }. JSON 으로 그대로 남길 수 있다.
   //   tag             시나리오를 누른 횟수. 시나리오 사용자 이름의 네 글자를 정한다
   //   procs           처리기 수(1 또는 2)
   //   rebalanceUntil  파티션을 다시 나누는 것이 끝나는 시각(ms)
@@ -2750,9 +3070,10 @@
   //   reqs            API 상자가 센 요청 { count, paths: { 경로 틀: 수 }, recent: [최근 요청, ...] }(앞이 최근)
   //   buckets         게이트웨이의 토큰 버킷 { 호출자: [남은 토큰, 마지막으로 본 시각(ms)] }
   //   breaker         서킷 브레이커 { state, failures, openedAt, stats, log }(서킷 브레이커 절)
-  //   due             예약한 일 [{ id: 번호, at: 보낼 시각(ms), events: [이벤트, ...] }, ...](시각 순서, 예약한 일 절)
+  //   due             예약한 일 [{ id: 번호, at: 보낼 시각(ms), events: [이벤트, ...] }, ...](시각 순서, 예약한 일 절). Flink 페이지의 예약은 fl: 1 이 붙는다
   //   done            예약한 일을 보낸 기록 [[번호, [[파티션, 오프셋], ...]], ...](최근 DONE_KEEP 건)
-  // 쿼터 카운터(gw:quota:*), 막은 수(gw:stat), 추천 캐시 키(cache:recommend:*), 핫키 zset(hot:keys)은 db 에 있다.
+  //   fl              Flink 안에만 있는 상태 { parts, src, op, keys, ids }(Flink 가상 모델 절)
+  // 쿼터 카운터(gw:quota:*), 막은 수(gw:stat), 추천 캐시 키(cache:recommend:*), 핫키 zset(hot:keys)과 Flink 의 fl: 키는 db 에 있다.
   function fromSeed(seed) {
     const ms = seed.clock0 * 1000;
     const st = {
@@ -2766,6 +3087,7 @@
       breaker: breakerFresh(),
       due: [],
       done: [],
+      fl: flinkFresh(),
     };
     hset(st, K.CTL_PROC, CTL_PROC_DEFAULTS);
     hset(st, K.CTL_API, CTL_API_DEFAULTS);
@@ -2809,6 +3131,25 @@
     if (!isObj(b.stats) || Object.keys(b.stats).join() !== BREAKER_STATS.join() || !BREAKER_STATS.every((k) => count(b.stats[k]))) return false;
     return Array.isArray(b.log) && b.log.length <= BREAKER_LOG_KEEP && b.log.every((x) => isObj(x) && Object.keys(x).join() === 'at,state,what' &&
       Number.isFinite(x.at) && BREAKER_STATES.includes(x.state) && typeof x.what === 'string');
+  }
+
+  // 저장한 Flink 상태의 모양을 본다. 파티션은 둘 다 정수이거나 둘 다 null, 소스와 연산자의 워터마크는 정수나 null 이고, 키마다 적용한 상태(없으면 null),
+  // 기다리는 이벤트의 목록, 겹치지 않는 오름차순 타이머 시각을 든다. 보낸 데이터의 번호는 1 이상이고 rev 를 넘지 않는 오름차순이다.
+  function flinkShapeOk(fl, rev) {
+    const int = Number.isSafeInteger, intOrNull = (x) => x === null || int(x);
+    if (!isObj(fl) || Object.keys(fl).sort().join() !== 'ids,keys,op,parts,src' || !intOrNull(fl.op) || !isObj(fl.keys)) return false;
+    if (!Array.isArray(fl.src) || fl.src.length !== FLINK_PARALLEL || !fl.src.every(intOrNull)) return false;
+    if (!Array.isArray(fl.ids) || fl.ids.length > FLINK_IDS_KEEP || !fl.ids.every((x, i) => int(x) && x >= 1 && x <= rev && (i === 0 || fl.ids[i - 1] < x))) return false;
+    if (!Array.isArray(fl.parts) || fl.parts.length !== N_PARTS) return false;
+    if (!fl.parts.every((x) => Array.isArray(x) && x.length === 2 && intOrNull(x[0]) && intOrNull(x[1]) && (x[0] === null) === (x[1] === null))) return false;
+    const stateOk = (s) => isObj(s) && Object.keys(s).join() === Object.keys(EMPTY).join() && int(s.playtime_sec) && int(s.completed) && intOrNull(s.open_play_ts) &&
+      intOrNull(s.last_ts) && int(s.events);
+    const waitOk = (e) => isObj(e) && ['user_id', 'video_id', 'action', 'event_id'].every((k) => typeof e[k] === 'string') && int(e.ts) && Number.isFinite(e.arrived);
+    return Object.keys(fl.keys).every((k) => {
+      const x = fl.keys[k];
+      return isObj(x) && Object.keys(x).sort().join() === 'q,s,t' && (x.s === null || stateOk(x.s)) && Array.isArray(x.q) && x.q.every(waitOk) &&
+        Array.isArray(x.t) && x.t.every((t, i) => int(t) && (i === 0 || x.t[i - 1] < t));
+    });
   }
 
   // 모양이 하나라도 어긋나면 null 이다. 그러면 시드에서 시작한다.
@@ -2861,17 +3202,19 @@
       if (!breakerShapeOk(s.breaker, s.ms)) return null;
       const br = s.breaker;
       // 예약한 일의 번호는 1 이상이고 지금 rev 를 넘지 않는 정수, 시각은 지금보다 늦은 정수 ms 이고 시각 순서로 놓인다.
-      // 이벤트는 사용자가 적힌 객체의 비지 않은 목록이다
+      // 이벤트는 사용자가 적힌 객체의 비지 않은 목록이다. Flink 표시는 없거나 1 이다
       if (!Array.isArray(s.due) || !s.due.every((j, i) => isObj(j) && int(j.id) && j.id >= 1 && j.id <= s.rev && int(j.at) && j.at > s.ms && (i === 0 || s.due[i - 1].at <= j.at) &&
-        Array.isArray(j.events) && j.events.length > 0 && j.events.every((ev) => isObj(ev) && typeof ev.user_id === 'string'))) return null;
+        Array.isArray(j.events) && j.events.length > 0 && j.events.every((ev) => isObj(ev) && typeof ev.user_id === 'string') && (j.fl === undefined || j.fl === 1))) return null;
       // 보낸 기록은 [번호, 보낸 자리의 목록]이고 자리는 [파티션, 0 이상의 오프셋]이다
       if (!Array.isArray(s.done) || s.done.length > DONE_KEEP || !s.done.every((x) => Array.isArray(x) && x.length === 2 && int(x[0]) && x[0] >= 1 && x[0] <= s.rev && Array.isArray(x[1]) &&
         x[1].every((at) => Array.isArray(at) && at.length === 2 && int(at[0]) && at[0] >= 0 && at[0] < N_PARTS && int(at[1]) && at[1] >= 0))) return null;
+      if (!flinkShapeOk(s.fl, s.rev)) return null;
       return {
         ms: s.ms, t0: s.t0, rev: s.rev, nonce: s.nonce, tag: s.tag, procs: s.procs, rebalanceUntil: s.rebalanceUntil,
         parts: s.parts, bufs: s.bufs, dlq: { end: d.end, log: d.log }, db: db, reqs: reqs, buckets: dict(b),
         breaker: { state: br.state, failures: br.failures, openedAt: br.openedAt, stats: br.stats, log: br.log },
-        due: s.due.map((j) => ({ id: j.id, at: j.at, events: j.events })), done: s.done,
+        due: s.due.map((j) => (j.fl ? { id: j.id, at: j.at, events: j.events, fl: 1 } : { id: j.id, at: j.at, events: j.events })), done: s.done,
+        fl: { parts: s.fl.parts, src: s.fl.src, op: s.fl.op, keys: dict(s.fl.keys), ids: s.fl.ids },
       };
     } catch (err) {
       return null;
@@ -2883,7 +3226,7 @@
     return JSON.parse(JSON.stringify({
       v: VERSION, ms: st.ms, t0: st.t0, rev: st.rev, nonce: st.nonce, tag: st.tag, procs: st.procs, rebalanceUntil: st.rebalanceUntil,
       parts: st.parts, bufs: st.bufs, dlq: st.dlq, db: st.db, reqs: st.reqs, buckets: st.buckets, breaker: st.breaker,
-      due: st.due, done: st.done,
+      due: st.due, done: st.done, fl: st.fl,
     }));
   }
 

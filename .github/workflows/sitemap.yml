@@ -8,6 +8,8 @@ on:
       - 'js/posts.js'
       - 'posts/**'
       - 'demo-*.html'
+      - 'labs.html'
+      - 'lab-*.html'
       - 'generate-sitemap.js'
       - 'scripts/generate-feed.js'
       - 'scripts/build-search-index.js'

@@ -5,7 +5,7 @@
  *
  * 사용법: node generate-sitemap.js
  *
- * posts.js의 포스트 목록 + demo/메인 페이지를 기반으로
+ * posts.js의 포스트 목록 + demo/랩/메인 페이지를 기반으로
  * sitemap.xml을 자동 생성합니다.
  */
 
@@ -20,6 +20,11 @@ const { posts } = require('./js/posts.js');
 // demo 페이지 자동 탐색
 const demoFiles = fs.readdirSync(__dirname)
   .filter(f => f.startsWith('demo-') && f.endsWith('.html'))
+  .sort();
+
+// 랩 페이지 자동 탐색 (표지 labs.html 은 메인 페이지에 따로 넣는다)
+const labFiles = fs.readdirSync(__dirname)
+  .filter(f => f.startsWith('lab-') && f.endsWith('.html'))
   .sort();
 
 const today = new Date().toISOString().split('T')[0];
@@ -45,6 +50,7 @@ urls.push(urlEntry(`${BASE_URL}/demos.html`, today, '0.7'));
 urls.push(urlEntry(`${BASE_URL}/ecosystem.html`, today, '0.9', 'weekly'));
 urls.push(urlEntry(`${BASE_URL}/posts-browse.html`, today, '0.7'));
 urls.push(urlEntry(`${BASE_URL}/topics.html`, today, '0.8', 'weekly'));
+urls.push(urlEntry(`${BASE_URL}/labs.html`, today, '0.8', 'weekly'));
 
 // 블로그 포스트
 posts.forEach(post => {
@@ -56,6 +62,11 @@ demoFiles.forEach(file => {
   urls.push(urlEntry(`${BASE_URL}/${file}`, today, '0.7'));
 });
 
+// 랩 페이지
+labFiles.forEach(file => {
+  urls.push(urlEntry(`${BASE_URL}/${file}`, today, '0.7'));
+});
+
 const sitemap = `<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
 ${urls.join('\n')}
@@ -63,4 +74,4 @@ ${urls.join('\n')}
 `;
 
 fs.writeFileSync(path.join(__dirname, 'sitemap.xml'), sitemap);
-console.log(`sitemap.xml 생성 완료 — ${posts.length}개 포스트, ${demoFiles.length}개 데모, 5개 메인 페이지`);
+console.log(`sitemap.xml 생성 완료 — ${posts.length}개 포스트, ${demoFiles.length}개 데모, ${labFiles.length}개 랩 페이지, 8개 메인 페이지`);

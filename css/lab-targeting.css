@@ -1,0 +1,102 @@
+/* 타겟팅과 예측 랩 화면. 읽는 페이지만 있어 손으로 쓴다(도구가 만드는 파일이 아니다).
+   모든 선택자 앞에 .lab-doc 을 붙여 본문(main.lab-doc) 밖에는 닿지 않게 하고, 색은 블로그 토큰(var(--…))만 쓴다.
+   모서리 0, 그림자 없음. 회차 띠와 차례, 「준비 중」 표시는 css/lab-shell.css 가 맡으므로 여기서 다시 정하지 않는다 */
+
+/* ---- 바탕과 골격: 판 하나(.wrap)에 칸 여럿(.plain > .panel). 칸은 흰 종이에 1px 선, 위에 2px 먹선 ---- */
+.lab-doc{margin:0;color:var(--ink);font-family:var(--font-sans);font-size:16px;line-height:1.7;word-break:keep-all;
+  -webkit-font-smoothing:antialiased;-moz-osx-font-smoothing:grayscale;background-color:var(--paper);
+  background-image:linear-gradient(var(--grid) 1px,transparent 1px),linear-gradient(90deg,var(--grid) 1px,transparent 1px);
+  background-size:24px 24px}
+.lab-doc *{box-sizing:border-box}
+.lab-doc ::selection{background:color-mix(in srgb,var(--navy) 22%,transparent);color:var(--ink)}
+.lab-doc.wrap{max-width:1600px;margin:0 auto;padding:0 24px 56px;display:flex;flex-direction:column;gap:26px}
+.lab-doc.wrap.plain>.panel{background:var(--paper);border:1px solid var(--rule);border-top:2px solid var(--ink);padding:30px 36px 34px;scroll-margin-top:16px}
+.lab-doc a{color:var(--navy)}
+.lab-doc a:focus-visible,.lab-doc summary:focus-visible{outline:2.5px solid var(--navy);outline-offset:3px}
+
+/* ---- 첫 칸: 블로그의 .hero 규칙(가운데 정렬, 큰 위아래 여백)이 새지 않게 속성을 모두 다시 정한다 ---- */
+.lab-doc .hero{text-align:left;padding:14px 0 28px;margin-bottom:0;border-bottom:1px solid var(--ink);background:transparent}
+.lab-doc.wrap.plain>.panel.hero{background:transparent;border:0;border-bottom:1px solid var(--ink);padding:14px 0 28px}
+.lab-doc .hero p{max-width:none;margin:0 0 14px;font-size:16px;color:var(--ink2);animation:none}
+
+/* ---- 글자: 제목은 명조, 본문은 Pretendard, 라벨과 숫자는 모노 ---- */
+.lab-doc h1{font-family:var(--font-serif);font-size:clamp(30px,3vw,42px);line-height:1.15;letter-spacing:-.02em;font-weight:700;margin:0 0 16px;color:var(--ink);animation:none}
+.lab-doc h2{font-family:var(--font-serif);font-size:25px;line-height:1.3;letter-spacing:-.02em;font-weight:700;margin:0 0 10px}
+.lab-doc p,.lab-doc li{font-size:16px;line-height:1.75}
+.lab-doc .say{font-size:16px;line-height:1.75;color:var(--ink2);margin:0 0 14px}
+.lab-doc .say.lead{font-size:17.5px;line-height:1.75;color:var(--ink)}
+.lab-doc .say b{color:var(--ink)}
+.lab-doc .sec-desc{color:var(--ink2);font-size:16px;line-height:1.75;margin:0 0 16px}
+.lab-doc .sec-desc b{color:var(--ink)}
+.lab-doc code{font-family:var(--font-mono);font-size:.9em;background:var(--plate);border:1px solid var(--rule2);padding:1px 5px;color:var(--ink)}
+.lab-doc .goal{font-size:16px;line-height:1.7;color:var(--ink);margin:0 0 6px;padding:14px 18px;background:var(--plate);border:1px solid var(--rule);border-left:4px solid var(--navy)}
+.lab-doc .goal b{display:block;font-family:var(--font-mono);font-size:12.5px;font-weight:600;letter-spacing:.08em;color:var(--navy);margin:0 0 4px}
+.lab-doc .see{font-family:var(--font-mono);font-size:13px;line-height:1.7;color:var(--ink2);margin:6px 0 0}
+.lab-doc .see a{color:var(--navy);border-bottom:1px solid var(--navy-bd)}
+
+/* ---- 표: 가로로 넘치면 표 상자 안에서만 민다. 번호 안내 표(key)와 단계 표(read)는 같은 모양이다 ---- */
+.lab-doc .tw{overflow-x:auto;margin:14px 0 8px}
+.lab-doc table{border-collapse:collapse;width:100%;font-size:15px}
+.lab-doc th{text-align:left;font-family:var(--font-mono);font-size:12.5px;font-weight:600;letter-spacing:.06em;color:var(--ink3);padding:0 14px 8px;border-bottom:2px solid var(--ink);vertical-align:bottom;white-space:nowrap}
+.lab-doc td{font-size:15px;line-height:1.6;vertical-align:top;padding:11px 14px;border-bottom:1px solid var(--rule2);color:var(--ink2)}
+.lab-doc th:first-child,.lab-doc td:first-child{padding-left:0}
+.lab-doc tbody tr:last-child td{border-bottom:1px solid var(--ink)}
+.lab-doc td b{color:var(--ink)}
+.lab-doc td.num{font-family:var(--font-mono);font-size:14.5px;text-align:right;white-space:nowrap;color:var(--ink)}
+.lab-doc table.key td:first-child,.lab-doc table.read td:first-child{font-family:var(--font-mono);font-size:14.5px;font-weight:600;color:var(--ink);white-space:nowrap}
+.lab-doc table.key td:nth-child(2){color:var(--ink)}
+.lab-doc table.key,.lab-doc table.read{min-width:620px}
+
+/* ---- 목록: 번호가 모노 글꼴인 차례 목록 ---- */
+.lab-doc .toc-l{margin:0 0 6px;padding-left:26px}
+.lab-doc .toc-l li{font-size:16px;line-height:1.7;margin:7px 0;color:var(--ink2)}
+.lab-doc .toc-l li::marker{font-family:var(--font-mono);font-size:14px;color:var(--ink3)}
+.lab-doc .toc-l a{font-weight:700}
+.lab-doc .toc-l b{color:var(--ink)}
+
+/* ---- 그림: 인라인 SVG. 상자 bx(강조 a, b, c), 글자 t(작은 글자 s, 모노 m), 선 ln(점선 d), 설명 cap.
+   그림 안 글자는 13px 아래로 내려가지 않는다. 그래서 그림은 900px 아래로 줄지 않고, 좁은 화면에서는 그림 상자(.fig) 안에서만 가로로 민다 ---- */
+.lab-doc .fig{margin:10px 0 6px;border:1px solid var(--rule);background:var(--paper);padding:8px;overflow-x:auto}
+.lab-doc .fig svg{display:block;width:100%;min-width:900px;height:auto}
+.lab-doc .fig .bx{fill:var(--paper);stroke:var(--ink);stroke-width:1.2}
+.lab-doc .fig .bx.a{fill:var(--navy-bg);stroke:var(--navy)}
+.lab-doc .fig .bx.b{fill:var(--oxide-bg);stroke:var(--oxide)}
+.lab-doc .fig .bx.c{fill:var(--plate);stroke:var(--rule)}
+.lab-doc .fig .t{font-family:var(--font-sans);font-size:14px;font-weight:700;fill:var(--ink)}
+.lab-doc .fig .t.s{font-size:13px;font-weight:500;fill:var(--ink2)}
+.lab-doc .fig .t.m{font-family:var(--font-mono);font-size:13px;font-weight:600;fill:var(--navy)}
+.lab-doc .fig .ln{stroke:var(--ink2);stroke-width:1.2;fill:none}
+.lab-doc .fig .ln.d{stroke-dasharray:4 3}
+.lab-doc .fig .ln.a{stroke:var(--navy)}
+.lab-doc .fig .ln.b{stroke:var(--oxide)}
+.lab-doc .fig a{cursor:pointer}
+.lab-doc .fig a:hover .bx,.lab-doc .fig a:focus .bx{stroke-width:2.2}
+.lab-doc .fig a:focus-visible{outline:2px solid var(--navy)}
+.lab-doc .figrow{display:grid;grid-template-columns:minmax(0,1fr);gap:10px;margin:10px 0 6px}
+.lab-doc .figrow .fig{margin:0;padding:4px}
+.lab-doc .figrow .fig svg{min-width:300px;max-width:400px;margin:0 auto}
+@media (min-width:1140px){.lab-doc .figrow{grid-template-columns:repeat(3,minmax(0,1fr))}}
+.lab-doc .cap{font-size:14px;line-height:1.65;color:var(--ink3);margin:6px 2px 0}
+
+/* ---- 끼운 데모: 모양은 .emb-frame 이 정하고, demo-embed 는 높이를 맞추는 스크립트가 찾는 이름이다.
+   틀은 1px 선, 모서리 0, 그림자 없음. 처음 높이는 height 속성이고 데모가 보낸 높이로 바뀌며, 아래에 일반 글자 링크를 둔다 ---- */
+.lab-doc iframe.emb-frame{display:block;width:100%;border:1px solid var(--rule);border-radius:0;box-shadow:none;background:var(--paper);margin:14px 0 0}
+.lab-doc .emb-open{font-size:14px;line-height:1.65;margin:6px 2px 0}
+
+/* ---- 페이지 끝의 이전, 다음. 다음 링크가 아직 없는 페이지로 가면 틀이 링크 뒤에 「준비 중」을 붙이므로 오른쪽 둘을 한 칸(.pn-end)에 묶어 둔다 ---- */
+.lab-doc .pn-nav{display:flex;justify-content:space-between;align-items:center;gap:12px;max-width:none;margin:6px 0 0;padding:0}
+.lab-doc .pn-nav a{font-size:15px;font-weight:600;color:var(--ink2);text-decoration:none;padding:10px 14px;background:var(--paper);border:1px solid var(--rule)}
+.lab-doc .pn-nav a:hover{color:var(--navy);border-color:var(--navy)}
+.lab-doc .pn-nav .pn-end{display:flex;align-items:center;gap:8px}
+.lab-doc .pn-nav a[aria-disabled="true"],.lab-doc .pn-nav a[aria-disabled="true"]:hover{color:var(--ink2);border-color:var(--rule)}
+
+/* ---- 좁은 화면 ---- */
+@media (max-width:768px){
+  .lab-doc.wrap{padding:0 12px 56px;gap:18px}
+  .lab-doc.wrap.plain>.panel{padding:20px 16px 22px}
+  .lab-doc.wrap.plain>.panel.hero{padding:14px 0 22px}
+  .lab-doc h1{font-size:28px}
+  .lab-doc h2{font-size:22px}
+  .lab-doc .say.lead{font-size:16.5px}
+  .lab-doc .pn-nav{flex-wrap:wrap}
+}

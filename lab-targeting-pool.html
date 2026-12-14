@@ -1,0 +1,130 @@
+<!DOCTYPE html>
+<html lang="ko" data-theme="light" data-lab="targeting" data-lab-page="pool">
+
+<head><script>(function(){try{var d=document.documentElement,t=localStorage.getItem('theme')||'light';d.setAttribute('data-theme',t);}catch(e){}if(location.search.indexOf('embed=1')>-1)document.documentElement.classList.add('is-embed');})();</script>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>후보풀 — 타겟팅과 예측 — Ad Tech Blog</title>
+  <meta name="description" content="후보풀은 켜져 있는 캠페인을 조건 번호로 찾는 색인이라 요청마다 회원 프로필의 번호로 캠페인을 꺼내고, 꺼낸 뒤 예산과 빈도 상한과 지면으로 거르는 순서를 정리했습니다.">
+  <link rel="icon" type="image/svg+xml" href="favicon.svg">
+  <link rel="stylesheet" href="css/style.css">
+  <link rel="stylesheet" href="css/lab-shell.css">
+  <link rel="stylesheet" href="css/lab-targeting.css">
+</head>
+
+<body>
+  <header>
+    <nav>
+      <a href="index.html" class="logo">AdTech Blog</a>
+      <div class="nav-content">
+        <div class="nav-actions">
+          <a href="posts-browse.html" class="btn-demo">Posts</a>
+          <a href="topics.html" class="btn-demo">주제별</a>
+          <a href="ecosystem.html" class="btn-demo">Ecosystem</a>
+          <a href="demos.html" class="btn-demo">데모</a>
+          <a href="ml-track.html" class="btn-demo btn-ml">▸ ML 트랙</a>
+          <a href="labs.html" class="btn-demo btn-ml btn-demo-active">▸ 랩</a>
+          <button id="theme-toggle" class="theme-toggle" aria-label="테마 선택"></button>
+        </div>
+      </div>
+    </nav>
+  </header>
+  <div id="lab-strip"></div>
+
+  <main class="lab-doc wrap plain">
+
+  <section class="panel hero" id="sec-top">
+    <h1>회원 A의 요청 하나가 후보풀에서 캠페인 3개를 꺼내기까지</h1>
+    <p class="say lead"><b>후보풀은 지금 켜져 있는 캠페인을 조건 번호로 찾을 수 있게 광고 서버 메모리에 올려 둔 색인이고, 요청이 들어오면 광고 서버가 회원 프로필의 번호마다 그 번호를 조건으로 적은 캠페인을 꺼내 모읍니다.</b> 캠페인마다 회원 명단을 저장해 두면 요청 한 건마다 캠페인 12만 건의 명단에서 그 회원을 찾아야 하지만, 번호로 이어 두면 프로필 한 줄을 읽고 그 번호가 적힌 캠페인만 찾으면 되므로 계산량이 크게 줄어듭니다. 캠페인 조건과 세그먼트는 요청 전에 준비해 둔 것이고, 후보풀에서 꺼내기부터 경매까지는 요청이 들어온 뒤에 실행됩니다. 광고가 안 나갈 때는 후보에 오르지 못한 문제를 이 페이지에서 보고, 후보에 올라도 진 문제를 pCTR과 pCVR, 경매 페이지에서 봅니다.</p>
+    <p class="goal"><b>학습 목표</b> 이 페이지를 읽은 뒤에는 회원 A, 회원 B, 비로그인 C가 같은 후보풀에서 각각 몇 개의 캠페인을 꺼내는지와, 꺼낸 뒤 후보가 4,200건에서 2,310건, 1,155건, 800건으로 줄어드는 순서를 화면 없이 말할 수 있게 됩니다.</p>
+  </section>
+
+  <section class="panel" id="sec-keys">
+    <h2>이 페이지에서 쓰는 예시 번호와 사람</h2>
+    <p class="sec-desc"><b>예시 캠페인은 3개뿐이지만 광고 서버가 하는 일은 12만 건일 때와 같고, 3개라서 회원마다 무엇을 꺼내는지 눈으로 다 셀 수 있습니다.</b> 번호와 이름은 랩 전체가 같은 값을 씁니다.</p>
+    <div class="tw"><table class="key"><thead><tr><th>번호 또는 이름</th><th>무엇인가</th><th>값</th></tr></thead><tbody>
+      <tr><td>317, 402</td><td>관심사 러닝, 여행 세그먼트</td><td>317은 서연 씨 러닝화가, 402는 여행사가 「보여 줄 사람」 칸에 적은 번호입니다</td></tr><tr><td>회원 A</td><td>로그인한 회원</td><td>32세 여성, 서울. 프로필에 세그먼트 317(러닝), 402(여행), 905(카페)</td></tr><tr><td>회원 B</td><td>로그인한 회원</td><td>부산. 세그먼트 77(캠핑) 하나</td></tr><tr><td>비로그인 C</td><td>로그인하지 않은 방문자</td><td>쿠키만 있고 세그먼트 번호가 없습니다</td></tr><tr><td>예시 캠페인 3개</td><td>서연 씨 러닝화, 여행사, 카페</td><td>조건은 317, 402, 없음. 하루 예산은 300만 원, 500만 원, 50만 원</td></tr><tr><td>후보 수</td><td>요청 한 건에서 남는 캠페인 수</td><td>연결하는 글의 예시 값으로는 켜져 있는 캠페인 12만 건에서 시작해 800건이 됩니다. 예시 캠페인 3개는 이 12만 건을 줄여 그린 것입니다</td></tr>
+    </tbody></table></div>
+  </section>
+
+  <section class="panel" id="sec-flow">
+    <h2>번호로 색인에서 캠페인을 꺼내는 순서</h2>
+    <p class="sec-desc"><b>색인은 조건 값마다 그 조건을 적은 캠페인을 모아 둔 표라서, 회원 A의 번호마다 목록을 꺼내 모으면 캠페인을 하나씩 검사할 필요가 없습니다.</b> 서연 씨가 오후 3시에 캠페인을 끄면 몇 초 뒤에 이 표에서 그 줄만 빠지므로 풀 전체를 새로 만들 일은 없습니다.</p>
+    <div class="fig"><svg viewBox="0 0 900 156" xmlns="http://www.w3.org/2000/svg" role="group" aria-label="회원 A의 요청이 오면 프로필의 번호 317, 402, 905로 색인에서 캠페인을 꺼내고 조건 없는 캠페인을 더해 후보 3개가 되는 흐름"><defs><marker id="pl-ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="var(--ink2)"/></marker></defs><rect class="bx a" x="10" y="14" width="148" height="128"/><text class="t m" x="84" y="38" text-anchor="middle">STEP 1</text><text class="t" x="84" y="66" text-anchor="middle">요청</text><text class="t s" x="84" y="92" text-anchor="middle">회원 A가 앱을 열어</text><text class="t s" x="84" y="110" text-anchor="middle">광고 자리가 생김</text><path class="ln" d="M158,78 L191,78" marker-end="url(#pl-ah)"/><rect class="bx" x="193" y="14" width="148" height="128"/><text class="t m" x="267" y="38" text-anchor="middle">STEP 2</text><text class="t" x="267" y="66" text-anchor="middle">프로필</text><text class="t s" x="267" y="92" text-anchor="middle">회원 A에게 붙은</text><text class="t s" x="267" y="110" text-anchor="middle">번호 317, 402,</text><text class="t s" x="267" y="128" text-anchor="middle">905를 읽음</text><path class="ln" d="M341,78 L374,78" marker-end="url(#pl-ah)"/><rect class="bx a" x="376" y="14" width="148" height="128"/><text class="t m" x="450" y="38" text-anchor="middle">STEP 3</text><text class="t" x="450" y="66" text-anchor="middle">색인에서 꺼내기</text><text class="t s" x="450" y="92" text-anchor="middle">번호마다 그 번호를</text><text class="t s" x="450" y="110" text-anchor="middle">조건으로 적은</text><text class="t s" x="450" y="128" text-anchor="middle">캠페인을 꺼냄</text><path class="ln" d="M524,78 L557,78" marker-end="url(#pl-ah)"/><rect class="bx a" x="559" y="14" width="148" height="128"/><text class="t m" x="633" y="38" text-anchor="middle">STEP 4</text><text class="t" x="633" y="66" text-anchor="middle">조건 없는 캠페인</text><text class="t s" x="633" y="92" text-anchor="middle">누구에게나 맞는</text><text class="t s" x="633" y="110" text-anchor="middle">캠페인을 더함</text><path class="ln" d="M707,78 L740,78" marker-end="url(#pl-ah)"/><rect class="bx a" x="742" y="14" width="148" height="128"/><text class="t m" x="816" y="38" text-anchor="middle">STEP 5</text><text class="t" x="816" y="66" text-anchor="middle">후보 3개</text><text class="t s" x="816" y="92" text-anchor="middle">서연 씨 러닝화,</text><text class="t s" x="816" y="110" text-anchor="middle">여행사, 카페</text></svg></div>
+    <p class="cap">STEP 2의 프로필 번호는 요청 전에 적어 둔 것이고 나머지 상자는 요청이 들어온 뒤 실행되는 단계입니다.</p>
+    <div class="tw"><table class="read"><thead><tr><th>색인의 조건</th><th>꺼내는 캠페인</th><th>회원 A에게는</th></tr></thead><tbody>
+      <tr><td>세그먼트 317</td><td>서연 씨 러닝화</td><td>317이 있어 꺼냅니다</td></tr><tr><td>세그먼트 402</td><td>여행사</td><td>402가 있어 꺼냅니다</td></tr><tr><td>세그먼트 905</td><td>없음</td><td>이 번호를 조건으로 적은 캠페인이 없어 빈 목록입니다</td></tr><tr><td>조건 없음</td><td>카페</td><td>번호와 상관없이 더합니다</td></tr>
+    </tbody></table></div>
+  </section>
+
+  <section class="panel" id="sec-match">
+    <h2>회원마다 꺼내는 캠페인이 다른 이유</h2>
+    <p class="sec-desc"><b>풀은 누가 오든 같은 캠페인 3개이고 회원마다 붙은 번호가 달라서 꺼내는 캠페인이 달라지므로, 꺼내기는 고르기가 아니라 맞춰 보기입니다.</b> 표를 세로로 읽으면 회원마다 꺼내는 캠페인이 다르고, 캠페인 3개는 어느 회원이 오든 같은 풀에 그대로 있습니다.</p>
+    <div class="tw"><table class="read"><thead><tr><th>캠페인(조건, 하루 예산)</th><th>회원 A(317, 402, 905)</th><th>회원 B(77)</th><th>비로그인 C(번호 없음)</th></tr></thead><tbody>
+      <tr><td>서연 씨 러닝화(317, 300만 원)</td><td>맞음</td><td>아님</td><td>아님</td></tr><tr><td>여행사(402, 500만 원)</td><td>맞음</td><td>아님</td><td>아님</td></tr><tr><td>카페(조건 없음, 50만 원)</td><td>맞음</td><td>맞음</td><td>맞음</td></tr><tr><td><b>꺼낸 후보</b></td><td><b>3개</b></td><td><b>1개</b></td><td><b>1개</b></td></tr>
+    </tbody></table></div>
+    <p class="cap">연결하는 글 후보풀 여덟 질문은 같은 서연 씨 캠페인의 「보여 줄 사람」 칸에 유사타겟 6001을 적고 회원 A의 번호도 317, 402, 905에 6001을 더한 4개로 둡니다. 꺼내는 결과는 같아서 회원 A는 3개, 회원 B와 비로그인 C는 카페 1개입니다.</p>
+  </section>
+
+  <section class="panel" id="sec-funnel">
+    <h2>꺼낸 뒤 거르는 순서</h2>
+    <p class="sec-desc"><b>꺼낸 후보는 예산, 빈도 상한, 지면 순서로 거르며, 12만 건 규모의 예시에서는 켜져 있는 캠페인 12만 건이 꺼내기에서 4,200건이 되고 거르기를 거쳐 800건이 됩니다.</b> 앞 단계일수록 싸고 빠른 확인이라서 무거운 모델 계산은 마지막 800건에만 돌립니다. 예를 들어 회원 A가 오늘 여행사 광고를 이미 3번 봤다면 빈도 상한에서 빠져 서연 씨 러닝화와 카페 2개가 남습니다.</p>
+    <div class="tw"><table class="read"><thead><tr><th>단계</th><th>읽는 칸</th><th>남는 후보</th><th>직전 단계에서 남은 비율</th></tr></thead><tbody>
+      <tr><td>켜져 있는 캠페인</td><td>상태, 기간</td><td class="num">120,000건</td><td class="num">—</td></tr><tr><td>꺼내기(타겟 조건)</td><td>보여 줄 사람, 나이, 성별, 지역</td><td class="num">4,200건</td><td class="num">3.5%</td></tr><tr><td>거르기: 예산</td><td>하루 예산</td><td class="num">2,310건</td><td class="num">55.0%</td></tr><tr><td>거르기: 빈도 상한</td><td>빈도 상한</td><td class="num">1,155건</td><td class="num">50.0%</td></tr><tr><td>거르기: 지면</td><td>지면</td><td class="num">800건</td><td class="num">69.3%</td></tr>
+    </tbody></table></div>
+    <p class="cap">연결하는 글 Ad Serving Flow는 마지막 거르기를 브랜드 안전이라고 부르며 후보 수는 같습니다. 이 표의 4,200건은 위의 3개를 꺼낸 것과 같은 맞춰 보기를 12만 건에 한 결과입니다.</p>
+  </section>
+
+  <section class="panel" id="sec-other">
+    <h2>다른 랩에서 이어 보기</h2>
+    <p class="sec-desc"><b>후보를 싸게 먼저 줄이고 비싼 계산은 남은 후보에만 쓰는 구조는 검색 랩과 파이프라인 랩에도 나오며, 이 페이지의 꺼내기는 조건 번호로 색인을 찾는 방식입니다.</b></p>
+    <ul class="toc-l">
+      <li><a href="lab-search-retrieval.html">후보군 추출</a> — 검색 랩의 페이지입니다. 질의 하나에서 후보를 먼저 뽑고 랭킹 계산은 그 후보에만 하는 같은 구조를 검색으로 봅니다.</li>
+      <li><a href="lab-pipeline-two-tower.html">투 타워</a> — 파이프라인 랩의 페이지입니다. 사용자와 아이템을 각각 벡터로 바꿔 후보를 모델로 줄이는 방법을 보며, 그 랩의 모델은 추천용이라 이 페이지의 번호로 찾는 색인과는 방식이 다릅니다.</li>
+    </ul>
+  </section>
+
+  <section class="panel" id="sec-confuse">
+    <h2>여기서 자주 헷갈리는 것</h2>
+    <ul class="toc-l">
+      <li><b>꺼내기는 고르기가 아니라 맞춰 보기입니다.</b> 광고 서버는 언제나 풀 전부를 그 회원의 번호에 대 보고, 색인은 그 일을 빠르게 할 뿐입니다. 회원 B가 서연 씨 광고를 못 받는 이유도 풀이 달라서가 아니라 B에게 317이 없기 때문이며, B에게 317이 붙으면 같은 풀에서 받습니다.</li>
+      <li><b>매일 새벽에 바뀌는 것은 풀이 아니라 회원 쪽 번호입니다.</b> 풀은 광고주가 켜고 끌 때 그 줄만 바뀝니다. 서연 씨가 15:00에 끄면 회원 A의 후보는 3개에서 2개가 되고 15:04에 다시 켜면 3개로 돌아옵니다.</li>
+      <li><b>후보에 오르지 못한 문제와 후보에 올라도 안 나가는 문제는 다릅니다.</b> 앞의 것은 캠페인이 켜져 있는지와 조건 번호가 그 회원에게 붙어 있는지의 문제이고, 뒤의 것은 입찰가와 pCTR(모델이 예측한 클릭할 확률)로 정해지는 순위의 문제입니다.</li>
+    </ul>
+  </section>
+
+  <section class="panel" id="sec-demo">
+    <h2>요청 3건이 같은 색인에서 다른 조각을 꺼내는 그림</h2>
+    <p class="sec-desc"><b>아래 그림은 요청 3건이 어느 서버로 가든 같은 색인을 보고, 요청에 담긴 번호가 달라 서로 다른 조각을 꺼내는 장면을 12만 건 크기로 그린 것입니다.</b> 그림 속 회원 A는 유사타겟 6001까지 번호가 4개이고 12만 건에서 4,200건을 꺼냅니다.</p>
+    <iframe class="demo-embed emb-frame" src="demo-candidate-pool.html?embed=1&amp;fig=3" height="620" loading="lazy" title="요청 3건이 같은 색인에서 다른 조각을 꺼내는 그림"></iframe>
+    <p class="emb-open"><a href="demo-candidate-pool.html" target="_blank" rel="noopener">전체로 열기</a></p>
+  </section>
+
+  <section class="panel" id="sec-next">
+    <h2>연결하는 글과 데모</h2>
+    <p class="sec-desc"><b>후보풀이 무엇이고 어디에 놓이는지는 후보풀 글 2편이 같은 값으로 풀고, 나머지 글은 앞뒤 단계를 이어 줍니다.</b></p>
+    <ul class="toc-l">
+      <li><a href="post.html?id=candidate-pool-questions">후보풀 여덟 질문: 풀은 광고, 번호는 사람, 꺼내기는 맞춰 보기</a> — 캠페인 3개와 회원 A, B, 비로그인 C로 후보풀에 대한 질문 8개를 하나씩 풉니다.</li>
+      <li><a href="post.html?id=candidate-pool-basics">후보풀: 어느 풀에서 후보를 꺼내고 Lookalike 은 어디에 들어가나</a> — 풀이 어디에 놓이고 색인이 얼마나 큰지를 그림으로 봅니다.</li>
+      <li><a href="post.html?id=two-tower-retrieval">Two-Tower Retrieval: 수백만 광고에서 10ms 안에 후보를 추리는 법</a> — 수백만 개의 광고 가운데 수백 개에서 수천 개만 남기는 후보 생성(retrieval)을, 유저와 광고를 각각 벡터로 바꿔 두는 Two-Tower 모델로 다룹니다.</li>
+      <li><a href="post.html?id=ad-serving-flow">Ad Serving Flow: 후보 12만 건이 800건으로 좁혀지는 순서</a> — 요청 한 건이 지나는 서버의 단계와 후보가 줄어드는 순서를 다룹니다.</li>
+      <li><a href="demo-candidate-pool.html">후보풀 그림 다섯 장</a> — 풀과 색인과 번호가 이어지는 장면을 그림으로 보여 주는 데모입니다.</li>
+    </ul>
+  </section>
+
+<nav class="pn-nav" aria-label="이전 다음"><a href="lab-targeting-segments.html">← 이전: 세그먼트</a><span class="pn-end"><a href="lab-targeting-predict.html">다음: pCTR과 pCVR →</a></span></nav>
+  </main>
+
+
+  <footer>
+    <div class="footer-content">
+      <p class="footer-text">&copy; 2026 Ad Tech Blog. 한국어로 읽는 애드테크 기술 블로그.</p>
+    </div>
+  </footer>
+
+  <script src="js/main.js"></script>
+  <script src="js/lab-guide-data.js"></script>
+  <script src="js/lab-shell.js"></script>
+</body>
+
+</html>

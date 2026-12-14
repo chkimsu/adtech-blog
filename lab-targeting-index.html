@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html lang="ko" data-theme="light" data-lab="targeting" data-lab-page="index">
+
+<head><script>(function(){try{var d=document.documentElement,t=localStorage.getItem('theme')||'light';d.setAttribute('data-theme',t);}catch(e){}if(location.search.indexOf('embed=1')>-1)document.documentElement.classList.add('is-embed');})();</script>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>개요 — 타겟팅과 예측 — Ad Tech Blog</title>
+  <meta name="description" content="광고 요청 하나가 캠페인 조건, 세그먼트, 후보풀, pCTR과 pCVR, 경매를 거쳐 후보 120,000건에서 1건이 되는 경로와 후보가 줄어드는 숫자를 한 장으로 정리했습니다.">
+  <link rel="icon" type="image/svg+xml" href="favicon.svg">
+  <link rel="stylesheet" href="css/style.css">
+  <link rel="stylesheet" href="css/lab-shell.css">
+  <link rel="stylesheet" href="css/lab-targeting.css">
+</head>
+
+<body>
+  <header>
+    <nav>
+      <a href="index.html" class="logo">AdTech Blog</a>
+      <div class="nav-content">
+        <div class="nav-actions">
+          <a href="posts-browse.html" class="btn-demo">Posts</a>
+          <a href="topics.html" class="btn-demo">주제별</a>
+          <a href="ecosystem.html" class="btn-demo">Ecosystem</a>
+          <a href="demos.html" class="btn-demo">데모</a>
+          <a href="ml-track.html" class="btn-demo btn-ml">▸ ML 트랙</a>
+          <a href="labs.html" class="btn-demo btn-ml btn-demo-active">▸ 랩</a>
+          <button id="theme-toggle" class="theme-toggle" aria-label="테마 선택"></button>
+        </div>
+      </div>
+    </nav>
+  </header>
+  <div id="lab-strip"></div>
+
+  <main class="lab-doc wrap plain">
+
+  <section class="panel hero" id="sec-top">
+    <h1>요청 하나가 후보 120,000건에서 광고 1건이 되기까지</h1>
+    <p class="say lead"><b>광고 요청 하나가 들어오면 켜져 있는 캠페인 120,000건이 조건, 예산, 빈도 상한, 지면을 차례로 거쳐 800건으로 줄고, 이 800건이 예측과 경매를 거쳐 1건만 나갑니다.</b> 예측은 비싼 계산이라 120,000건 전부에 돌리면 요청 하나에 허락된 시간을 이 단계 하나가 다 쓰게 되므로, 앞쪽에서 값싼 조건으로 후보를 먼저 줄입니다. 후보가 줄어드는 순서를 알고 있으면, 숫자가 이상할 때 어느 단계에서 후보가 사라졌는지부터 찾아갈 수 있습니다.</p>
+    <p class="say">캠페인은 광고주가 대상, 기간, 예산을 정해 둔 광고 단위이고, 빈도 상한은 한 사람에게 보여 줄 수 있는 횟수의 한도(예: 하루 3회), 지면은 광고가 실리는 자리(예: 메인 상단)입니다. 세그먼트는 조건 한 벌에 번호를 붙인 것으로(예: 317은 관심사 러닝), 배치가 매일 그 조건에 맞는 회원을 찾아 회원 프로필에 번호를 적어 둡니다. 후보풀은 켜져 있는 캠페인 120,000건을 조건 번호로 찾을 수 있게 광고 서버 메모리에 올려 둔 색인입니다. pCTR은 광고를 클릭할 확률의 예측값이고 pCVR은 클릭한 사람이 전환(구매 같은 목표 행동)까지 갈 확률의 예측값입니다.</p>
+    <p class="goal"><b>학습 목표</b> 이 페이지를 읽은 뒤에는 상자 5개(캠페인 조건, 세그먼트, 후보풀, pCTR과 pCVR, 경매) 가운데 어느 것이 요청 전에 준비되고 어느 것이 요청이 들어온 뒤에 실행되는지와, 후보 수가 120,000 → 4,200 → 2,310 → 1,155 → 800 → 1로 줄어드는 숫자를 화면 없이 말할 수 있게 됩니다.</p>
+  </section>
+
+  <section class="panel" id="sec-keys">
+    <h2>이 랩에서 쓰는 예시 번호와 사람</h2>
+    <p class="sec-desc"><b>랩 전체가 같은 번호와 사람으로 예시를 들기 때문에, 아래 표를 먼저 읽어 두면 뒤 페이지의 숫자가 어디서 왔는지 헷갈리지 않습니다.</b> 흐름은 세그먼트 317로 따라가고, 5051과 6001은 맞춤타겟과 유사타겟을 설명하는 자리에만 나옵니다. 회원은 로그인 여부와 세그먼트 번호로 구분해 회원 A, 회원 B, 비로그인 C라고 부릅니다.</p>
+    <div class="tw"><table class="key"><thead><tr><th>번호 또는 이름</th><th>무엇인가</th><th>값</th></tr></thead><tbody>
+      <tr><td>317</td><td>관심사 러닝 세그먼트</td><td>160만 명. 매일 04:00에 배치로 만들고 04:10에 갱신합니다</td></tr><tr><td>5051</td><td>맞춤타겟 세그먼트(광고주가 올린 고객 파일로 만든 대상)</td><td>올린 파일 8만 8천 명 가운데 회원과 맞은 8만 명</td></tr><tr><td>6001</td><td>유사타겟 세그먼트(맞춤타겟과 닮은 회원까지 넓힌 대상)</td><td>유사타겟 10%, 140만 명. 기준이 되는 시드는 맞춤타겟 8만 명</td></tr><tr><td>회원 A</td><td>로그인한 회원</td><td>32세 여성, 서울. 세그먼트 317(러닝), 402(여행), 905(카페)</td></tr><tr><td>회원 B</td><td>로그인한 회원</td><td>부산. 세그먼트 77(캠핑) 하나</td></tr><tr><td>비로그인 C</td><td>로그인하지 않은 방문자</td><td>쿠키만 있고 세그먼트 번호가 없습니다</td></tr><tr><td>서연 씨</td><td>운동화 브랜드에서 새 러닝화 캠페인을 만드는 마케터</td><td>나이 25~39, 성별 전체, 지역 서울 경기, 관심사 러닝</td></tr><tr><td>예시 캠페인 3개</td><td>서연 씨 러닝화, 여행사, 카페</td><td>하루 예산 300만 원, 500만 원, 50만 원</td></tr>
+    </tbody></table></div>
+  </section>
+
+  <section class="panel" id="sec-flow">
+    <h2>상자 5개가 이어지는 순서</h2>
+    <p class="sec-desc"><b>상자 5개 가운데 앞의 2개는 요청이 오기 전에 준비해 두는 것이고, 뒤의 3개가 요청이 들어온 뒤에 실행됩니다.</b> 서연 씨가 새 러닝화 캠페인의 「보여 줄 사람」 칸에 317을 적어 두고(캠페인 조건), 배치가 관심사 러닝 조건에 맞는 회원 160만 명의 프로필에 317을 적어 두면(세그먼트), 같은 번호가 캠페인과 회원 양쪽에 놓입니다. 요청이 들어오면 광고 서버는 회원 프로필의 번호로 후보풀에서 캠페인을 꺼내 예산, 빈도 상한, 지면으로 거르고(후보풀), 남은 후보마다 pCTR과 pCVR을 예측한 뒤(pCTR과 pCVR), 그 예측값과 입찰가로 순위를 정해 1건을 내보냅니다(경매).</p>
+    <div class="fig"><svg viewBox="0 0 900 216" xmlns="http://www.w3.org/2000/svg" role="group" aria-label="캠페인 조건과 세그먼트는 요청 전에 준비되고, 요청이 들어오면 후보풀, pCTR과 pCVR, 경매가 차례로 실행되는 흐름"><defs><marker id="tg-ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="var(--ink2)"/></marker></defs><a href="lab-targeting-conditions.html"><rect class="bx" x="10" y="34" width="148" height="112"/><text class="t m" x="84" y="58" text-anchor="middle">T-01</text><text class="t" x="84" y="86" text-anchor="middle">캠페인 조건</text><text class="t s" x="84" y="112" text-anchor="middle">광고주가 적어 두는</text><text class="t s" x="84" y="130" text-anchor="middle">대상, 예산, 지면</text></a><path class="ln" d="M158,90 L191,90" marker-end="url(#tg-ah)"/><a href="lab-targeting-segments.html"><rect class="bx" x="193" y="34" width="148" height="112"/><text class="t m" x="267" y="58" text-anchor="middle">T-02</text><text class="t" x="267" y="86" text-anchor="middle">세그먼트</text><text class="t s" x="267" y="112" text-anchor="middle">배치가 회원 프로필에</text><text class="t s" x="267" y="130" text-anchor="middle">적어 두는 번호</text></a><path class="ln" d="M341,90 L374,90" marker-end="url(#tg-ah)"/><a href="lab-targeting-pool.html"><rect class="bx a" x="376" y="34" width="148" height="112"/><text class="t m" x="450" y="58" text-anchor="middle">T-03</text><text class="t" x="450" y="86" text-anchor="middle">후보풀</text><text class="t s" x="450" y="112" text-anchor="middle">번호로 캠페인을 꺼내</text><text class="t s" x="450" y="130" text-anchor="middle">800건으로 거름</text></a><path class="ln" d="M524,90 L557,90" marker-end="url(#tg-ah)"/><a href="lab-targeting-predict.html"><rect class="bx a" x="559" y="34" width="148" height="112"/><text class="t m" x="633" y="58" text-anchor="middle">T-04</text><text class="t" x="633" y="86" text-anchor="middle">pCTR과 pCVR</text><text class="t s" x="633" y="112" text-anchor="middle">클릭할 확률과 전환할</text><text class="t s" x="633" y="130" text-anchor="middle">확률을 예측</text></a><path class="ln" d="M707,90 L740,90" marker-end="url(#tg-ah)"/><a href="lab-targeting-auction.html"><rect class="bx a" x="742" y="34" width="148" height="112"/><text class="t m" x="816" y="58" text-anchor="middle">T-05</text><text class="t" x="816" y="86" text-anchor="middle">경매</text><text class="t s" x="816" y="112" text-anchor="middle">입찰가와 예측으로</text><text class="t s" x="816" y="130" text-anchor="middle">순위를 정해 1건</text></a><path class="ln d" d="M10,166 L10,176 L341,176 L341,166"/><text class="t s" x="175" y="198" text-anchor="middle">요청 전에 준비해 두는 것</text><path class="ln d" d="M376,166 L376,176 L890,176 L890,166"/><text class="t s" x="633" y="198" text-anchor="middle">요청이 들어온 뒤: 120,000건 → 800건 → 1건</text></svg></div>
+    <p class="cap">상자의 이름은 랩 표지의 지도와 같습니다. 상자를 누르면 그 상자를 다루는 페이지로 이동합니다.</p>
+    <p class="sec-desc">이 랩이 다루는 경매는 광고 플랫폼 안쪽에서 한 회사의 광고 서버가 점수(eCPM, 1,000번 보일 때 기대되는 금액)를 매겨 승자를 정하는 경매입니다. 여러 회사가 실시간으로 입찰가를 주고받는 열린 RTB(Real-Time Bidding)는 플랫폼 바깥의 이야기라서 구조가 다르며, 그 구조는 연결하는 글 「광고 시스템 입문」에 있습니다.</p>
+    <p class="see">바로 가기 — <a href="lab-targeting-conditions.html">캠페인 조건</a>, <a href="lab-targeting-segments.html">세그먼트</a>, <a href="lab-targeting-pool.html">후보풀</a>, <a href="lab-targeting-predict.html">pCTR과 pCVR</a>, <a href="lab-targeting-auction.html">경매</a></p>
+  </section>
+
+  <section class="panel" id="sec-funnel">
+    <h2>후보가 줄어드는 순서</h2>
+    <p class="sec-desc"><b>후보는 꺼내기에서 가장 크게 줄어듭니다.</b> 120,000건 가운데 타겟 조건(세그먼트, 나이, 지역)이 요청한 회원과 맞는 캠페인은 3.5%인 4,200건뿐입니다. 뒤의 거르기 3단계는 오늘 예산을 지금 더 쓸 수 없는 캠페인, 요청한 회원에게 이미 상한만큼 보여 준 캠페인, 지면 조건이 맞지 않는 캠페인을 차례로 빼서 2,310건, 1,155건, 800건을 남깁니다. 값싼 확인을 먼저 두는 것은 취향이 아니라 계산의 문제라서, 비싼 예측을 800건에만 돌려야 요청 하나에 허락된 시간 안에 끝납니다. 후보 수 120,000건에서 800건까지는 연결하는 글 「Ad Serving Flow」가 가정한 예시 값입니다.</p>
+    <div class="tw"><table class="read"><thead><tr><th>단계</th><th>남는 후보</th><th>직전 단계에서 남은 비율</th><th>다루는 페이지</th></tr></thead><tbody>
+      <tr><td>켜져 있는 캠페인</td><td>120,000건</td><td>—</td><td><a href="lab-targeting-pool.html">후보풀</a></td></tr><tr><td>꺼내기(타겟 조건)</td><td>4,200건</td><td>3.5%</td><td><a href="lab-targeting-pool.html">후보풀</a></td></tr><tr><td>거르기: 예산</td><td>2,310건</td><td>55.0%</td><td><a href="lab-targeting-pool.html">후보풀</a></td></tr><tr><td>거르기: 빈도 상한</td><td>1,155건</td><td>50.0%</td><td><a href="lab-targeting-pool.html">후보풀</a></td></tr><tr><td>거르기: 지면</td><td>800건</td><td>69.3%</td><td><a href="lab-targeting-pool.html">후보풀</a></td></tr><tr><td>예측과 경매</td><td>1건</td><td>—</td><td><a href="lab-targeting-predict.html">pCTR과 pCVR</a>, <a href="lab-targeting-auction.html">경매</a></td></tr>
+    </tbody></table></div>
+    <p class="cap">타겟 조건에서 맞춰 보는 번호는 <a href="lab-targeting-segments.html">세그먼트</a> 페이지에서, 예산, 빈도 상한, 지면 칸은 <a href="lab-targeting-conditions.html">캠페인 조건</a> 페이지에서 설명합니다. 연결하는 글 <a href="post.html?id=ad-serving-flow">Ad Serving Flow</a>에서는 마지막 필터를 브랜드 안전이라고 부르며, 후보 수는 같습니다.</p>
+  </section>
+
+  <section class="panel" id="sec-pages">
+    <h2>이 랩의 페이지 7개</h2>
+    <p class="sec-desc"><b>캠페인 조건과 세그먼트는 요청 전에 준비되는 것을, 후보풀, 예측(pCTR과 pCVR), 경매는 요청이 들어온 뒤의 처리를 다루므로 차례대로 읽으면 상자 5개의 순서와 같습니다.</b> 마지막 페이지는 예측 모델을 지면마다 따로 둘지 하나로 합칠지를 다룹니다.</p>
+    <ol class="toc-l">
+        <li><b>개요</b> — 지금 읽는 페이지입니다. 상자 5개의 순서와 후보가 줄어드는 숫자를 먼저 한 장으로 봅니다.</li>
+        <li><a href="lab-targeting-conditions.html">캠페인 조건</a> — 광고주가 캠페인에 적는 칸이 요청의 어느 단계에서 쓰이는지 봅니다.</li>
+        <li><a href="lab-targeting-segments.html">세그먼트</a> — 조건 한 벌이 배치를 거쳐 회원 프로필의 번호가 되는 과정과 317이 가리키는 회원 160만 명을 봅니다.</li>
+        <li><a href="lab-targeting-pool.html">후보풀</a> — 켜져 있는 캠페인 120,000건에서 후보를 꺼내 800건으로 줄이는 순서를 봅니다.</li>
+        <li><a href="lab-targeting-predict.html">pCTR과 pCVR</a> — 남은 후보마다 클릭할 확률과 전환할 확률을 예측해 점수를 만드는 방법을 봅니다.</li>
+        <li><a href="lab-targeting-auction.html">경매</a> — 입찰가와 예측값으로 순위를 정해 1건이 이기는 과정을 봅니다.</li>
+        <li><a href="lab-targeting-unified.html">통합 모델과 지면별 모델</a> — 지면마다 모델을 따로 둘지 하나로 합칠지를 비교합니다.</li>
+        </ol>
+  </section>
+
+  <section class="panel" id="sec-next">
+    <h2>이어서 읽을 랩과 글</h2>
+    <p class="sec-desc"><b>후보를 먼저 싸게 줄이고 비싼 계산은 남은 후보에만 쓰는 구조는 검색에도 그대로 나오며, 예측 모델을 학습해 배포하는 쪽은 파이프라인 랩에서 볼 수 있습니다.</b></p>
+    <ul class="toc-l">
+      <li><a href="lab-search-retrieval.html">후보군 추출</a> — 검색 랩의 페이지입니다. 질의 하나에서 후보를 먼저 뽑고 랭킹 계산은 그 후보에만 하는 같은 구조를 검색으로 봅니다.</li>
+      <li><a href="lab-pipeline-training.html">모델 학습과 배포</a> — 파이프라인 랩의 페이지입니다. 그 랩의 모델은 추천용이라 광고 예측 모델과 종류는 다르지만, 학습에서 배포까지의 순서를 확인할 수 있습니다.</li>
+      <li><a href="post.html?id=ad-serving-flow">Ad Serving Flow: 후보 12만 건이 800건으로 좁혀지는 순서</a> — 광고 요청 1건이 응답으로 나가기까지 서버가 지나는 8단계와 후보가 줄어드는 순서를 다룹니다.</li>
+      <li><a href="post.html?id=adtech-30min-primer">광고 시스템 입문: 생태계, 경매, 랭킹, 측정 전체 지도</a> — DSP, SSP, Ad Exchange가 오가는 열린 RTB 이야기를 함께 다루므로 플랫폼 바깥을 읽는 글입니다.</li>
+    </ul>
+  </section>
+
+<nav class="pn-nav" aria-label="이전 다음"><span></span><span class="pn-end"><a href="lab-targeting-conditions.html">다음: 캠페인 조건 →</a></span></nav>
+  </main>
+
+
+  <footer>
+    <div class="footer-content">
+      <p class="footer-text">&copy; 2026 Ad Tech Blog. 한국어로 읽는 애드테크 기술 블로그.</p>
+    </div>
+  </footer>
+
+  <script src="js/main.js"></script>
+  <script src="js/lab-guide-data.js"></script>
+  <script src="js/lab-shell.js"></script>
+</body>
+
+</html>

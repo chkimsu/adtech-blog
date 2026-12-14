@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="ko" data-theme="light" data-lab="search" data-lab-page="retrieval" data-lab-state="1">
+
+<head><script>(function(){try{var d=document.documentElement,t=localStorage.getItem('theme')||'light';d.setAttribute('data-theme',t);}catch(e){}if(location.search.indexOf('embed=1')>-1)document.documentElement.classList.add('is-embed');})();</script>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>후보군 추출 — 검색 랩 — Ad Tech Blog</title>
+  <meta name="description" content="질의 하나가 BM25와 kNN으로 후보 200건이 되고 RRF, 서빙 컷, 가중합을 거쳐 10건이 되는 과정을 단계별로 봅니다.">
+  <link rel="icon" type="image/svg+xml" href="favicon.svg">
+  <link rel="stylesheet" href="css/style.css">
+  <link rel="stylesheet" href="css/lab-shell.css">
+  <link rel="stylesheet" href="css/lab-search.css">
+<style>
+/* 블로그 판: 원본 차례 줄 안에 있던 「설명 모두 접기」 단추를 본문 맨 위 오른쪽에 둔다 */
+.lab-doc .why-bar{justify-content:flex-end;margin:0 0 10px}
+</style>
+</head>
+
+<body>
+  <header>
+    <nav>
+      <a href="index.html" class="logo">AdTech Blog</a>
+      <div class="nav-content">
+        <div class="nav-actions">
+          <a href="posts-browse.html" class="btn-demo">Posts</a>
+          <a href="topics.html" class="btn-demo">주제별</a>
+          <a href="ecosystem.html" class="btn-demo">Ecosystem</a>
+          <a href="demos.html" class="btn-demo">데모</a>
+          <a href="ml-track.html" class="btn-demo btn-ml">▸ ML 트랙</a>
+          <a href="labs.html" class="btn-demo btn-ml btn-demo-active">▸ 랩</a>
+          <button id="theme-toggle" class="theme-toggle" aria-label="테마 선택"></button>
+        </div>
+      </div>
+    </nav>
+  </header>
+  <div id="lab-strip"></div>
+
+  <main class="lab-doc wrap plain">
+  <div class="ctl why-bar"><button class="btn small" id="why-toggle" type="button">설명 모두 접기</button></div>
+
+
+  <section class="panel hero" id="sec-funnel">
+    <h2>후보군 추출 <span class="no">질의 하나가 후보 200을 거쳐 10이 되는 과정</span></h2>
+    <p class="sec-desc"><b>검색 시스템은 두 단계로 나뉘며 이 페이지는 그 가운데 후보군 추출이라고 부르는 앞 단계를 다룹니다.</b> 앞 단계는 수만 건에서 후보 몇백 건을 싼 방법으로 먼저 뽑고 뒷단계는 그렇게 뽑힌 몇백 건에만 비싼 랭킹 모델, 즉 후보마다 클릭할 확률 같은 점수를 계산하는 학습된 모델을 씁니다.</p>
+    <p class="sec-desc">이 랩에서는 질의가 들어오면 BM25와 kNN이 후보를 각각 100건씩 뽑아 RRF로 합칩니다. 합친 후보는 최대 200건이며 두 목록에 함께 든 문서는 한 번만 세므로 겹친 만큼 그보다 줄어듭니다. 그다음 서빙 컷으로 후보를 자르고 남은 후보 가운데 최종 10건을 항 6개의 가중합으로 고릅니다. 자르고 점수를 매길 때 쓰는 피처로는 등록 그룹 수, 요청 수, 중앙 입찰가, 클릭 지수가 있고 이 피처들은 새벽 배치가 문서에 미리 색인해 둔 값입니다.</p>
+    <p class="sec-desc">BM25는 질의 토큰(token, 분석기가 글을 잘라 낸 단위)이 제목(title 필드)에 나오는 횟수와 그 토큰이 전체 문서에서 얼마나 드문지, 제목이 얼마나 긴지로 점수를 매기므로 질의와 같은 토큰이 든 문서를 찾아냅니다. kNN은 질의와 문서를 벡터(임베딩)로 바꾼 다음 질의 벡터에 가장 가까운 문서 k개를 고릅니다. 뜻이 가까운 글끼리는 벡터도 가깝기 때문에 kNN은 토큰이 달라도 뜻이 가까운 문서를 찾을 수 있습니다. kNN이 emb 필드에 든 문서 벡터를 찾을 때 쓰는 HNSW는 벡터를 이웃끼리 연결한 그래프를 따라가면서 가까운 벡터를 찾는 근사 탐색 알고리즘입니다. RRF(reciprocal rank fusion)는 점수 대신 순위만 써서 두 목록을 합치는 방식이므로 점수 단위가 서로 다른 BM25와 kNN의 결과도 합칠 수 있습니다.</p>
+    <p class="sec-desc">피처가 이미 문서 안에 들어 있기 때문에 후보마다 외부 DB를 조회하는 일이 없습니다. 후보를 자르는 기준인 컷 값은 요청을 처리할 때 넘기는 서빙 인자라서 기준을 바꿔도 재색인(인덱스를 다시 만드는 일)이 일어나지 않습니다.</p>
+    <p class="goal"><b>학습 목표</b> BM25와 kNN이 저마다 어떤 문서를 찾는지와 RRF 식이 무엇인지 설명할 수 있습니다. 피처는 왜 문서에 미리 넣어 두는지, 컷은 왜 서빙 때 두는지, 단계마다 몇 ms가 드는지도 말할 수 있습니다.</p>
+    <div class="funnel" id="rt-funnel">
+      <div class="fstep"><div class="fn2">문서</div><div class="fv2" id="f-docs">-</div><div class="fm">kw_read의 전체 문서</div></div>
+      <div class="fstep a"><div class="fn2">BM25</div><div class="fv2" id="f-bm25">-</div><div class="fm">title 필드 match</div></div>
+      <div class="fstep a"><div class="fn2">kNN</div><div class="fv2" id="f-knn">-</div><div class="fm">emb 필드 HNSW</div></div>
+      <div class="fstep"><div class="fn2">RRF</div><div class="fv2" id="f-rrf">-</div><div class="fm">순위 융합</div></div>
+      <div class="fstep b"><div class="fn2">서빙 컷</div><div class="fv2" id="f-cut">-</div><div class="fm" id="f-cut-m">group_cnt, active</div></div>
+      <div class="fstep b"><div class="fn2">점수</div><div class="fv2" id="f-final">-</div><div class="fm">항 6개의 가중합</div></div>
+    </div>
+    <p class="hint"><b>상자 읽는 법</b> 상자에 적힌 숫자는 그 단계를 지난 건수이고 문서 상자에는 kw_read의 전체 문서 수가 나옵니다. BM25와 kNN 상자는 각 경로가 뽑은 건수라서 많아야 100이며 RRF 상자는 두 목록을 합친 뒤의 건수입니다. 두 경로가 함께 뽑은 문서는 한 건으로 합쳐지므로 RRF 상자의 수가 BM25와 kNN 상자를 더한 값보다 작을 수 있습니다. 서빙 컷 상자에는 컷을 통과한 건수가, 점수 상자에는 최종으로 고른 건수(많아야 10)가 나옵니다. 이 숫자들은 아래에서 질의로 찾을 때마다 새로 계산됩니다.</p>
+  </section>
+
+  <section class="panel" id="sec-query">
+    <h2>BM25, kNN, RRF 결과 비교 <span class="no">질의 하나에 대한 세 경로의 상위 5건</span></h2>
+    <p class="sec-desc"><b>BM25와 kNN은 각자 잘 찾는 질의가 다르기 때문에 두 경로를 함께 씁니다.</b> 이 절에서는 질의 하나를 넣고 세 경로(BM25, kNN, 두 목록을 RRF로 합친 것)가 내놓은 상위 5건을 나란히 놓고 봅니다.</p>
+    <p class="sec-desc">예시 버튼의 질의는 말뭉치(이 랩의 상품 키워드 문서 전체)에서 뽑았으며 정확 제목, 오타, 뜻, 넓은 범주 예시가 3개씩 있습니다. 이 가운데 정확 제목 질의는 BM25가, 오타 질의와 뜻 질의는 kNN이 찾아냅니다. 뜻 질의는 용도를 나타내는 속성 단어(예시 3개에서는 사무용, 무선, 방수) 하나에 제목에 한 번도 나오지 않는 동의어(분석기의 동의어 사전에도 없는 단어) 하나를 붙여 만들었습니다. 속성 단어는 제목에도 나오므로 토큰이 같아야 점수를 주는 BM25 열은 비지 않고 그 속성 단어만 맞는 문서로 채워지는데, 이 문서들은 대개 정답이 아닙니다. 다만 뜻 1 「사무용 개사료」에서는 분석기가 「개사료」를 「개」와 「사료」로 자르고 정답 제목의 「강아지사료」에서도 「사료」 토큰이 나오므로 BM25가 정답을 찾고 kNN은 찾지 못해 다른 두 예시와 반대로 나옵니다.</p>
+    <p class="sec-desc">목록에서 파란 글씨로 나오는 문서는 예시 질의마다 미리 정해 둔 정답, 즉 질의와 같은 뜻을 가진 문서입니다.</p>
+    <p class="sec-desc">RRF 열에서는 문서마다 두 목록에서의 순위로 1/(60+순위)를 계산해 더한 점수를 매기고 이 점수가 높은 문서부터 보여 줍니다. 두 목록에 모두 들어 있는 문서는 이 값을 양쪽 목록에서 한 번씩 받기 때문에 한 목록에만 든 문서보다 앞서기 쉽습니다.</p>
+    <ol class="howto">
+      <li><b>예시 버튼</b> 정확 제목 1 같은 버튼을 누르면 그 질의가 질의 칸에 들어가고 바로 검색이 실행됩니다. 버튼 위에 마우스를 올리면 그 버튼이 넣을 질의가 보입니다. <span class="see">오타 예시를 고르면 찾기 버튼 옆에 원래 제목이 나오고 나머지 예시를 고르면 같은 자리에 정답 건수가 나옵니다.</span></li>
+      <li><b>찾기</b> 질의 칸에 들어 있는 질의로 검색합니다. 이 페이지에서는 질의 칸에 직접 적지 못하고 예시 버튼으로만 채웁니다. <span class="see">원본 랩에서 직접 입력한 질의는 랩이 정답을 알지 못하므로 목록에 파란 글씨가 나오지 않습니다.</span></li>
+    </ol>
+    <div class="ctl"><input id="rt-q" value="청바지" aria-label="질의" style="min-width:260px" readonly><button class="btn" id="rt-go">찾기</button><span class="k" id="rt-msg"></span></div>
+    <div class="presets" id="rt-examples"></div>
+    <div class="three" id="rt-three"></div>
+    <p class="hint"><b>결과 읽는 법</b> 열 제목 옆에는 BM25 열이면 질의 토큰과 일치한 문서 수와 검색 ms가, kNN 열이면 질의를 벡터로 바꾸는 인코딩 ms와 검색 ms가, RRF 열이면 합친 후보 수와 k 값 60이 나옵니다. 문서 옆에 붙은 숫자는 그 경로가 매긴 점수입니다. 뜻 예시를 누른 뒤에는 BM25 열이 속성 단어만 맞는 문서로 채워져 정답에서 빗나가는지와 kNN 열에 정답이 들어 있는지를 확인하는데, 뜻 1에서는 위 설명처럼 두 열이 반대로 나옵니다. 검색할 때마다 위쪽 상자의 건수와 아래쪽 피처와 서빙 컷 절의 표도 같은 질의로 새로 계산됩니다.</p>
+  </section>
+
+  <section class="panel" id="sec-cut">
+    <h2>피처와 서빙 컷 <span class="no">후보의 피처로 자르는 컷과 가중합 점수</span></h2>
+    <p class="sec-desc"><b>이 랩은 새벽 배치가 문서를 색인할 때 피처를 문서 안에 함께 넣어 두므로 검색 결과로 받은 후보에 피처가 이미 붙어 있어 외부 저장소를 따로 부르지 않습니다.</b> 여기서 피처는 후보를 자르고 순서를 매길 때 후보마다 필요한 등록 그룹 수, 요청 수 같은 값입니다.</p>
+    <p class="sec-desc">서빙 컷은 등록 그룹 수(group_cnt)가 컷 값 이상이면서 상태(status)가 active인 후보만 남기는 규칙이며 상태 값으로는 active와 paused 두 가지가 있습니다. active만 체크를 끄면 상태는 보지 않고 컷 값 하나로만 후보를 자릅니다. 컷 막대가 처음 가리키는 11은 API 설정에 정해 둔 기본값입니다.</p>
+    <p class="sec-desc">컷 값은 요청할 때마다 함께 넘기는 서빙 인자라서 컷 막대를 옮긴 뒤 다시 자르기를 누르면 재색인 없이 그 자리에서 새 기준으로 후보를 자릅니다. 반대로 색인할 때 미리 잘라서 넣었다면 기준을 바꿀 때마다 새벽 배치를 다시 실행해야 합니다.</p>
+    <ol class="howto">
+      <li><b>다시 자르기</b> 컷 막대와 active만 체크를 바꾼 다음 이 버튼을 누르면 같은 질의의 기록해 둔 후보 목록으로 순위 합치기와 컷, 가중합을 다시 계산합니다. <span class="see">위 상자의 서빙 컷 건수와 점수 건수, 아래 표가 새 기준에 맞게 바뀌고 컷을 11에서 3으로 내리면 컷을 통과하는 후보가 늘어납니다.</span></li>
+    </ol>
+    <div class="cut-ctl"><label>group_cnt 컷 <input type="range" id="rt-cut" min="0" max="50" value="11"> <output id="rt-cut-v">11</output></label><label><input type="checkbox" id="rt-active" checked> active만</label><button class="btn" id="rt-recut">다시 자르기</button></div>
+    <div id="rt-stages"></div>
+    <p class="hint"><b>표 읽는 법</b> 단계별 표에는 단계마다 들어온 수와 나간 수, 걸린 ms가 나옵니다. bm25 줄의 들어온 수는 질의 토큰과 일치한 문서 수이고 encode 줄의 나간 수 384는 질의 하나가 384차원 벡터로 바뀌었다는 뜻입니다. knn 줄의 num_candidates 100은 kNN이 샤드마다 살펴본 후보 수이며 여기서 샤드(shard)는 인덱스를 나눈 조각을 말합니다. 표 제목에 있는 전체 ms는 API가 후보군 추출 한 번에 걸린 시간을 측정한 값입니다.</p>
+    <p class="hint">이 페이지에서 단계별 ms와 전체 ms는 원본 랩에서 컷 11로 한 번 기록한 값이라 컷 막대를 옮겨도 그대로이며, 들어온 수와 나간 수만 새 기준으로 다시 계산됩니다.</p>
+    <div id="rt-final"></div>
+    <p class="hint"><b>표 읽는 법</b> 최종 표는 점수가 높은 10건을 보여 주며 점수 칸의 값은 오른쪽 6칸(rrf, req, group, bid, cf, bm25)에 아래 설명에 나온 가중치를 곱한 뒤 더해서 얻습니다. BM25 순위나 kNN 순위가 「-」로 나오는 문서는 그 경로가 뽑지 않은 문서입니다.</p>
+    <div id="rt-cands"></div>
+    <p class="hint"><b>표 읽는 법</b> 컷을 통과한 후보 표에는 문서에 미리 넣어 둔 피처의 원래 값이 앞 20건까지 나옵니다. 컷에서 빠진 후보 표는 빠진 문서가 있을 때만 나타나며 이 표에서는 group_cnt 칸이 컷 값보다 작거나 status 칸이 active가 아니라는 점을 확인할 수 있습니다.</p>
+    <details class="more"><summary>ES에 보낸 DSL 2개</summary><p class="hint">DSL(Query DSL)은 Elasticsearch에 보내는 JSON 형식의 질의이며 아래 DSL에서는 bm25 키에 든 것이 BM25 질의, knn 키에 든 것이 kNN 질의입니다. kNN 질의에 든 벡터는 숫자 앞 4개만 보여 주고 나머지는 「... 모두 384개」로 줄여서 적습니다.</p><pre class="cs-out" id="rt-dsl"></pre></details>
+    <details class="more why" open><summary>설명 — 가중합의 항 6개</summary><div><ul>
+      <li>rrf는 RRF 점수, 즉 두 목록에서 받은 1/(60+순위)의 합을 0 ~ 1 사이로 맞춘 값이며 두 경로에서 모두 1등인 문서는 1이 됩니다.</li>
+      <li>req, group, bid는 각각 요청 수, 등록 그룹 수, 중앙 입찰가에 log를 적용해 0 ~ 1로 맞춘 값으로, log를 쓰면 값이 아주 큰 문서가 섞여 있어도 작은 값들 사이의 차이가 묻히지 않습니다.</li>
+      <li>cf는 클릭 지수를 3으로 나눈 값이며 클릭 지수가 0.2에서 3 사이에 있으므로 3으로 나누면 1을 넘지 않습니다. bm25는 BM25 점수를 그 질의에서 가장 높은 BM25 점수로 나눈 값인데, BM25 점수는 질의마다 단위가 다르기 때문에 이렇게 가장 높은 점수로 나눠서 씁니다.</li>
+      <li>항마다 곱하는 가중치는 rrf 1.0, bm25 0.5, req 0.3, group 0.3, bid 0.2, cf 0.2입니다. 실제 시스템에서는 이 가중합 대신 학습한 랭킹 모델이 들어가 후보마다 예측 클릭률(pCTR)을 계산하며, 파이프라인 랩에서는 모델 서버가 그 역할을 맡습니다.</li>
+    </ul></div></details>
+  </section>
+
+  <section class="panel" id="sec-latency">
+    <h2>ES 질의의 응답 시간 분석 <span class="no">CPU 시간과 대기 시간</span></h2>
+    <p class="sec-desc"><b>후보군 추출이 느릴 때 어디를 줄여야 할지 알려면 응답 시간이 어느 단계에서 생기는지부터 나눠서 봐야 합니다.</b> 후보군 추출 한 번의 응답 시간은 「응답 시간 = 큐에서 기다린 시간 + CPU 시간 + 순차 호출로 기다린 I/O 시간의 합」이라는 식 그대로 나뉩니다. 여기서 큐에서 기다린 시간은 처리 차례를 기다리며 대기열(큐)에 머문 시간이고 CPU 시간은 계산에 쓴 시간입니다. 순차 호출로 기다린 I/O 시간은 다른 서버를 하나씩 차례로 부르면서 응답을 기다린 시간을 말합니다.</p>
+    <p class="sec-desc">질의를 벡터로 바꾸는 인코딩 단계에서는 API의 CPU가 e5 모델(이 랩의 임베딩 모델 e5-small)을 계산하느라 시간을 씁니다. 반면 BM25와 kNN은 API가 ES에 질의를 보내고 답을 받는 왕복이고 그동안 API는 답을 기다리기만 하므로 이 시간은 I/O 대기로 셉니다. ES는 자기 안에서 쓴 시간(ms)을 응답의 took 값으로 적어 주므로 API가 측정한 왕복 시간에서 took을 빼면 API와 ES 사이의 네트워크 시간과 JSON을 만들고 푸는 시간이 남습니다.</p>
+    <p class="sec-desc">ES 안에서도 요청을 받은 코디네이터 노드가 질의 하나를 모든 샤드로 나눠 보내고 가장 늦은 샤드의 답까지 기다린 뒤 결과를 합칩니다. 한 요청을 이처럼 여러 곳에 나눠 보낸 다음 모든 답이 올 때까지 기다리는 방식을 팬아웃(fan-out)이라고 합니다. 팬아웃은 모든 답이 와야 끝나므로 샤드가 많을수록 그중 한 곳이 늦을 가능성이 커져서 꼬리 지연이 길어집니다(실험 페이지의 10번). 여기서 꼬리 지연(tail latency)은 대부분의 요청보다 훨씬 느린 일부 요청의 응답 시간을 말합니다. 같은 식을 파이프라인 랩의 <a href="lab-pipeline-latency.html">응답 지연 분석</a> 페이지에서는 더 자세히 측정합니다.</p>
+    <ol class="howto">
+      <li><b>20번 측정해서 쪼개기</b> 원본 랩에서는 예시 질의 가운데 정확 제목 질의와 넓은 범주 질의를 차례로 넣어 하이브리드 검색, 즉 BM25와 kNN을 함께 쓰고 그 결과를 RRF로 합치는 검색을 20번 보냅니다. 이어서 정확 제목 질의로 후보군 추출을 10번 보내 RRF, 컷, 점수에 걸린 시간을 모읍니다. 끝으로 질의가 샤드마다 어디에 시간을 썼는지 알려 주는 profile 옵션을 켜고 첫 질의를 BM25 질의로 한 번 더 보냅니다. <span class="see">측정하는 동안 버튼 옆에 진행 횟수가 나오고 측정이 끝나면 아래에 표 2개가 나타납니다.</span></li>
+    </ol>
+    <div class="ctl"><button class="btn" id="rt-lat-go">20번 측정해서 쪼개기</button><span class="k" id="rt-lat-msg"></span></div>
+    <div id="rt-lat-out"></div>
+    <p class="hint"><b>표 읽는 법</b> 첫 표에서는 한 줄이 단계 하나이고 실행 위치 칸에 그 시간을 쓴 곳(API의 CPU, ES 노드, 네트워크와 JSON)이 적힙니다. p50 칸에는 측정값의 가운데 값이 나옵니다. p99 칸은 백분위로 구하는 값이지만 측정 횟수가 20번(RRF, 컷, 점수 줄은 10번)뿐이라서 그 줄의 측정값 가운데 가장 느린 값과 같게 나옵니다. BM25와 kNN은 ES 안의 시간(took)과 왕복 시간에서 took을 뺀 나머지로 나눠 각각 두 줄을 차지합니다. 마지막 줄은 원본 랩의 브라우저에서 측정한 검색 한 번 전체의 시간이므로 브라우저와 API 사이의 왕복까지 포함됩니다.</p>
+    <p class="hint"><b>표 읽는 법</b> 둘째 표는 첫 질의 하나를 profile로 보낸 결과를 샤드 하나에 한 줄씩 보여 줍니다. query 단계는 그 샤드에서 일치하는 문서를 찾아 점수를 매기는 데 쓴 시간이고 fetch 단계는 그렇게 고른 문서의 내용을 가져오는 데 쓴 시간입니다. 1 ms보다 짧은 값은 µs 단위로 표시됩니다.</p>
+    <details class="more why" open><summary>설명 — took과 왕복이 다른 이유</summary><div><ul>
+      <li>took은 ES의 코디네이터 노드가 요청을 받은 때부터 모든 샤드의 결과를 다 모을 때까지 걸린 시간을 말합니다. 여기에는 샤드마다 질의를 처리한 시간(query 단계)과 문서를 가져온 시간(fetch 단계)이 들어가고, ES 노드가 검색 요청을 처리하려고 정해 둔 스레드들인 검색 스레드 풀에서 차례를 기다린 시간도 함께 들어갑니다.</li>
+      <li>API가 측정한 왕복 시간에는 took 외에도 API와 ES 사이의 네트워크 시간과 요청 JSON을 만들고 응답 JSON을 푸는 시간이 더해집니다. kNN 요청은 질의 벡터의 숫자 384개를 담고 있어서 BM25 요청보다 큽니다.</li>
+      <li>코디네이터 노드가 가장 늦은 샤드의 답까지 기다리기 때문에 took의 대부분은 샤드 표에서 가장 긴 줄이 정합니다. 질의 하나가 샤드 10곳으로 나뉘어 가면 그 10곳 가운데 가장 늦은 곳의 답이 올 때까지 기다리게 되며, 이는 파이프라인 랩 응답 지연 분석 페이지의 「순차 호출과 병렬 호출」 절에서 설명하는 팬아웃의 꼬리와 같은 식입니다.</li>
+    </ul></div></details>
+  </section>
+
+<nav class="pn-nav" aria-label="이전 다음"><a href="lab-search-swap.html">← 이전: 색인 교체</a><a href="lab-search-experiments.html">다음: 실험 →</a></nav>
+  <p class="source">이 랩은 컨테이너 sl-es1, sl-es2(Elasticsearch 9 + nori), sl-indexer, sl-api(FastAPI)로 실행됩니다. 원본 랩에서는 sl-es1이 9210, sl-es2가 9211, sl-api가 8400 포트로 열립니다.</p>
+  </main>
+
+  <footer>
+    <div class="footer-content">
+      <p class="footer-text">&copy; 2026 Ad Tech Blog. 한국어로 읽는 애드테크 기술 블로그.</p>
+    </div>
+  </footer>
+
+  <script src="js/main.js"></script>
+  <script src="js/lab-rec-search.js"></script>
+  <script src="js/lab-rec-search-b.js"></script>
+  <script src="js/lab-sim-search.js"></script>
+  <script src="js/lab-backend.js"></script>
+  <script src="js/lab-guide-data.js"></script>
+  <script src="js/lab-shell.js"></script>
+  <script src="js/lab-search-ui.js"></script>
+</body>
+
+</html>

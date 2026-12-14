@@ -1,0 +1,141 @@
+<!DOCTYPE html>
+<html lang="ko" data-theme="light" data-lab="targeting" data-lab-page="predict">
+
+<head><script>(function(){try{var d=document.documentElement,t=localStorage.getItem('theme')||'light';d.setAttribute('data-theme',t);}catch(e){}if(location.search.indexOf('embed=1')>-1)document.documentElement.classList.add('is-embed');})();</script>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>pCTR과 pCVR — 타겟팅과 예측 — Ad Tech Blog</title>
+  <meta name="description" content="후보마다 클릭할 확률(pCTR)과 클릭한 뒤 구매할 확률(pCVR)을 예측해 입찰가와 곱해 점수를 만들므로, 예측이 틀리면 순위와 과금이 함께 틀어지는 과정을 정리했습니다.">
+  <link rel="icon" type="image/svg+xml" href="favicon.svg">
+  <link rel="stylesheet" href="css/style.css">
+  <link rel="stylesheet" href="css/lab-shell.css">
+  <link rel="stylesheet" href="css/lab-targeting.css">
+</head>
+
+<body>
+  <header>
+    <nav>
+      <a href="index.html" class="logo">AdTech Blog</a>
+      <div class="nav-content">
+        <div class="nav-actions">
+          <a href="posts-browse.html" class="btn-demo">Posts</a>
+          <a href="topics.html" class="btn-demo">주제별</a>
+          <a href="ecosystem.html" class="btn-demo">Ecosystem</a>
+          <a href="demos.html" class="btn-demo">데모</a>
+          <a href="ml-track.html" class="btn-demo btn-ml">▸ ML 트랙</a>
+          <a href="labs.html" class="btn-demo btn-ml btn-demo-active">▸ 랩</a>
+          <button id="theme-toggle" class="theme-toggle" aria-label="테마 선택"></button>
+        </div>
+      </div>
+    </nav>
+  </header>
+  <div id="lab-strip"></div>
+
+  <main class="lab-doc wrap plain">
+
+  <section class="panel hero" id="sec-top">
+    <h1>후보 3개가 pCTR과 pCVR로 점수 7,200, 8,000, 6,000을 받기까지</h1>
+    <p class="say lead"><b>후보풀이 꺼낸 후보 3개는 클릭할 확률인 pCTR(predicted Click-Through Rate, 예측 클릭률)을 받고, 목표가 구매인 캠페인은 클릭한 뒤 구매할 확률인 pCVR(predicted Conversion Rate, 예측 전환율)도 받으며, 이 확률에 입찰가를 곱해 점수(eCPM, 1,000번 보일 때 기대되는 금액)가 정해지므로 예측이 틀리면 순위와 과금이 함께 틀어집니다.</b> 서연 씨 러닝화는 7,200, 여행사는 8,000, 카페는 6,000을 받습니다. 학습해 둔 모델과 피처 스토어(모델이 읽는 재료인 피처를 모아 둔 저장소)에 올려 둔 피처는 요청 전에 준비해 둔 것이고, 피처를 읽어 pCTR과 pCVR을 계산하는 일은 요청이 들어온 뒤 후보마다 실행됩니다. 광고가 기대보다 덜 나갈 때 후보에 오르지 못한 문제는 앞 페이지의 후보풀에서 보고, 점수에서 진 문제는 이 페이지와 다음 페이지의 경매에서 봅니다.</p>
+    <p class="goal"><b>학습 목표</b> 이 페이지를 읽은 뒤에는 후보 3개의 점수 7,200, 8,000, 6,000이 어떤 식으로 나오는지와, pCTR이 가장 높은 카페가 왜 3등인지, 순서가 맞아도 확률의 크기가 틀리면 왜 입찰가가 틀어지는지를 화면 없이 말할 수 있게 됩니다.</p>
+  </section>
+
+  <section class="panel" id="sec-keys">
+    <h2>이 페이지에서 쓰는 예시 번호와 사람</h2>
+    <p class="sec-desc"><b>이 페이지의 후보 3개는 회원 A의 요청 하나에서 후보풀이 꺼낸 캠페인입니다.</b> 번호와 이름은 랩 전체가 같은 값을 씁니다.</p>
+    <div class="tw"><table class="key"><thead><tr><th>번호 또는 이름</th><th>무엇인가</th><th>값</th></tr></thead><tbody>
+      <tr><td>회원 A</td><td>로그인한 회원</td><td>32세 여성, 서울. 프로필에 세그먼트 317(러닝), 402(여행), 905(카페)</td></tr><tr><td>서연 씨 러닝화</td><td>운동화 브랜드의 마케터 서연 씨가 만든 러닝화 캠페인</td><td>조건 317. 전환 하나에 20,000원</td></tr><tr><td>여행사</td><td>여행사의 캠페인</td><td>조건 402. 전환 하나에 50,000원</td></tr><tr><td>카페</td><td>카페의 캠페인</td><td>조건 없음. 클릭 하나에 300원</td></tr>
+    </tbody></table></div>
+  </section>
+
+  <section class="panel" id="sec-flow">
+    <h2>후보 하나가 점수를 받는 순서</h2>
+    <p class="sec-desc"><b>후보마다 회원, 광고, 문맥의 피처를 읽어 모델에 넣으면 pCTR과 pCVR이 나오고, 이 확률에 입찰가를 곱한 것이 점수이므로 점수는 요청이 들어온 뒤 후보 한 개마다 한 번씩 계산됩니다.</b> 피처(feature)는 나이, 관심사, 어제 본 것, 지금 시각, 요청이 온 지면(광고가 나가는 화면의 자리)처럼 모델이 확률을 계산할 때 읽는 재료입니다. 피처 스토어는 모델을 학습할 때와 광고를 고를 때 같은 정의와 같은 값의 피처를 읽게 해 주는 저장소입니다. 모델과 피처를 요청 전에 준비해 두므로 요청 안에서는 피처를 읽어 확률을 계산하는 일만 남습니다.</p>
+    <div class="fig"><svg viewBox="0 0 900 274" xmlns="http://www.w3.org/2000/svg" role="group" aria-label="후보 3개가 피처를 읽고 모델에 들어가 pCTR과 pCVR을 받고 점수가 되는 5단계 흐름과, 요청 전에 준비해 둔 피처 스토어와 학습한 모델이 2단계와 3단계로 이어지는 모습"><defs><marker id="pd-ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="var(--ink2)"/></marker></defs><rect class="bx a" x="10" y="14" width="148" height="128"/><text class="t m" x="84" y="38" text-anchor="middle">STEP 1</text><text class="t" x="84" y="66" text-anchor="middle">후보 3개</text><text class="t s" x="84" y="92" text-anchor="middle">후보풀이 꺼낸</text><text class="t s" x="84" y="110" text-anchor="middle">서연 씨 러닝화,</text><text class="t s" x="84" y="128" text-anchor="middle">여행사, 카페</text><path class="ln" d="M158,78 L191,78" marker-end="url(#pd-ah)"/><rect class="bx a" x="193" y="14" width="148" height="128"/><text class="t m" x="267" y="38" text-anchor="middle">STEP 2</text><text class="t" x="267" y="66" text-anchor="middle">피처 읽기</text><text class="t s" x="267" y="92" text-anchor="middle">회원, 광고 피처는</text><text class="t s" x="267" y="110" text-anchor="middle">저장소에서 읽고</text><text class="t s" x="267" y="128" text-anchor="middle">문맥은 즉시 계산</text><path class="ln" d="M341,78 L374,78" marker-end="url(#pd-ah)"/><rect class="bx a" x="376" y="14" width="148" height="128"/><text class="t m" x="450" y="38" text-anchor="middle">STEP 3</text><text class="t" x="450" y="66" text-anchor="middle">모델 계산</text><text class="t s" x="450" y="92" text-anchor="middle">후보마다 피처를</text><text class="t s" x="450" y="110" text-anchor="middle">모델에 넣어</text><text class="t s" x="450" y="128" text-anchor="middle">확률을 계산</text><path class="ln" d="M524,78 L557,78" marker-end="url(#pd-ah)"/><rect class="bx a" x="559" y="14" width="148" height="128"/><text class="t m" x="633" y="38" text-anchor="middle">STEP 4</text><text class="t" x="633" y="66" text-anchor="middle">pCTR, pCVR</text><text class="t s" x="633" y="92" text-anchor="middle">누를 확률과</text><text class="t s" x="633" y="110" text-anchor="middle">누른 뒤 살</text><text class="t s" x="633" y="128" text-anchor="middle">확률</text><path class="ln" d="M707,78 L740,78" marker-end="url(#pd-ah)"/><rect class="bx a" x="742" y="14" width="148" height="128"/><text class="t m" x="816" y="38" text-anchor="middle">STEP 5</text><text class="t" x="816" y="66" text-anchor="middle">점수</text><text class="t s" x="816" y="92" text-anchor="middle">확률에 입찰가를</text><text class="t s" x="816" y="110" text-anchor="middle">곱해 후보마다</text><text class="t s" x="816" y="128" text-anchor="middle">점수 하나</text><path class="ln d" d="M267,142 L267,180"/><rect class="bx" x="193" y="180" width="148" height="80"/><text class="t m" x="267" y="202" text-anchor="middle">요청 전</text><text class="t" x="267" y="226" text-anchor="middle">피처 스토어</text><text class="t s" x="267" y="246" text-anchor="middle">올려 둔 피처</text><path class="ln d" d="M450,142 L450,180"/><rect class="bx" x="376" y="180" width="148" height="80"/><text class="t m" x="450" y="202" text-anchor="middle">요청 전</text><text class="t" x="450" y="226" text-anchor="middle">학습한 모델</text><text class="t s" x="450" y="246" text-anchor="middle">미리 학습해 둠</text></svg></div>
+    <p class="cap">아래 줄의 상자 2개는 요청 전에 준비해 둔 것이고, 위 줄의 상자 5개는 요청이 들어온 뒤 후보마다 실행되는 단계입니다. 문맥 피처(지금 시각, 요청이 온 지면)는 요청이 온 시점의 값이라 저장소에 미리 올려 둘 수 없고 그 자리에서 계산합니다.</p>
+  </section>
+
+  <section class="panel" id="sec-score">
+    <h2>점수가 계산되는 식</h2>
+    <p class="sec-desc"><b>자동입찰 캠페인은 목표 전환 단가에 pCVR을 곱해 클릭당 입찰가를 만들고, 수동 입찰 캠페인은 광고주가 적어 둔 클릭당 입찰가를 그대로 쓰며, 어느 쪽이든 점수는 pCTR에 클릭당 입찰가와 1,000을 곱한 값입니다.</b> 자동입찰은 목표를 정해 두면 서버가 입찰가를 요청마다 계산해 주는 방식이고, 수동 입찰은 광고주가 클릭당 값을 직접 정해 적는 방식입니다. 자동입찰은 순위를 매기기 전에 입찰가를 정해야 하므로 점수 계산 앞에 옵니다.</p>
+    <p class="sec-desc">클릭당 입찰가 = 목표 전환 단가 × pCVR (자동입찰만) &nbsp;/&nbsp; 점수 = pCTR × 클릭당 입찰가 × 1,000</p>
+    <div class="tw"><table class="read"><thead><tr><th>캠페인</th><th>입찰 방식</th><th>pCTR</th><th>pCVR</th><th>클릭당 입찰가</th><th>점수</th><th>순위</th></tr></thead><tbody>
+      <tr><td>서연 씨 러닝화</td><td>자동입찰. 전환 하나에 20,000원</td><td class="num">1.2%</td><td class="num">3.0%</td><td class="num">600원</td><td class="num">7,200</td><td class="num">2</td></tr><tr><td>여행사</td><td>자동입찰. 전환 하나에 50,000원</td><td class="num">0.8%</td><td class="num">2.0%</td><td class="num">1,000원</td><td class="num">8,000</td><td class="num">1</td></tr><tr><td>카페</td><td>수동 입찰. 클릭 하나에 300원</td><td class="num">2.0%</td><td class="num">쓰지 않음</td><td class="num">300원</td><td class="num">6,000</td><td class="num">3</td></tr>
+    </tbody></table></div>
+    <p class="cap">서연 씨 러닝화는 3.0% × 20,000원이 600원이고 1.2% × 600원 × 1,000이 7,200입니다. 여행사는 2.0% × 50,000원이 1,000원이고 0.8% × 1,000원 × 1,000이 8,000이며, 카페는 pCVR 없이 2.0% × 300원 × 1,000이 6,000입니다. pCTR, pCVR, 목표 전환 단가는 연결하는 글이 설명을 위해 정한 값입니다.</p>
+    <p class="sec-desc"><b>1등은 여행사이고, 누를 확률이 가장 높은 카페는 3등입니다.</b> 점수는 누를 확률이 아니라 이 광고를 1,000번 보이면 플랫폼이 받을 것으로 기대하는 돈이기 때문입니다. 카페는 클릭이 잘 나오지만 클릭 하나의 값이 300원이라 기대하는 돈이 가장 적고, 여행사는 클릭이 덜 나와도 구매 한 건의 값이 커서 클릭당 입찰가가 1,000원까지 올라갑니다.</p>
+  </section>
+
+  <section class="panel" id="sec-pcvr">
+    <h2>pCTR과 pCVR을 함께 예측하는 이유</h2>
+    <p class="sec-desc"><b>pCVR은 클릭이 있었던 노출만으로 배우면 요청에 답할 때 만나는 후보와 맞지 않아서, pCTR과 pCVR을 한 모델에서 모든 노출을 보며 함께 배우는 방식이 쓰입니다.</b> 경매에 들어오는 후보는 아직 클릭되기 전이라 모델은 클릭했을지 안 했을지 모르는 모든 사람에게 답해야 하는데, 클릭 데이터로만 배운 pCVR은 이미 관심을 보인 일부 사람에게서 배운 값이기 때문입니다. 이 편향을 샘플 선택 편향(Sample Selection Bias, SSB)이라고 부릅니다.</p>
+    <p class="sec-desc">연결하는 글이 소개하는 ESMM(Entire Space Multi-Task Model)은 pCTR을 맞히는 부분과 pCVR을 맞히는 부분이 모든 노출을 입력으로 받고, pCTR과 pCVR 출력을 곱한 노출당 전환 확률을 실제 전환 여부로 직접 배웁니다. 그러면 pCVR 부분도 클릭이 없었던 노출에 대해 의미 있는 값을 내도록 맞춰집니다.</p>
+  </section>
+
+  <section class="panel" id="sec-calib">
+    <h2>확률의 크기가 틀릴 때 생기는 일</h2>
+    <p class="sec-desc"><b>광고에서는 확률의 순서뿐 아니라 크기가 입찰가와 점수에 그대로 곱해지므로, 순서가 맞아도 크기가 틀리면 입찰가와 광고주의 전환당 비용이 함께 틀어지고, 이 크기를 실제 비율에 맞추는 일이 보정(calibration)입니다.</b> AUC(클릭한 노출의 예측값이 클릭하지 않은 노출의 예측값보다 높은지, 순서만 보는 지표)가 높은 모델도 확률의 크기는 틀릴 수 있습니다. 모델 평가에서는 순서를 맞히는 능력과 크기를 맞히는 능력을 따로 봐야 합니다.</p>
+    <div class="tw"><table class="read"><thead><tr><th>항목</th><th>예측이 맞을 때</th><th>실제 CTR 1%를 3%로 예측할 때</th></tr></thead><tbody>
+      <tr><td>CTR</td><td>1%</td><td>3%</td></tr><tr><td>계산되는 가치와 입찰가</td><td>1배</td><td>3배</td></tr><tr><td>실제로 나오는 전환</td><td>기대한 만큼</td><td>기대의 1/3</td></tr><tr><td>광고주의 전환당 비용</td><td>1배</td><td>3배</td></tr>
+    </tbody></table></div>
+    <p class="cap">과대 예측의 예입니다. 예측대로 입찰하면 경매에서 자주 이기지만 실제 CTR은 1%라서 전환이 기대의 1/3에 그칩니다. 다른 광고도 모두 3배로 예측했다면 순서는 그대로라 AUC는 변하지 않고 입찰가만 3배가 됩니다.</p>
+    <p class="sec-desc">경매가 실제로 쓰는 것은 한 요청 안의 순서와 확률의 크기이고, 이 랩의 요청에서도 후보 3개의 순서와 점수에 들어간 확률의 크기가 모두 쓰입니다. 확률이 pCTR과 pCVR 2개이므로 보정도 각각 따로 해야 합니다.</p>
+  </section>
+
+  <section class="panel" id="sec-other">
+    <h2>다른 랩에서 이어 보기</h2>
+    <p class="sec-desc"><b>요청 전에 준비해 두는 모델을 학습하고 서버에 올리는 과정은 파이프라인 랩에서 직접 따라갈 수 있으며, 그 랩의 모델은 추천용입니다.</b></p>
+    <ul class="toc-l">
+      <li><a href="lab-pipeline-training.html">모델 학습과 배포</a> — 파이프라인 랩의 페이지입니다. 모델을 학습해 저장하고 모델 서버에 올리는 과정을 따라갑니다. 그 랩의 모델은 추천용이라 맞히는 값이 이 페이지의 광고 클릭, 구매 확률과 다릅니다.</li>
+    </ul>
+  </section>
+
+  <section class="panel" id="sec-confuse">
+    <h2>여기서 자주 헷갈리는 것</h2>
+    <ul class="toc-l">
+      <li><b>AUC가 높다고 확률이 정확한 것은 아닙니다.</b> 예측을 전부 절반으로 줄여도 순서는 그대로여서 AUC는 바뀌지 않습니다. 순위 지표만 보고 배포를 승인하면 입찰가가 틀어진 모델을 못 잡습니다.</li>
+      <li><b>pCTR이 가장 높은 캠페인이 1등은 아닙니다.</b> 카페의 pCTR은 2.0%로 가장 높지만 클릭 하나의 값이 300원이라 점수 6,000으로 3등이고, 1등은 pCTR이 0.8%인 여행사입니다. 순위는 pCTR과 클릭당 입찰가를 곱한 점수로 정해집니다.</li>
+      <li><b>점수에 pCVR이 늘 들어가는 것은 아닙니다.</b> 목표가 구매인 자동입찰 캠페인은 pCVR로 클릭당 입찰가를 만들지만, 카페는 클릭 하나에 300원으로 입찰가가 이미 정해져 있어 pCVR 없이 pCTR과 입찰가만으로 점수가 나옵니다.</li>
+    </ul>
+  </section>
+
+  <section class="panel" id="sec-demo">
+    <h2>보정이 어긋나면 입찰이 얼마나 틀어지는지 보는 데모</h2>
+    <p class="sec-desc"><b>데모에서 슬라이더 2개(보정 기울기, 보정 편향)와 프리셋 단추 4개(완벽, 과신, 과소, 양성 편향)로 모델이 낸 확률과 실제 비율이 어긋난 정도를 바꾸면, 신뢰도 곡선과 입찰 왜곡 그래프의 모양이 함께 바뀝니다.</b> 신뢰도 곡선은 가로가 모델이 낸 확률이고 세로가 그 확률에서 실제로 일어난 빈도라서, 대각선에 붙을수록 잘 맞는 모델입니다. 이 페이지의 과대 예측 표와 방향이 같은 것은 양성 편향 프리셋으로, 모든 구간에서 입찰이 적정선보다 높아집니다. 데모는 입찰을 확률에 고정된 가치 하나를 곱한 값으로 계산하므로 이 페이지의 점수 표와는 숫자가 다릅니다.</p>
+    <iframe class="demo-embed emb-frame" src="demo-calibration.html?embed=1" height="1200" loading="lazy" title="보정이 어긋나면 입찰이 얼마나 틀어지는지 보는 데모"></iframe>
+    <p class="emb-open"><a href="demo-calibration.html" target="_blank" rel="noopener">전체로 열기</a></p>
+  </section>
+
+  <section class="panel" id="sec-next">
+    <h2>연결하는 글과 데모</h2>
+    <p class="sec-desc"><b>pCTR과 pCVR을 예측하는 일은 글 6편이 나눠 다루고, 점수의 식과 이 랩의 점수 표는 앞뒤 단계를 이어 주는 글 2편에서 왔습니다.</b></p>
+    <ul class="toc-l">
+      <li><a href="post.html?id=pctr-prediction">pCTR: ‘이 사람이 누를까?’를 맞히는 확률, 그리고 그게 왜 돈이 되나</a> — 누를 확률이 입찰가와 광고 순위를 어떻게 좌우하는지와, 순서만 맞고 크기가 틀려도 AUC에는 드러나지 않는 문제를 숫자로 봅니다.</li>
+      <li><a href="post.html?id=pcvr-modeling">pCVR: ‘누른 다음 살까?’를 맞히는 확률, 그런데 정답지부터 흔들린다</a> — 같은 전환이 여러 번 잡히는 문제, 늦게 오는 전환, 클릭한 것만 배우는 편향을 다룹니다.</li>
+      <li><a href="post.html?id=multi-task-learning">Multi-Task Learning: pCTR과 pCVR을 같이 배우면 왜 더 좋은가</a> — pCTR과 pCVR을 한 모델에서 함께 배우는 ESMM과 표현을 나눠 쓰는 구조를 비교합니다.</li>
+      <li><a href="post.html?id=calibration">Calibration(확률 보정): AUC가 높아도 돈을 잃는 이유</a> — 확률의 크기가 틀렸을 때 입찰과 광고주 비용이 틀어지는 과정과 보정하는 방법을 다룹니다.</li>
+      <li><a href="post.html?id=offline-metrics-gauc">GAUC 와 오프라인 지표: AUC 가 올라도 매출이 그대로인 이유</a> — 배포 전에 보는 지표가 각각 무엇에 반응하는지 나눠 봅니다.</li>
+      <li><a href="post.html?id=feature-store-serving">Feature Store: 학습과 서빙이 다른 피처를 쓰면 모델이 조용히 틀린다</a> — 피처가 어디서 만들어져 어디에 저장되고 요청 때 어떻게 꺼내지는지 봅니다.</li>
+      <li><a href="post.html?id=ecpm-ranking">eCPM과 광고 랭킹: 서로 다른 시장에서 1등을 결정하는 기준</a> — 점수(eCPM)의 식과 과금 방식이 다른 캠페인을 같은 기준으로 비교하는 법을 다룹니다.</li>
+      <li><a href="post.html?id=candidate-pool-questions">후보풀 여덟 질문: 풀은 광고, 번호는 사람, 꺼내기는 맞춰 보기</a> — 이 페이지의 점수 표가 나온 글이며, 꺼낸 뒤 예측과 입찰가와 랭킹으로 이어지는 순서를 회원 A의 요청으로 따라갑니다.</li>
+      <li><a href="demo-calibration.html">Calibration Explorer</a> — 위에 끼워 둔 보정 데모입니다.</li>
+      <li><a href="demo-pctr-impact.html">pCTR Model Quality Impact</a> — pCTR 예측 오차가 입찰가, 낙찰률, 수익에 어떻게 이어지는지 슬라이더로 계산해 보는 데모입니다.</li>
+    </ul>
+  </section>
+
+<nav class="pn-nav" aria-label="이전 다음"><a href="lab-targeting-pool.html">← 이전: 후보풀</a><span class="pn-end"><a href="lab-targeting-auction.html">다음: 경매 →</a></span></nav>
+  </main>
+
+
+
+  <footer>
+    <div class="footer-content">
+      <p class="footer-text">&copy; 2026 Ad Tech Blog. 한국어로 읽는 애드테크 기술 블로그.</p>
+    </div>
+  </footer>
+
+  <script src="js/main.js"></script>
+  <script src="js/lab-guide-data.js"></script>
+  <script src="js/lab-shell.js"></script>
+</body>
+
+</html>

@@ -57,8 +57,12 @@ jobs:
         run: node scripts/test-lab-sim-pipeline.js
       - name: 랩 백엔드 시험
         run: node scripts/test-lab-backend.js
+      - name: 랩 검색 엔진 시험 (순수 함수, 경로, 장면, 저장. 기록 파일이 있으면 후보군 대조)
+        run: node scripts/test-lab-sim-search.js
       - name: 랩 기록 파일 (모양, 기록 순서표의 항목과 이름 16개, 기록한 기계의 흔적)
         run: node scripts/test-lab-rec.js
+      - name: 랩 검색 기록 파일 (모양, 장면, 후보군 다시 계산, 기록한 기계의 흔적)
+        run: node scripts/test-lab-rec-search.js
       - name: 랩 길잡이 데이터와 회차 띠 계산 시험
         run: node scripts/test-lab-shell.js
       - name: 랩 페이지 구조

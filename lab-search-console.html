@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="ko" data-theme="light" data-lab="search" data-lab-page="console">
+
+<head><script>(function(){try{var d=document.documentElement,t=localStorage.getItem('theme')||'light';d.setAttribute('data-theme',t);}catch(e){}if(location.search.indexOf('embed=1')>-1)document.documentElement.classList.add('is-embed');})();</script>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>질의 콘솔 — 검색 랩 — Ad Tech Blog</title>
+  <meta name="description" content="Kibana의 Dev Tools처럼 메서드, 경로, 본문으로 적은 요청과 Elasticsearch가 돌려준 응답 원문을 예시 요청 12개로 봅니다.">
+  <link rel="icon" type="image/svg+xml" href="favicon.svg">
+  <link rel="stylesheet" href="css/style.css">
+  <link rel="stylesheet" href="css/lab-shell.css">
+  <link rel="stylesheet" href="css/lab-search.css">
+<style>
+/* 블로그 판: 원본 차례 줄 안에 있던 「설명 모두 접기」 단추를 본문 맨 위 오른쪽에 둔다 */
+.lab-doc .why-bar{justify-content:flex-end;margin:0 0 10px}
+</style>
+</head>
+
+<body>
+  <header>
+    <nav>
+      <a href="index.html" class="logo">AdTech Blog</a>
+      <div class="nav-content">
+        <div class="nav-actions">
+          <a href="posts-browse.html" class="btn-demo">Posts</a>
+          <a href="topics.html" class="btn-demo">주제별</a>
+          <a href="ecosystem.html" class="btn-demo">Ecosystem</a>
+          <a href="demos.html" class="btn-demo">데모</a>
+          <a href="ml-track.html" class="btn-demo btn-ml">▸ ML 트랙</a>
+          <a href="labs.html" class="btn-demo btn-ml btn-demo-active">▸ 랩</a>
+          <button id="theme-toggle" class="theme-toggle" aria-label="테마 선택"></button>
+        </div>
+      </div>
+    </nav>
+  </header>
+  <div id="lab-strip"></div>
+
+  <main class="lab-doc wrap plain">
+  <div class="ctl why-bar"><button class="btn small" id="why-toggle" type="button">설명 모두 접기</button></div>
+
+
+  <section class="panel hero" id="sec-console">
+    <h2>질의 콘솔 <span class="no">Elasticsearch에 그대로 보내는 메서드, 경로, 본문</span></h2>
+    <p class="sec-desc"><b>이 페이지에서는 Kibana의 Dev Tools처럼 Elasticsearch에 요청을 직접 적어 보내고 Elasticsearch가 돌려준 응답을 원문 그대로 봅니다.</b> 이 페이지는 프리셋과 처음 채워진 요청에만 원본 랩에서 기록해 둔 응답을 보여 주며, 다른 요청을 적어 보내면 기록에 없다는 안내가 나옵니다. 이 랩의 검색 API와 실험은 DSL(질의를 적는 JSON)을 Elasticsearch에 보내고 결과를 받는데, 이 페이지에서 보내는 요청도 같은 DSL로 적습니다. Kibana는 Elasticsearch에 붙여 쓰는 웹 화면이고 Dev Tools는 그 Kibana 안에서 요청을 직접 적어 보내는 콘솔입니다.</p>
+    <p class="sec-desc">요청은 메서드, 경로, 본문으로 이루어지며 메서드는 GET, POST, PUT, DELETE처럼 요청의 종류를 나타냅니다. 요청을 보낼 대상인 경로에 처음 채워져 있는 kw_read/_search는 kw_read가 가리키는 인덱스에서 찾으라는 뜻입니다. 본문 칸에는 질의를 적은 JSON이 들어가고 칸을 비워 두면 본문 없이 요청을 보냅니다. Elasticsearch는 GET 요청에 담긴 본문도 받기 때문에 GET으로 본문을 보내도 됩니다.</p>
+    <p class="sec-desc">원본 랩에서는 읽기 요청(GET)은 경로와 상관없이 보낼 수 있지만 쓰기 요청(PUT, POST, DELETE)은 이름이 <code>kw_</code>, <code>shards_</code>, <code>lab_</code>로 시작하는 랩 인덱스에만 보낼 수 있습니다. 별칭 이름이나 <code>_all</code>(모든 인덱스)에 쓰기 요청을 보내면 요청을 거절했다는 뜻의 상태 코드 403이 돌아옵니다.</p>
+    <p class="goal"><b>학습 목표</b> match, term, bool filter, knn 질의가 어떤 모양인지 말할 수 있고, _explain, _analyze, _search_shards, profile이 각각 무엇을 돌려주는지도 설명할 수 있습니다.</p>
+    <ol class="howto">
+      <li><b>프리셋 버튼</b> 하나를 누르면 그 질의에 해당하는 메서드, 경로, 본문이 각 칸에 채워집니다. <span class="see">원본 랩에서는 채워진 값을 고친 다음 보내도 되지만 이 페이지에서는 고친 요청에 기록에 없다는 안내가 나옵니다. 몇몇 프리셋은 원본 랩에서 검색 API로 문서 id, 제목, 질의 벡터를 먼저 받아 둔 값으로 칸을 채웁니다.</span></li>
+      <li><b>보내기</b> 칸에 적힌 요청을 Elasticsearch에 보내는 버튼이며 본문 칸에서 Cmd나 Ctrl을 누른 채 Enter를 눌러도 요청이 나갑니다. <span class="see">보내고 나면 버튼 옆에 상태 코드와 걸린 시간(ms)이 나오고 아래 칸에는 응답 JSON이 표시됩니다. 본문이 JSON 형식이 아니면 요청을 보내지 않고 버튼 옆에 그 오류를 띄웁니다.</span></li>
+    </ol>
+    <div class="presets" id="cs-presets"></div>
+    <div class="console-g">
+      <div>
+        <label>메서드<select id="cs-method"><option>GET</option><option>POST</option><option>PUT</option><option>DELETE</option></select></label>
+      </div>
+      <div>
+        <input id="cs-path" value="kw_read/_search" aria-label="경로">
+        <textarea id="cs-body" aria-label="본문">{"size": 3, "query": {"match": {"title": "청바지"}}, "_source": ["title", "req_cnt"]}</textarea>
+        <div class="ctl"><button class="btn" id="cs-send">보내기</button><span class="cs-meta" id="cs-meta"></span></div>
+      </div>
+    </div>
+    <pre class="cs-out" id="cs-out">아직 보낸 것이 없습니다</pre>
+    <p class="hint"><b>응답 읽는 법</b>: 상태 코드 옆에 붙는 시간은 검색 API가 요청을 Elasticsearch에 보낸 뒤 응답을 받을 때까지 걸린 시간입니다. 원본 랩에서 403은 두 곳에서 올 수 있는데, 쓰기를 막는 규칙에 걸린 요청이면 검색 API가 그 요청을 Elasticsearch에 보내지 않고 403을 돌려줍니다. 이 경우에는 걸린 시간이 나오지 않으며 응답 본문에는 「쓰기는 랩 인덱스(kw_, shards_, lab_)에만 할 수 있습니다. 읽기(GET)는 모든 경로에 됩니다」가 적혀 옵니다. 반면 rrf retriever처럼 Elasticsearch가 직접 거절했을 때는 403 옆에 걸린 시간이 함께 표시되고 본문에는 Elasticsearch가 보낸 오류가 들어 있습니다.</p>
+    <details class="more why" open><summary>설명 — 프리셋 12개가 보여 주는 내용</summary><div><ul>
+      <li><b>match, term raw, bool filter</b>: match는 질의 글을 토큰(token, 분석기가 글을 잘라 낸 단위)으로 자른 다음 토큰마다 역색인을 찾아 점수를 매깁니다. term raw는 제목을 자르지 않고 글자 그대로 저장한 keyword 하위 필드인 title.raw에서 글자까지 똑같은 값만 찾습니다. 이 프리셋에 들어가는 값은 원본 랩에서 검색 API로 「청바지」를 찾았을 때 나온 첫 문서의 제목입니다. bool filter는 점수에 넣을 조건은 must에 두고 점수와 상관없는 조건(status가 active, 가격 범위)은 filter에 두는 질의이며, 여기서 filter 절은 조건에 맞는지만 보고 점수는 계산하지 않습니다.</li>
+      <li><b>knn, rrf retriever</b>: knn 프리셋을 누르면 원본 랩에서 검색 API의 인코더가 「캠핑용 데스크」를 숫자 384개짜리 질의 벡터로 바꿔 둔 값이 본문에 그대로 들어갑니다. 기본 설정에서 이 인코더는 kw_read의 매핑 _meta에 적힌 모델 버전을 따르므로 이렇게 만든 질의 벡터는 문서 벡터와 버전이 같습니다. 두 벡터의 버전이 서로 다르면 kNN이 뜻이 가까운 문서를 찾지 못합니다(실험 24). rrf retriever는 BM25 검색과 벡터 검색의 결과를 Elasticsearch 안에서 RRF로 합치는 문법이지만, 이 랩의 Elasticsearch는 Basic 라이선스라서 이 문법을 쓴 요청에 403을 돌려줍니다. 그래서 이 랩에서는 RRF를 검색 API 안에서 계산합니다.</li>
+      <li><b>explain, analyze, termvectors</b>: explain은 문서 하나의 점수가 토큰마다 idf 항과 tf 항으로 어떻게 계산됐는지 풀어서 돌려주며 길이 정규화는 tf 항 안에 포함되어 나옵니다. 여기서 tf는 토큰이 그 문서에 나온 횟수를, idf는 그 토큰이 얼마나 드문지를 뜻합니다. analyze는 분석기 ko_search가 글을 어떤 토큰으로 자르는지 보여 주고 termvectors는 문서 하나의 title이 어떤 토큰과 빈도로 역색인에 들어 있는지 돌려줍니다. explain과 termvectors 프리셋에서는 원본 랩에서 검색 API로 찾은 첫 문서의 id가 경로에 들어갑니다.</li>
+      <li><b>aggs, cat indices, search shards, profile</b>: aggs는 size 0으로 문서를 돌려주지 않으면서 active 문서를 brand별로 센 개수와 가격 통계를 냅니다. cat indices는 랩 인덱스 가운데 이름이 kw_, shards_로 시작하는 인덱스의 목록을 표 모양의 텍스트로 돌려줍니다. search shards는 질의를 실행하지 않고 그 질의가 갈 샤드만 돌려주는데, 이 프리셋은 routing 값 「패션의류」를 붙여서 그 라우팅 값이 가리키는 샤드 하나만 나오는 모습을 보여 줍니다. profile은 검색을 실행한 결과에 더해 샤드마다 질의의 각 부분에 걸린 시간도 돌려줍니다.</li>
+    </ul></div></details>
+  </section>
+
+<nav class="pn-nav" aria-label="이전 다음"><a href="lab-search-anatomy.html">← 이전: 색인 구조</a><a href="lab-search-swap.html">다음: 색인 교체 →</a></nav>
+  <p class="source">이 랩은 컨테이너 sl-es1, sl-es2(Elasticsearch 9 + nori), sl-indexer, sl-api(FastAPI)로 실행됩니다. 원본 랩에서는 sl-es1이 9210, sl-es2가 9211, sl-api가 8400 포트로 열립니다.</p>
+  </main>
+
+  <footer>
+    <div class="footer-content">
+      <p class="footer-text">&copy; 2026 Ad Tech Blog. 한국어로 읽는 애드테크 기술 블로그.</p>
+    </div>
+  </footer>
+
+  <script src="js/main.js"></script>
+  <script src="js/lab-rec-search.js"></script>
+  <script src="js/lab-rec-search-b.js"></script>
+  <script src="js/lab-sim-search.js"></script>
+  <script src="js/lab-backend.js"></script>
+  <script src="js/lab-guide-data.js"></script>
+  <script src="js/lab-shell.js"></script>
+  <script src="js/lab-search-ui.js"></script>
+</body>
+
+</html>

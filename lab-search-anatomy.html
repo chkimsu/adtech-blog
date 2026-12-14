@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html lang="ko" data-theme="light" data-lab="search" data-lab-page="anatomy" data-lab-state="1">
+
+<head><script>(function(){try{var d=document.documentElement,t=localStorage.getItem('theme')||'light';d.setAttribute('data-theme',t);}catch(e){}if(location.search.indexOf('embed=1')>-1)document.documentElement.classList.add('is-embed');})();</script>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>색인 구조 — 검색 랩 — Ad Tech Blog</title>
+  <meta name="description" content="기본 개념 페이지에서 그림으로 본 노드, 인덱스, 샤드, 세그먼트, 별칭이 Elasticsearch 안에 어떻게 놓여 있는지를 원본 랩에서 기록한 표로 확인합니다.">
+  <link rel="icon" type="image/svg+xml" href="favicon.svg">
+  <link rel="stylesheet" href="css/style.css">
+  <link rel="stylesheet" href="css/lab-shell.css">
+  <link rel="stylesheet" href="css/lab-search.css">
+<style>
+/* 블로그 판: 원본 차례 줄 안에 있던 「설명 모두 접기」 단추를 본문 맨 위 오른쪽에 둔다 */
+.lab-doc .why-bar{justify-content:flex-end;margin:0 0 10px}
+</style>
+</head>
+
+<body>
+  <header>
+    <nav>
+      <a href="index.html" class="logo">AdTech Blog</a>
+      <div class="nav-content">
+        <div class="nav-actions">
+          <a href="posts-browse.html" class="btn-demo">Posts</a>
+          <a href="topics.html" class="btn-demo">주제별</a>
+          <a href="ecosystem.html" class="btn-demo">Ecosystem</a>
+          <a href="demos.html" class="btn-demo">데모</a>
+          <a href="ml-track.html" class="btn-demo btn-ml">▸ ML 트랙</a>
+          <a href="labs.html" class="btn-demo btn-ml btn-demo-active">▸ 랩</a>
+          <button id="theme-toggle" class="theme-toggle" aria-label="테마 선택"></button>
+        </div>
+      </div>
+    </nav>
+  </header>
+  <div id="lab-strip"></div>
+
+  <main class="lab-doc wrap plain">
+  <div class="ctl why-bar"><button class="btn small" id="why-toggle" type="button">설명 모두 접기</button></div>
+
+
+  <section class="panel hero" id="sec-anatomy">
+    <h2>색인 구조 <span class="no">원본 랩의 클러스터를 읽어 기록한 모습</span></h2>
+    <p class="sec-desc"><b>기본 개념 페이지에서 그림으로 본 노드, 인덱스, 샤드, 세그먼트, 별칭이 원본 랩의 Elasticsearch 안에 실제로 어떻게 놓여 있었는지를 이 페이지에서 확인합니다.</b> 노드 한 대를 껐을 때 샤드 지도가 어떻게 바뀌는지는 아래 설명으로 봅니다.</p>
+    <p class="sec-desc">이 페이지의 절은 큰 단위에서 작은 단위 순서로 놓여 있습니다. Elasticsearch 프로세스 하나를 노드(node)라고 부르며, 같은 매핑으로 저장한 문서의 모음인 인덱스(index)는 샤드(shard)라는 조각 여러 개로 나뉘어 이 노드들에 흩어집니다. 샤드 하나 안에서는 데이터가 다시 세그먼트(segment)라는 파일 단위로 쌓입니다. 인덱스에는 또 하나의 이름인 별칭(alias)을 붙이고 필드마다 타입을 정한 표인 매핑(mapping)을 둡니다. 화면의 표는 모두 Elasticsearch의 읽기 API인 <code>_cat</code>, <code>_segments</code>, <code>_mapping</code>을 그대로 호출해 기록한 결과라서 원본 랩의 질의 콘솔에서는 같은 요청을 직접 보내 볼 수 있습니다. 여기서 _cat은 클러스터 상태를 표 모양의 글자로 돌려주는 API입니다.</p>
+    <p class="goal"><b>학습 목표</b> 노드 2대에 샤드 복사본 4개(프라이머리 2개, 레플리카 2개)가 어떻게 놓여 있는지 화면을 보지 않고 말할 수 있습니다. 세그먼트 수가 왜 그 수로 나오는지와 별칭이 어느 인덱스를 가리키는지도 화면 없이 설명할 수 있습니다.</p>
+    <ol class="howto">
+      <li><b>지금 새로 고침</b> 노드 표, 샤드 지도, 세그먼트, 별칭, 매핑을 한꺼번에 새로 읽어 옵니다. <span class="see">버튼 옆에는 기록한 날이 나오며 읽기에 실패하면 같은 자리에 실패 이유가 대신 나옵니다. 버튼을 누르지 않아도 노드 표, 샤드 지도, 세그먼트, 별칭, 인덱스 표는 5초마다 다시 읽지만 매핑은 페이지를 열 때와 이 버튼을 누를 때만 읽습니다.</span></li>
+    </ol>
+    <div class="ctl"><button class="btn" id="an-refresh">지금 새로 고침</button><span class="k" id="an-at"></span></div>
+  </section>
+
+  <section class="panel" id="sec-nodes">
+    <h2>노드와 샤드 지도 <span class="no">샤드가 배정된 노드</span></h2>
+    <p class="sec-desc"><b>노드 한 대가 꺼져도 검색이 이어지려면 같은 샤드의 프라이머리와 레플리카가 서로 다른 노드에 놓여 있어야 합니다.</b> 여기서 프라이머리(primary)는 쓰기가 먼저 도착하는 샤드의 원본이고 레플리카(replica)는 그 프라이머리의 복사본입니다. 지금 어느 샤드가 어느 노드에 배정돼 있는지는 이 절이 보여 줍니다.</p>
+    <p class="sec-desc">아래 첫 표에는 노드마다 역할, 힙 사용률, 디스크, CPU가 나옵니다. 역할 열의 dm은 master와 data 역할을 둘 다 하는 노드를, d는 data 역할만 하는 노드를 가리킵니다. master 역할은 어느 샤드를 어느 노드에 둘지 같은 클러스터 상태를 정하고 data 역할은 샤드를 맡아 색인과 검색을 합니다. 이 랩에서는 master 후보가 es1 하나밖에 없어서 es1을 끄면 클러스터 전체가 멈춥니다.</p>
+    <p class="sec-desc">그 아래 지도에서는 노드 하나가 상자 하나이고 그 노드에 배정된 샤드가 상자 안에 한 칸씩 들어갑니다. 칸에는 인덱스 이름, 샤드 번호와 p 또는 r, 문서 수, 크기가 적히며 하루 인덱스는 이름에서 날짜를 줄여 kw_… 뒤에 만든 시각만 보입니다. 프라이머리인 p는 파란 칸, 레플리카인 r은 회색 칸으로 그립니다. 레플리카를 1개씩 둔 하루 인덱스는 같은 샤드 번호가 두 노드에 하나씩 있어야 정상이고, 레플리카가 0개인 kw_live, kw_live2, shards_*는 샤드가 한 노드에만 있어도 정상(green)입니다. STARTED(정상 동작) 상태가 아닌 샤드는 빨간 칸으로 나타나고 어느 노드에도 배정되지 못한 샤드는 따로 미배정 상자에 모입니다.</p>
+    <div id="an-nodes"><span class="k">읽는 중...</span></div>
+    <div class="shardmap" id="an-shardmap"></div>
+    <p class="hint"><b>노드 한 대를 끈 경우</b>: 원본 랩의 터미널에서 <code>scripts/node.sh stop es2</code>를 실행해 es2를 끄고 다시 읽으면 노드 표에서 es2가 빠집니다. 지도에서도 es2에 있던 샤드 칸이 사라지고 미배정 샤드가 생깁니다. 원본 랩에서 끈 es2는 <code>scripts/node.sh start es2</code>로 다시 켭니다.</p>
+    <details class="more why" open><summary>설명 — 인덱스마다 샤드 배치</summary><div><ul>
+      <li><b>하루 인덱스</b>: kw_2026…으로 시작하는 하루 인덱스는 샤드 2개(0번과 1번)에 각각 레플리카를 1개씩 두기 때문에 지도에 칸이 4개 나타납니다. 레플리카 0r과 1r은 각자의 프라이머리와 다른 노드에 놓이므로 노드 한 대가 죽어도 0번과 1번 샤드가 모두 남습니다. 프라이머리인 0p와 1p는 한 노드에 같이 놓일 수도 있습니다.</li>
+      <li><b>샤드 실험 인덱스</b>: shards_*는 만들 때 레플리카를 0개로 정한 인덱스라서 지도에 레플리카 칸이 나오지 않습니다. 따라서 샤드가 있던 노드가 죽으면 그 샤드는 남는 복사본이 하나도 없어 red가 됩니다. 여기서 red는 프라이머리가 없는 샤드가 있어서 그 샤드의 문서를 찾을 수 없는 상태를 말합니다.</li>
+      <li><b>쓰기 인덱스</b>: kw_live와 kw_live2는 샤드 1개에 레플리카 0개로 만든 쓰기 인덱스이며, 쓰기와 읽기 분리 주기가 마지막으로 돈 뒤에 들어온 변경(델타)만 담기 때문에 문서 수가 적습니다.</li>
+    </ul></div></details>
+  </section>
+
+  <section class="panel" id="sec-indices">
+    <h2>인덱스 <span class="no">랩이 만든 인덱스 목록</span></h2>
+    <p class="sec-desc"><b>새벽 배치는 돌 때마다 새 하루 인덱스를 만들어 별칭을 옮겨 놓으므로 지금 검색이 쓰는 인덱스가 어느 것인지는 이 표에서 확인합니다.</b> 표에는 인덱스 이름, 역할, 문서 수, 크기, 샤드 수, 레플리카 수, 세그먼트 수, health, 만든 때가 열로 나오며, 그중 세그먼트 수는 샤드 복사본(프라이머리와 레플리카)마다 센 세그먼트를 더한 값입니다. health 열은 그 인덱스의 샤드가 모두 제자리에 있는지를 green, yellow, red 가운데 하나로 보여 줍니다.</p>
+    <div id="idx-table"><span class="k">읽는 중...</span></div>
+    <p class="hint"><b>표 읽는 법</b>: 역할 열이 「읽기」인 행은 kw_read가 가리키고 있어 지금 검색이 보는 인덱스이며 「쓰기」인 행은 쓰기 별칭 kw_write가 가리키는 인덱스입니다. 표의 kw_ 인덱스는 새벽 배치를 한 번 돌릴 때마다 하나씩 늘어나고 하루 인덱스는 최근 3개만 남고 그보다 오래된 것은 지워집니다.</p>
+  </section>
+
+  <section class="panel" id="sec-segments">
+    <h2>세그먼트 <span class="no">고른 인덱스의 세그먼트 목록</span></h2>
+    <p class="sec-desc"><b>검색은 세그먼트 하나하나를 따로 찾은 뒤 그 결과를 합치기 때문에 세그먼트 수가 많을수록 질의가 느려집니다.</b> 이 절은 인덱스 하나를 골라 샤드 복사본마다 세그먼트가 몇 개 있는지와 세그먼트마다 든 문서 수, 지움 표시 수, 바이트 수를 보여 줍니다. 한 번 쓴 세그먼트는 고치지 않기 때문에 update와 delete는 옛 문서에 지움 표시(deleted)를 남기고 나서 새 문서를 넣습니다. 그래서 지움 표시는 머지가 세그먼트를 합칠 때 사라지며 그때까지는 세그먼트에 쌓여 있습니다. delete의 경우에는 새로 넣는 문서가 검색에 나오지 않는 기록용 문서(tombstone)입니다.</p>
+    <p class="sec-desc">막대 하나는 세그먼트 하나를 나타내고 막대 길이는 그 세그먼트의 문서 수에 비례합니다. 샤드 복사본마다 문서가 가장 많은 세그먼트가 가장 긴 막대로 그려지며 지움 표시가 있는 세그먼트는 빨간 막대로 나타납니다. 새벽 배치가 색인 교체 페이지의 「force merge 포함」을 기본값대로 켠 채 만든 하루 인덱스는 force merge를 거쳐 샤드 복사본마다 세그먼트가 1개뿐입니다. 이 체크를 끄고 만들었거나 쓰기와 읽기 분리 주기가 기본 설정(「force merge도」 꺼짐)으로 만든 하루 인덱스는 force merge를 거치지 않아 복사본마다 세그먼트가 여러 개 남고, 쓰기 인덱스는 쓰기 흐름이 문서를 넣는 동안 refresh가 일어날 때마다 작은 세그먼트가 생겨 늘어납니다. 여기서 refresh란 메모리에 모인 문서로 새 세그먼트를 만들어 그 문서들이 검색에 보이게 하는 작업을 말합니다.</p>
+    <ol class="howto">
+      <li><b>인덱스 선택</b> 목록에서 인덱스를 고르면 그 인덱스의 세그먼트를 새로 읽어 옵니다. <span class="see">페이지를 처음 열었을 때는 kw_read가 가리키는 인덱스가 선택되어 있습니다. 원본 랩에서는 쓰기 흐름을 색인 교체 페이지에서 켜 놓고 쓰기 인덱스(kw_live나 kw_live2)를 고르면 세그먼트가 늘어나는 모습을 볼 수 있습니다.</span></li>
+    </ol>
+    <div class="ctl"><label>인덱스 <select id="an-seg-index"></select></label></div>
+    <div id="an-segments"><span class="k">읽는 중...</span></div>
+    <p class="hint"><b>표 읽는 법</b>: 막대 위 줄에 나오는 「샤드 0 primary @ …」는 앞에서부터 샤드 번호, 프라이머리인지 레플리카인지, 그 복사본이 놓인 노드 id의 앞부분을 뜻합니다. 아래 표는 세그먼트 하나를 한 행에 적습니다. commit 열은 그 세그먼트가 flush(세그먼트를 디스크에 확정하는 일)를 거쳤는지를, 검색 가능 열은 refresh로 검색에 보이는지를 알려 줍니다. Lucene 열에는 그 세그먼트를 쓴 Lucene, 즉 샤드 하나하나를 실제로 저장하고 찾는 검색 라이브러리의 버전이 나옵니다.</p>
+  </section>
+
+  <section class="panel" id="sec-aliases">
+    <h2>별칭 <span class="no">kw_read와 kw_write가 가리키는 인덱스</span></h2>
+    <p class="sec-desc"><b>검색 API와 쓰기 흐름은 인덱스를 이름이 아닌 별칭으로 부르므로 새 인덱스로 바꿀 때는 별칭이 가리키는 인덱스만 옮기면 됩니다.</b> <code>kw_read</code>는 검색 API가 부르는 읽기 별칭이고 <code>kw_write</code>는 쓰기 흐름, 즉 낮의 변경을 흉내 내어 쓰기 인덱스에 문서를 계속 넣는 작업이 부르는 쓰기 별칭입니다.</p>
+    <p class="sec-desc">kw_read는 색인 교체 페이지의 새벽 배치, 롤백(직전 인덱스로 되돌리기), 쓰기와 읽기 분리 주기가 옮기며 모델 교체 순서를 보는 실험 24도 이 별칭을 옮깁니다. kw_write는 쓰기와 읽기 분리 주기가 돌 때마다 kw_live와 kw_live2라는 두 쓰기 인덱스를 번갈아 가리키도록 옮겨집니다. 별칭을 옮길 때는 remove와 add를 요청 하나에 함께 담아 보내므로 별칭이 잠깐 비거나 두 인덱스를 동시에 가리키는 중간 상태가 생기지 않습니다.</p>
+    <div id="an-aliases"><span class="k">읽는 중...</span></div>
+    <p class="hint"><b>표 읽는 법</b>: 표의 한 행에는 별칭 하나와 그 별칭이 가리키는 인덱스가 나오고, is_write_index 열은 별칭 하나가 인덱스 여러 개를 가리킬 때 그중 쓰기를 받을 인덱스를 표시합니다.</p>
+  </section>
+
+  <section class="panel" id="sec-mapping">
+    <h2>매핑 <span class="no">kw_read의 필드와 타입</span></h2>
+    <p class="sec-desc"><b>각 필드의 타입은 그 필드로 할 질의에 맞춰 정해지므로 매핑을 읽으면 kw_read의 문서를 어떤 방식으로 찾을 수 있는지 알 수 있습니다.</b> dynamic을 strict로 설정해 두었기 때문에 매핑에 없는 필드가 든 문서는 거절되며, 이 설정이 아무 필드나 들어와 매핑이 계속 늘어나는 일을 막습니다.</p>
+    <details class="more why" open><summary>설명 — 주요 필드의 타입</summary><div><ul>
+      <li><b>title</b>: text 타입이라서 제목을 분석기로 잘라 역색인에 넣어 두고 검색할 때는 match로 찾습니다. 분석기(analyzer)는 글을 토큰(token, 역색인에 들어가는 단위)으로 자르는 규칙이며, title은 색인할 때 복합어를 쪼개는 ko를, 검색할 때는 복합어를 쪼개지 않고 동의어를 함께 넣는 ko_search를 씁니다. 또 같은 제목을 다른 방식으로도 찾을 수 있도록 하위 필드 raw(keyword, 자르지 않고 글자 그대로 저장)와 std(standard 분석기로 자름)를 추가로 둡니다.</li>
+      <li><b>emb</b>: 숫자 384개로 이루어진 벡터를 담는 dense_vector 타입이며 이 벡터들은 HNSW 그래프로 색인됩니다. 그래프에서 점마다 연결하는 이웃 수는 m 16으로, 그래프를 만들 때 살펴보는 후보 수는 ef_construction 100으로 정해 두었습니다.</li>
+      <li><b>_meta</b>: 매핑에 적어 두는 메모이며 이 랩은 여기에 문서 벡터를 만든 임베딩 모델의 버전을 기록합니다. 질의 벡터와 문서 벡터를 만든 모델 버전이 서로 다르면 kNN이 뜻이 가까운 문서를 찾지 못하므로, 검색 API는 기본 설정에서 이 버전을 읽어 와 질의 인코더를 같은 버전에 맞춥니다. 두 버전이 다를 때 어떤 일이 생기는지는 실험 24에서 직접 봅니다.</li>
+    </ul></div></details>
+    <details class="more" open><summary>kw_read의 _mapping 원문</summary><pre class="cs-out" id="an-mapping">읽는 중...</pre></details>
+  </section>
+
+<nav class="pn-nav" aria-label="이전 다음"><a href="lab-search-concepts.html">← 이전: 기본 개념</a><a href="lab-search-console.html">다음: 질의 콘솔 →</a></nav>
+  <p class="source">이 랩은 컨테이너 sl-es1, sl-es2(Elasticsearch 9 + nori), sl-indexer, sl-api(FastAPI)로 실행됩니다. 원본 랩에서는 sl-es1이 9210, sl-es2가 9211, sl-api가 8400 포트로 열립니다.</p>
+  </main>
+
+  <footer>
+    <div class="footer-content">
+      <p class="footer-text">&copy; 2026 Ad Tech Blog. 한국어로 읽는 애드테크 기술 블로그.</p>
+    </div>
+  </footer>
+
+  <script src="js/main.js"></script>
+  <script src="js/lab-rec-search.js"></script>
+  <script src="js/lab-sim-search.js"></script>
+  <script src="js/lab-backend.js"></script>
+  <script src="js/lab-guide-data.js"></script>
+  <script src="js/lab-shell.js"></script>
+  <script src="js/lab-search-ui.js"></script>
+</body>
+
+</html>

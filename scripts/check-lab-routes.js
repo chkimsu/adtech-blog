@@ -1,8 +1,10 @@
 #!/usr/bin/env node
 // 화면이 부르는 랩 API 경로가 가상 랩의 경로 표나 기록 파일, 「아직 답하지 않는 경로」 목록에 있는지 본다.
 // 기록 파일(js/lab-rec-pipeline.js, 있으면 둘째 기록 파일 js/lab-rec-pipeline-b.js 도)의 items 가 답하는 경로도 답하는 경로로 친다(recFits).
+// 랩마다 화면 코드, 엔진, 기록 파일, 허용 목록이 아래 LABS 의 한 줄에 있다. 그 줄에 적은 파일이 저장소에 없으면 그 랩은 실패한다(건너뛰지 않는다).
+// 줄에 적지 않은 파일(아직 없는 엔진과 기록 파일)은 요구하지 않는다. 만든 쪽이 파일을 더하면서 줄에도 적는다.
 //
-// 모으는 자리는 js/lab-pipeline-ui.js 와 길잡이가 준비됐다고 적은 페이지의 인라인 스크립트다.
+// 모으는 자리는 각 랩의 화면 코드(js/lab-pipeline-ui.js 등)와 길잡이가 준비됐다고 적은 페이지의 인라인 스크립트다.
 // api(, get(, post(, exchange(, fetch(, getJSON( 의 첫 인자 안에서 / 로 시작하는 문자열과 템플릿을 모두 모은다.
 // getJSON 은 입문 페이지의 인라인 스크립트가 fetch 를 감싼 함수다. jget 과 jpost 는 투 타워 페이지의 인라인 스크립트가 fetch 를 감싼 함수이고 jget 은 GET, jpost 는 POST 다.
 // call 은 피처와 학습 데이터 페이지의 인라인 스크립트가 fetch 를 감싼 함수이고 언제나 POST 다(. 뒤의 call, 곧 Function.prototype.call 은 세지 않는다).
@@ -35,9 +37,10 @@ function fits(row, k) {
 // 기록 파일의 items 를 [메서드, 쿼리를 뗀 경로] 목록으로 바꾼다
 const recPaths = (items) => (items || []).map((it) => [String(it.m).toUpperCase(), String(it.p).split('?')[0]]);
 
-// dir 의 기록 파일 items 를 파일 순서대로 이어 붙인다. 첫 파일은 꼭 있어야 하고 둘째 파일(js/lab-rec-pipeline-b.js)은 있을 때만 읽는다
-function recItemsIn(dir) {
-  const files = ['lab-rec-pipeline.js', 'lab-rec-pipeline-b.js'].map((f) => path.join(dir, 'js', f));
+// dir 의 기록 파일 items 를 파일 순서대로 이어 붙인다. names 는 js/ 아래 파일 이름이고 기본은 파이프라인 랩의 둘이다.
+// 첫 파일은 꼭 있어야 하고 둘째 파일부터는 있을 때만 읽는다
+function recItemsIn(dir, names) {
+  const files = (names || ['lab-rec-pipeline.js', 'lab-rec-pipeline-b.js']).map((f) => path.join(dir, 'js', f));
   return files.filter((f, i) => i === 0 || fs.existsSync(f)).reduce((all, f) => all.concat(require(f).items || []), []);
 }
 
@@ -413,8 +416,9 @@ function applyAllow(unread, allow) {
 }
 
 // ---- 화면이 부르는 경로 ------------------------------------------------------
-// 화면 코드 전체를 읽어 Map<'METHOD /경로 틀', ['파일:줄', …]> 과 실패 목록을 돌려준다.
-function called(dir, G) {
+// 한 랩의 화면 코드 전체를 읽어 Map<'METHOD /경로 틀', ['파일:줄', …]> 과 실패 목록을 돌려준다.
+// L 은 LABS 의 랩 줄({ ui, allow })이고 id 는 길잡이 데이터의 랩 id 다
+function called(dir, G, id, L) {
   const seen = new Map(), fails = [], unread = [], reads = [];
   let sites = 0;
   const add = (r) => {
@@ -431,12 +435,12 @@ function called(dir, G) {
     add(r);
     unread.push(...r.unread);
   };
-  const ui = 'js/lab-pipeline-ui.js', uiSrc = fs.readFileSync(path.join(dir, ui), 'utf8');
+  const ui = L.ui, uiSrc = fs.readFileSync(path.join(dir, ui), 'utf8');
   scan(ui, uiSrc, 0, uiSrc.length);
-  add(scanPresets(ui, uiSrc));
-  const lab = G.labs.filter((l) => l.id === 'pipeline')[0];
-  for (const id of Object.keys(lab.pages)) {
-    const page = lab.pages[id];
+  if (L.presets !== false) add(scanPresets(ui, uiSrc));
+  const lab = G.labs.filter((l) => l.id === id)[0];
+  for (const pid of Object.keys((lab && lab.pages) || {})) {
+    const page = lab.pages[pid];
     if (!page.ready) continue;
     const src = fs.readFileSync(path.join(dir, page.file), 'utf8');
     for (const s of src.matchAll(/<script\b(?![^>]*\bsrc=)[^>]*>([\s\S]*?)<\/script>/g)) {
@@ -445,7 +449,7 @@ function called(dir, G) {
       add(scanEndpointPresets(page.file, src, from, from + s[1].length));
     }
   }
-  fails.push(...applyAllow(unread, ALLOW));
+  fails.push(...applyAllow(unread, L.allow));
   return { seen, fails, sites, reads };
 }
 
@@ -474,14 +478,47 @@ function unusedFails(rows, seen, name) {
 }
 const goneUnusedFails = (rows, seen) => unusedFails(rows, seen, 'gone');
 
-function main() {
-  const S = require(path.join(root, 'js', 'lab-sim-pipeline.js')), G = require(path.join(root, 'js', 'lab-guide-data.js'));
-  const recItems = recItemsIn(root);
-  const routes = (S.ROUTES || []).map(([m, p]) => key(m, p));
-  const recs = recPaths(recItems);
-  const pending = ((G.pending || {}).pipeline || []).map(([m, p]) => key(m, p));
-  const gone = ((G.gone || {}).pipeline || []).map(([m, p]) => key(m, p));
-  const { seen, fails, sites, reads } = called(root, G);
+// ---- 랩마다 한 줄 -------------------------------------------------------------
+// ui 는 화면 코드, engine 은 경로 표(ROUTES)를 내보내는 엔진, rec 는 js/ 아래 기록 파일 이름들, allow 는 경로를 읽지 못해도 되는 자리(ALLOW 와 같은 꼴)다.
+// ui 와 allow 는 꼭 적고, engine 과 rec 는 있는 랩만 적는다. 줄에 적은 파일은 모두 저장소에 있어야 한다
+// 검색 랩 화면 코드의 공통 도우미(exchange, api, post)가 받은 경로를 그대로 넘기는 자리. 경로는 exchange, api, post 를 부르는 자리에서 모은다
+const SEARCH_ALLOW = [
+  ['js/lab-search-ui.js', 'fetch', 'path', 1, 'exchange 가 받은 경로를 그대로 넘긴다'],
+  ['js/lab-search-ui.js', 'exchange', 'path', 1, 'api 가 받은 경로를 그대로 넘긴다'],
+  ['js/lab-search-ui.js', 'api', 'path', 1, 'post 가 받은 경로를 그대로 넘긴다'],
+];
+const LABS = {
+  pipeline: { ui: 'js/lab-pipeline-ui.js', engine: 'js/lab-sim-pipeline.js', rec: ['lab-rec-pipeline.js', 'lab-rec-pipeline-b.js'], allow: ALLOW },
+  // presets: false 는 화면 코드의 const PRESETS 가 Elasticsearch 로 보낼 요청의 목록이라 가상 랩의 경로 목록이 아니라는 뜻이다. 그 요청은 POST /console 한 경로로 나간다
+  search: { ui: 'js/lab-search-ui.js', engine: 'js/lab-sim-search.js', rec: ['lab-rec-search.js', 'lab-rec-search-b.js'], allow: SEARCH_ALLOW, presets: false },
+};
+
+// 랩 줄에 적은 파일 가운데 dir 에 없는 것
+function missingLabFiles(dir, L) {
+  const files = [L.ui].concat(L.engine ? [L.engine] : [], (L.rec || []).map((f) => 'js/' + f));
+  return files.filter((f) => !fs.existsSync(path.join(dir, f)));
+}
+
+// 한 랩을 대조하는 데 쓸 경로 표, 기록한 경로와 항목, pending, gone 을 모은다. 표에 없는 랩은 null 이다.
+// 줄에 적은 파일이 없으면 실패이므로 labFails 가 먼저 막는다. 줄에 적지 않은 엔진은 경로 표가 비고, 기록 파일은 항목이 빈다
+function labPlan(dir, G, id) {
+  const L = LABS[id];
+  if (!L) return null;
+  const S = L.engine ? require(path.join(dir, L.engine)) : null;
+  const recItems = L.rec ? recItemsIn(dir, L.rec) : [];
+  const rows = (box) => ((box || {})[id] || []).map(([m, p]) => key(m, p));
+  return { L, routes: ((S && S.ROUTES) || []).map(([m, p]) => key(m, p)), recItems, recs: recPaths(recItems), pending: rows(G.pending), gone: rows(G.gone) };
+}
+
+// 한 랩의 대조를 돌려 { fails, seen, sites, queryChecked, queryUnread } 로 돌려준다. 줄에 적은 파일이 없으면 그것만 알리고 끝낸다
+function labFails(dir, G, id) {
+  const L = LABS[id];
+  const miss = L ? missingLabFiles(dir, L) : [];
+  if (miss.length) return { fails: miss.map((f) => `${id} 랩 — 검사 표(LABS)에 적힌 ${f} 가 없습니다`), seen: new Map(), sites: 0, queryChecked: 0, queryUnread: 0 };
+  const plan = labPlan(dir, G, id);
+  if (!plan) return { fails: [], seen: new Map(), sites: 0, queryChecked: 0, queryUnread: 0 };
+  const { routes, recItems, recs, pending, gone } = plan;
+  const { seen, fails, sites, reads } = called(dir, G, id, plan.L);
   for (const [k, at] of seen) {
     const f = routeFail(k, routes, recs, pending, gone, at[0]);
     if (f) fails.push(f);
@@ -496,10 +533,22 @@ function main() {
   }
   fails.push(...queryUnreadFails(queryUnread));
   fails.push(...unusedFails(pending, seen.keys(), 'pending'), ...goneUnusedFails(gone, seen.keys()));
+  return { fails, seen, sites, queryChecked, queryUnread };
+}
+
+function main() {
+  const G = require(path.join(root, 'js', 'lab-guide-data.js'));
+  const fails = [];
+  let paths = 0, sites = 0, queryChecked = 0, queryUnread = 0;
+  for (const id of Object.keys(LABS)) {
+    const r = labFails(root, G, id);
+    fails.push(...r.fails);
+    paths += r.seen.size; sites += r.sites; queryChecked += r.queryChecked; queryUnread += r.queryUnread;
+  }
   fails.forEach((f) => console.log('✗ ' + f));
-  console.log(fails.length ? `경로 대조 실패 ${fails.length}건` : `경로 대조 통과 — 화면이 부르는 경로 ${seen.size}개, 부르는 자리 ${sites}곳, 기록 쿼리 대조 ${queryChecked}곳(쿼리를 읽지 못해 건너뜀 ${queryUnread}곳)`);
+  console.log(fails.length ? `경로 대조 실패 ${fails.length}건` : `경로 대조 통과 — 화면이 부르는 경로 ${paths}개, 부르는 자리 ${sites}곳, 기록 쿼리 대조 ${queryChecked}곳(쿼리를 읽지 못해 건너뜀 ${queryUnread}곳)`);
   process.exit(fails.length ? 1 : 0);
 }
 
-module.exports = { routeFail, goneUnusedFails, queryInRec, scanCode, scanPresets, scanEndpointPresets, readPresets, applyAllow, queryUnreadFails, QUERY_UNREAD_ALLOWED, pathsIn, recPaths, recFits, recItemsIn, ALLOW };
+module.exports = { missingLabFiles, routeFail, goneUnusedFails, queryInRec, scanCode, scanPresets, scanEndpointPresets, readPresets, applyAllow, queryUnreadFails, QUERY_UNREAD_ALLOWED, pathsIn, recPaths, recFits, recItemsIn, ALLOW, LABS, labPlan, labFails };
 if (require.main === module) main();

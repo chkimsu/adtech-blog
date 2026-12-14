@@ -66,6 +66,27 @@
     return null;
   }
 
+  // 랩의 첫 준비된 페이지. groups 순서대로 펼쳐 pages[id].ready 인 첫 페이지의 제목과 파일을 돌려주고, 없으면 null 이다.
+  function firstPage(guide, labId) {
+    const lab = findLab(guide, labId);
+    if (!lab || !lab.groups || !lab.pages) return null;
+    const ids = lab.groups.reduce((a, g) => a.concat(g[1]), []).filter((id) => lab.pages[id] && lab.pages[id].ready);
+    return ids.length ? { title: lab.pages[ids[0]].title, href: lab.pages[ids[0]].file } : null;
+  }
+
+  // 지금 랩에 돌아갈 단계가 없을 때 쓴다. 다른 준비된 랩 가운데 독자가 「가기」로 회차를 저장해 둔 첫 랩의 안 한 첫 단계를 돌려준다. 없으면 null 이다.
+  function otherLabBack(guide, labId, progress) {
+    for (const l of guide.labs) {
+      if (l.id === labId || !l.ready || !l.rounds || typeof progress.round[l.id] !== 'number') continue;
+      const up = nextStep(guide, l.id, progress);
+      if (!up) continue;
+      const r = l.rounds.filter((x) => x.n === up.round)[0];
+      const k = link(r, r.steps.findIndex((s) => s.id === up.id));
+      return { label: k.label, href: k.href, step: k.step, lab: l.short };
+    }
+    return null;
+  }
+
   // 단계로 가는 링크. step 은 cells 의 label 과 같은 꼴(1-3)이다.
   function link(round, i) {
     const s = round.steps[i];
@@ -76,6 +97,15 @@
   function anchorOf(hash) {
     const raw = typeof hash === 'string' ? hash.replace(/^#/, '') : '';
     try { return decodeURIComponent(raw); } catch (e) { return raw; }
+  }
+
+  // 표지 링크. 회차가 열린 첫 랩이 아니면 주소에 랩을 실어 표지가 그 랩의 길잡이로 열리게 한다
+  function coverHref(guide, labId) {
+    const open = (guide.labs || []).filter((l) => l.ready && l.rounds && l.rounds.length);
+    const base = guide.cover.href;
+    if (!open.length || open[0].id === labId || !open.some((l) => l.id === labId)) return base;
+    const h = base.indexOf('#');
+    return (h < 0 ? base : base.slice(0, h)) + '?lab=' + labId + (h < 0 ? '' : base.slice(h));
   }
 
   // 지금 페이지의 띠. 지금 페이지가 지금 회차의 단계에 있으면 round, 아니면 toc 모드다.
@@ -106,7 +136,7 @@
         round: { n: cur.n, title: cur.title },
         cells: steps.map((s, i) => ({ id: s.id, label: cur.n + '-' + (i + 1), state: s === now ? 'now' : isDone(s) ? 'done' : 'todo', href: s.href })),
         prev: link(cur, at - 1),
-        next: after ? link(cur, at + 1) : { label: guide.cover.label, href: guide.cover.href, cover: true },
+        next: after ? link(cur, at + 1) : { label: guide.cover.label, href: coverHref(guide, labId), cover: true },
         todo: here.map((s) => ({ key: stepKey(labId, s), do: s.do, see: s.see, done: isDone(s) })),
       };
     }
@@ -118,6 +148,8 @@
       const r = lab.rounds.filter((x) => x.n === upNext.round)[0];
       const l = link(r, r.steps.findIndex((s) => s.id === upNext.id));
       backLink = { label: l.label, href: l.href, step: l.step, lab: lab.short };
+    } else {
+      backLink = otherLabBack(guide, labId, progress);
     }
     const nav = (id) => (id ? { label: lab.pages[id].title, href: lab.pages[id].file } : null);
     return {
@@ -168,6 +200,34 @@
     if (!d || kafka === null || pairs === null) return '';
     const date = d[1] + '년 ' + Number(d[2]) + '월 ' + Number(d[3]) + '일';
     return text.split('{date}').join(date).split('{kafka}').join(kafka).split('{pairs}').join(pairs);
+  }
+
+  // 랩마다 문구가 다른 맨 위 줄. text 의 {date} 는 recPageLine 과 같게 채우고, 그 밖의 {이름} 은 rec.lab 의 같은 이름 숫자로 채운다(천 단위 쉼표).
+  // 채우지 못하는 자리가 하나라도 있으면(날짜가 깨졌거나, 그 이름의 숫자가 없거나) 빈 문자열이다
+  function recPageLineLab(text, rec) {
+    if (typeof text !== 'string' || !text || !rec || typeof rec !== 'object') return '';
+    const d = /^(\d{4})-(\d{2})-(\d{2})$/.exec(typeof rec.at === 'string' ? rec.at : '');
+    const lab = rec.lab && typeof rec.lab === 'object' ? rec.lab : {};
+    let ok = true;
+    const out = text.replace(/\{([A-Za-z_][A-Za-z0-9_]*)\}/g, (m, name) => {
+      if (name === 'date') {
+        if (!d) { ok = false; return m; }
+        return d[1] + '년 ' + Number(d[2]) + '월 ' + Number(d[3]) + '일';
+      }
+      const v = Object.prototype.hasOwnProperty.call(lab, name) ? lab[name] : undefined;
+      if (typeof v !== 'number' || !isFinite(v)) { ok = false; return m; }
+      return v.toLocaleString('ko-KR');
+    });
+    return ok ? out : '';
+  }
+
+  // 그 랩의 맨 위 줄 문구. notices.recPageLab 에 그 랩의 글이 있으면 그것이고, 없으면 notices.recPage(파이프라인 꼴)다
+  function recPageText(guide, labId, rec) {
+    const n = guide.notices, box = n && n.recPageLab;
+    const own = box && typeof box === 'object' && Object.prototype.hasOwnProperty.call(box, labId) ? box[labId] : null;
+    if (typeof own === 'string' && own) return recPageLineLab(own, rec);
+    const base = n && Object.prototype.hasOwnProperty.call(n, 'recPage') ? n.recPage : '';
+    return recPageLine(typeof base === 'string' ? base : '', rec);
   }
 
   // 길잡이 데이터의 { 랩: { 페이지: 값 } } 꼴 칸에서 그 페이지의 값을 읽는다. 페이지 id 가 프로토타입의 이름이어도 제 칸만 본다. 없으면 undefined 다
@@ -240,7 +300,7 @@
   }
 
   return {
-    logic: { storageLost: storageLost, read: read, setDone: setDone, setRound: setRound, nextStep: nextStep, strip: strip, cardState: cardState, coverRound: coverRound, recPageLine: recPageLine, recNoteShown: recNoteShown, looseRecNote: looseRecNote,
+    logic: { storageLost: storageLost, read: read, setDone: setDone, setRound: setRound, nextStep: nextStep, firstPage: firstPage, strip: strip, cardState: cardState, coverRound: coverRound, recPageLine: recPageLine, recPageLineLab: recPageLineLab, recPageText: recPageText, recNoteShown: recNoteShown, looseRecNote: looseRecNote,
       recPart: recPart, recOrderPage: recOrderPage, recResetShown: recResetShown, originControls: originControls },
     badge: badge,
   };
@@ -351,6 +411,13 @@
     return typeof t === 'string' ? t : '';
   }
 
+  // 되돌리기 단추의 title. notices.recResetTipLab 에 그 랩의 글이 있으면 그것이고, 없으면 notices.recResetTip 이다
+  function resetTipText(guide, labId) {
+    const box = guide.notices && guide.notices.recResetTipLab;
+    const own = box && typeof box === 'object' && Object.prototype.hasOwnProperty.call(box, labId) ? box[labId] : null;
+    return typeof own === 'string' && own ? own : noticeText(guide, 'recResetTip');
+  }
+
   function noteEl(name, text) {
     return h('div', { class: 'lab-note', role: 'status', 'data-notice': name, text: text });
   }
@@ -422,7 +489,7 @@
   function drawRecPage(guide, logic, main, pageId) {
     const box = guide.recPages && Object.prototype.hasOwnProperty.call(guide.recPages, labId) ? guide.recPages[labId] : null;
     if (!Array.isArray(box) || box.indexOf(pageId) < 0 || main.querySelector('.lab-note[data-notice="recPage"]')) return;
-    const text = logic.recPageLine(noticeText(guide, 'recPage'), logic.recPart(guide, labId, pageId, window.LabRec));
+    const text = logic.recPageText(guide, labId, logic.recPart(guide, labId, pageId, window.LabRec));
     if (!text) return;
     const line = noteEl('recPage', text);
     main.insertBefore(line, main.firstChild);
@@ -434,7 +501,7 @@
     const label = noticeText(guide, 'recReset');
     if (!logic.recResetShown(guide, labId, pageId) || !window.LAB_BACKEND || typeof window.LAB_BACKEND.resetScenes !== 'function') return;
     const btn = h('button', { type: 'button', class: 'lab-btn lab-btn-s', text: label });
-    const tip = noticeText(guide, 'recResetTip');
+    const tip = resetTipText(guide, labId);
     if (tip) btn.setAttribute('title', tip);
     btn.addEventListener('click', () => {
       try { window.LAB_BACKEND.resetScenes(); } catch (e) { /* 저장이 막혀 있으면 메모리의 장면은 새로 고치면 처음이 된다 */ }
@@ -735,9 +802,11 @@
     return h('a', { href: p.file, class: here ? 'lab-on' : null, 'aria-current': here ? 'page' : null, text: p.title });
   }
 
-  function drawPanel(guide, lab, pageId, main) {
+  function drawPanel(guide, logic, lab, pageId, main) {
     const labs = h('div', null, [h('h4', { text: '랩' }), h('div', { class: 'lab-sw3' }, guide.labs.map((l) => {
       const here = l.id === lab.id;
+      const to = here || !l.ready ? null : logic.firstPage(guide, l.id);
+      if (to) return h('a', { class: 'lab-sw-go', href: to.href, text: l.title + ' →' });
       return h('div', { class: here ? 'lab-on' : null }, [l.title, here ? h('small', { text: '지금 랩' }) : !l.ready ? h('small', { text: WAIT }) : null]);
     }))]);
     const groups = (lab.groups || []).map((g) => h('div', null, [h('h4', { text: g[0] })].concat(g[1].map((id) => pageLink(lab, id, pageId)))));
@@ -783,7 +852,7 @@
 
     let open = false;
     const bar = h('div', { class: 'lab-bar' });
-    const panel = drawPanel(guide, lab, pageId, main);
+    const panel = drawPanel(guide, logic, lab, pageId, main);
     host.classList.add('lab-strip');
     host.appendChild(bar);
     host.appendChild(panel);
@@ -806,11 +875,12 @@
     // 띠 높이를 읽어 본문 닻의 여백과 차례 패널의 최대 높이에 쓴다. 열린 패널은 빼고 띠만 읽는다.
     function measure() { root.style.setProperty('--lab-strip-h', (bar.offsetHeight + 8) + 'px'); }
 
-    // 「차례」로 열면 초점을 패널의 첫 링크로 옮긴다. 닫을 때 단추로 돌려주는 것은 Esc 처리가 한다
+    // 「차례」로 열면 초점을 패널의 첫 페이지 링크로 옮긴다. 다른 랩으로 가는 링크(lab-sw-go)는 건너뛰고, 그것뿐이면 그 링크로 간다. 닫을 때 단추로 돌려주는 것은 Esc 처리가 한다
     function toggle() {
       setOpen(!open);
       if (!open) return;
-      const first = panel.querySelector('a[href]');
+      const links = Array.prototype.slice.call(panel.querySelectorAll('a[href]'));
+      const first = links.filter((a) => !a.classList.contains('lab-sw-go'))[0] || links[0];
       if (first) first.focus({ preventScroll: true });
     }
 
@@ -916,11 +986,29 @@
   // storageOk 가 false 이면 길잡이 상자 바로 위에 랩 페이지와 같은 저장 안내(notices.storage)를 둔다.
   function drawGuide(guide, logic, store, storageOk) {
     const box = doc.getElementById('lab-gd');
-    const lab = (guide.labs || []).filter((l) => l.rounds)[0];
+    // 회차가 열린 랩이 둘 이상이면 회차 탭 위에 랩 탭을 둔다. 처음 보이는 랩은 목록의 첫 랩이다
+    const open = (guide.labs || []).filter((l) => l.ready && l.rounds && l.rounds.length);
+    const want = /[?&]lab=([a-z0-9-]+)(?:&|$)/.exec(window.location.search);
+    let lab = (want && open.filter((l) => l.id === want[1])[0]) || open[0] || (guide.labs || []).filter((l) => l.rounds)[0];
     if (!box || !lab) return null;
+    const head = doc.querySelector('.lab-maph small');
+    // 머리 글의 랩 이름 바꾸기는 labs.html 의 그 문장에 첫 랩의 이름이 들어 있어야 맞게 동작한다
+    const headText = head ? head.textContent : '';
     let shown = null;
     const storageLine = storageOk ? null : noticeLine(guide, 'storage');
     if (storageLine) box.parentNode.insertBefore(storageLine, box);
+
+    // 고른 랩을 주소의 lab 값에 적어 새로 고쳐도 그 탭이 열리게 한다. 첫 랩이면 값을 뺀다. 다른 값과 # 뒤는 그대로 두고 기록은 늘리지 않는다
+    function rememberLab(id) {
+      const hist = window.history;
+      if (!hist || typeof hist.replaceState !== 'function') return;
+      try {
+        const loc = window.location;
+        const rest = String(loc.search || '').replace(/^\?/, '').split('&').filter((x) => x && !/^lab=/.test(x));
+        if (id !== open[0].id) rest.push('lab=' + id);
+        hist.replaceState(hist.state, '', loc.pathname + (rest.length ? '?' + rest.join('&') : '') + (loc.hash || ''));
+      } catch (e) { /* 주소를 못 바꿔도 탭은 열린다 */ }
+    }
 
     function render(focusKey) {
       const prog = logic.read(store);
@@ -929,6 +1017,17 @@
       const cur = lab.rounds.filter((r) => r.ready && r.n === shown)[0] || null;
       const isDone = (s) => prog.done.indexOf(keyOf(lab.id, s.id)) >= 0;
 
+      if (head && open.length > 1) head.textContent = headText.split(open[0].title).join(lab.title);
+      const labTabs = open.length > 1 ? h('div', { class: 'lab-lt' }, open.map((l) => {
+        const b = h('button', { type: 'button', class: l === lab ? 'lab-on' : null, id: 'lab-lt-' + l.id, 'aria-pressed': String(l === lab), text: l.title });
+        b.addEventListener('click', () => {
+          lab = l;
+          shown = null;
+          rememberLab(l.id);
+          render();
+        });
+        return b;
+      })) : null;
       const tabs = h('div', { class: 'lab-rt' }, lab.rounds.map((r) => {
         const total = r.ready ? r.steps.length : r.count;
         const done = r.ready ? r.steps.filter(isDone).length : 0;
@@ -969,6 +1068,7 @@
 
       keepFocus(() => {
         box.textContent = '';
+        if (labTabs) box.appendChild(labTabs);
         box.appendChild(tabs);
         rows.forEach((r) => box.appendChild(r));
       });

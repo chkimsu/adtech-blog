@@ -183,5 +183,55 @@ console.log('gone: 화면이 부르지만 답하지 않는 것이 맞는 경로'
   eq('gone 의 줄을 화면이 부르지 않으면 실패', C.goneUnusedFails(['POST /c/run', 'POST /d/x'], new Set(['POST /c/run'])).map((f) => f.split(' — ')[0]), ['POST /d/x']);
 }
 
+console.log('');
+console.log('랩마다 한 줄(LABS)');
+{
+  const fs = require('fs'), os = require('os'), path = require('path');
+  eq('두 랩이 표에 있고 파이프라인 줄은 지금 파일을 가리킨다', [Object.keys(C.LABS), C.LABS.pipeline.ui, C.LABS.pipeline.engine, C.LABS.pipeline.rec],
+    [['pipeline', 'search'], 'js/lab-pipeline-ui.js', 'js/lab-sim-pipeline.js', ['lab-rec-pipeline.js', 'lab-rec-pipeline-b.js']]);
+  eq('검색 랩 줄은 화면 코드, 엔진, 기록 파일 둘을 적는다', [C.LABS.search.ui, C.LABS.search.engine, C.LABS.search.rec, C.LABS.search.allow], ['js/lab-search-ui.js', 'js/lab-sim-search.js', ['lab-rec-search.js', 'lab-rec-search-b.js'], C.LABS.search.allow]);
+  eq('파이프라인 줄의 허용 목록은 내보내는 ALLOW 와 같다', C.LABS.pipeline.allow === C.ALLOW, true);
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'lab-routes2-'));
+  // 아래 시험은 엔진과 기록 파일을 표에 적지 않은 랩에서 시작해 한 줄씩 더한다. 진짜 표의 엔진과 기록 파일은 끝에서 되돌린다
+  const realEngine = C.LABS.search.engine, realRec = C.LABS.search.rec;
+  C.LABS.search.engine = undefined;
+  C.LABS.search.rec = undefined;
+  const put = (name, items) => fs.writeFileSync(path.join(dir, 'js', name), `module.exports = ${JSON.stringify({ items })};\n`);
+  try {
+    fs.mkdirSync(path.join(dir, 'js'));
+    put('lab-rec-search.js', [{ m: 'GET', p: '/s/one' }]);
+    put('lab-rec-search-b.js', [{ m: 'POST', p: '/s/two' }]);
+    const G = { labs: [{ id: 'search', pages: {} }], pending: {}, gone: {} };
+    eq('기록 파일 이름을 넘기면 그 파일들의 items 를 이어 붙인다', C.recItemsIn(dir, ['lab-rec-search.js', 'lab-rec-search-b.js']).map((it) => it.p), ['/s/one', '/s/two']);
+    eq('표에 적힌 화면 코드가 없으면 그 랩은 실패다(건너뛰지 않는다)', C.labFails(dir, G, 'search').fails.length, 1);
+    eq('실패 글에 화면 코드 파일 이름이 들어간다', /js\/lab-search-ui\.js/.test(C.labFails(dir, G, 'search').fails[0]), true);
+    fs.writeFileSync(path.join(dir, 'js', 'lab-search-ui.js'), 'fetch("/s/one");\n');
+    // 시험용 화면 코드에는 공통 도우미가 없으므로 허용 목록을 비워 두고 시험한 뒤 되돌린다
+    const realAllow = C.LABS.search.allow;
+    C.LABS.search.allow = [];
+    const plan = C.labPlan(dir, G, 'search');
+    eq('화면 코드가 있으면 엔진과 기록 파일을 표에 적지 않은 랩은 경로 표 없이 계획을 세운다', [plan.routes, plan.recs.length, plan.pending, plan.gone], [[], 0, [], []]);
+    eq('기록 파일을 표에 적지 않았으므로 화면이 부르는 경로는 어디에도 없어 걸린다', C.labFails(dir, G, 'search').fails.length, 1);
+    // 표에 적은 파일은 모두 있어야 한다. 엔진과 기록 파일을 표에 적으면 없을 때 실패다
+    const saved = Object.assign({}, C.LABS.search);
+    try {
+      C.LABS.search.engine = 'js/lab-sim-search.js';
+      eq('표에 적은 엔진 파일이 없으면 실패다', C.labFails(dir, G, 'search').fails.some((f) => /lab-sim-search\.js/.test(f)), true);
+      C.LABS.search.engine = undefined;
+      C.LABS.search.rec = ['lab-rec-search.js', 'lab-rec-search-c.js'];
+      eq('표에 적은 기록 파일이 하나라도 없으면 실패다', C.labFails(dir, G, 'search').fails.some((f) => /lab-rec-search-c\.js/.test(f)), true);
+      C.LABS.search.rec = ['lab-rec-search.js', 'lab-rec-search-b.js'];
+      eq('표에 적은 파일이 모두 있으면 기록 경로를 대조해 통과한다', C.labFails(dir, G, 'search').fails, []);
+    } finally {
+      Object.assign(C.LABS.search, saved);
+      C.LABS.search.allow = realAllow;
+    }
+  } finally {
+    C.LABS.search.engine = realEngine;
+    C.LABS.search.rec = realRec;
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+}
+
 console.log(`${pass} 통과, ${fail} 실패`);
 process.exit(fail ? 1 : 0);

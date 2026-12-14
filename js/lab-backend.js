@@ -19,8 +19,42 @@
 
   // 한 번에 보내는 시계의 상한(초). 오래 비운 탭이 돌아와도 이만큼만 간다.
   const MAX_STEP_SEC = 10;
-  // 페이지의 data-lab 값마다 엔진, 시드, 기록 파일이 놓이는 전역 이름. 기록 파일은 여럿이고 이 순서로 읽는다
-  const LABS = { pipeline: { engine: 'LabSimPipeline', seed: 'LAB_SEED_PIPELINE', rec: ['LAB_REC_PIPELINE', 'LAB_REC_PIPELINE_B'] } };
+  // 페이지의 data-lab 값마다 엔진, 시드, 기록 파일이 놓이는 전역 이름. 기록 파일은 여럿이고 이 순서로 읽는다.
+  // seed 가 null 인 랩은 시드 없이 엔진을 만든다(engine.create(null)). 엔진이나 기록 전역이 페이지에 없으면 그 전역은 건너뛴다
+  const LABS = {
+    pipeline: { engine: 'LabSimPipeline', seed: 'LAB_SEED_PIPELINE', rec: ['LAB_REC_PIPELINE', 'LAB_REC_PIPELINE_B'] },
+    search: { engine: 'LabSimSearch', seed: null, rec: ['LAB_REC_SEARCH', 'LAB_REC_SEARCH_B'] },
+  };
+
+  // ---- 엔진 계약 ------------------------------------------------------------
+  // 대역이 엔진(LABS 의 engine 전역, UMD)에게 요구하는 것이다. 엔진은 화면과 저장소와 실제 시계를 모르고, 시간은 대역이 보내 준다.
+  //
+  // 엔진 모듈(engineApi)
+  //   VERSION         숫자. 저장해 둔 meta 의 v 와 같을 때만 저장된 상태를 되살린다
+  //   ROUTES          선택. [[메서드, 경로 틀], …] 이고 틀의 {x} 는 비지 않은 경로 한 마디다. 있으면 이 표에 없는 경로는 기록 파일에서 먼저 찾고
+  //                   거기에 없을 때만 엔진에 묻는다. 없으면 모든 경로를 엔진에 묻는다
+  //   create(seed, saved)
+  //                   엔진 하나를 만든다. saved 가 없으면 시드에서 처음 상태를 만들고, 있으면 snapshot() 이 돌려준 값으로 되살린다.
+  //                   seed 는 LABS 의 seed 전역의 값이고, 시드가 없는 랩(seed: null)이면 null 이다
+  // 엔진(create 가 돌려주는 객체)
+  //   now()           가상 시계(초)
+  //   advance(sec)    가상 시계를 sec 초 보내고, 그 사이에 일어날 일을 처리한다
+  //   rev()           정수. 상태가 바뀔 때마다 늘어난다. 대역은 이 값이 달라졌을 때만 상태를 저장한다
+  //   snapshot()      저장할 수 있는 순수 JSON 값이고 rev 와 ms(가상 시계 밀리초)를 꼭 담는다. create(seed, snapshot()) 은 rev() 와 now() * 1000 이
+  //                   같은 엔진이어야 한다. 다르면 저장된 상태를 버리고 처음 상태로 시작한다. 처음으로 되돌릴 때는 create(seed).snapshot() 의 rev 만
+  //                   저장된 회차 다음 번호로 바꿔 create(seed, 그 값)에 넘기므로, rev 를 바꾼 snapshot 도 그 rev 로 되살아나야 한다
+  //   handle(method, path, query, body, headers)
+  //                   요청 하나에 답한다. method 는 대문자, path 는 퍼센트 인코딩을 푼 경로, query 는 ? 뒤를 푼 { 키: 값 } 객체(같은 키는 마지막 값, 없으면 {}),
+  //                   body 는 JSON 으로 읽은 값(본문이 없으면 null), headers 는 키를 소문자로 바꾼 객체다.
+  //                   이 엔진이 답하지 않는 요청이면 null 이다(대역이 기록 파일에서 찾고, 거기도 없으면 501 을 돌려준다).
+  //                   답은 { status, body, headers?, cost_ms? } 이다. headers 는 [이름]: 값 객체이고, cost_ms 가 0보다 크면 대역이
+  //                   그만큼 실제로 기다린 뒤 답하며 X-Lab-Cost-Ms 머리로 알린다.
+  //                   기다렸다 끝나는 요청은 { cost_ms, resume(eng) } 를 돌려준다. 대역이 cost_ms 만큼 기다린 뒤 지금 엔진을 resume 에 넘기고
+  //                   그 답({ status, body, headers? })을 쓴다
+  //   ctl()           선택. { api: { 스위치: 글자 값, … } } 이다. 있으면 기록 항목의 when 과 처음 값을 견준다
+  // 기록 파일이 답하는 때는 셋이다. 경로 표에 없는 경로, 기록 항목에 over 가 있는 경로(엔진보다 먼저), 엔진이 null 을 돌려준 경로.
+  // 시드가 있는 랩의 엔진은 기록 파일을 읽지 않는다. 시드가 없는 랩(seed: null)의 엔진은 답할 때 기록 전역(LABS 의 rec 전역)과 window.LabRec.scene 을 읽고, 전역이 페이지에 없으면 그 경로는 null 로 답한다.
+  // 화면 코드가 장면의 조각이 필요하면 window.LabRec.frag(주제, 장면) 으로 읽는다. 대역은 그 안의 칸 이름을 해석하지 않는다
 
   function safeDecode(s) {
     try { return decodeURIComponent(s); } catch (err) { return s; }
@@ -292,6 +326,14 @@
       // 기록 파일마다 기록한 날과 그때 랩에 쌓여 있던 양. 파일 순서대로다
       parts: parts.map((d) => ({ at: d.recorded_at, lab: copy(d.lab) })),
       series: (name) => (own(series, name) ? copy(series[name]) : null),
+      // 기록 파일의 frag[주제][장면] 객체의 복사본. frag 가 있는 첫 파일에서 찾고, 없으면 null 이다. 칸 이름은 읽지 않고 그대로 돌려준다
+      frag: (topic, scene) => {
+        if (typeof topic !== 'string' || typeof scene !== 'string') return null;
+        for (const d of parts) {
+          if (isObj(d.frag) && own(d.frag, topic) && isObj(d.frag[topic]) && own(d.frag[topic], scene) && isObj(d.frag[topic][scene])) return copy(d.frag[topic][scene]);
+        }
+        return null;
+      },
       // 알림 타임라인을 지금부터 재생한다. watch 줄이 없는 이름이면 false 이고 아무것도 바꾸지 않는다
       play: (name) => {
         if (!own(series, name) || !series[name] || !Array.isArray(series[name].watch)) return false;
@@ -604,14 +646,15 @@
     try { lab = win.document.documentElement.getAttribute('data-lab'); } catch (err) { lab = null; }
     if (typeof lab !== 'string' || !Object.prototype.hasOwnProperty.call(LABS, lab)) return null;
     const names = LABS[lab];
-    if (!win[names.engine] || !win[names.seed] || typeof win.fetch !== 'function') return null;
+    // 엔진 전역은 꼭 있어야 하고, 시드 전역은 이 랩이 시드를 쓸 때(names.seed 가 글자일 때)만 꼭 있어야 한다
+    if (!win[names.engine] || (names.seed && !win[names.seed]) || typeof win.fetch !== 'function') return null;
 
     let storage = null;
     try { storage = win.localStorage || null; } catch (err) { storage = null; }
-    // 기록 파일(LAB_REC_PIPELINE, LAB_REC_PIPELINE_B)을 읽은 페이지에서만 기록 재생을 켠다. 읽지 않은 파일은 건너뛴다
+    // 기록 파일(LABS 의 rec 전역)을 읽은 페이지에서만 기록 재생을 켠다. 읽지 않은 파일은 건너뛴다
     const recData = (Array.isArray(names.rec) ? names.rec : [names.rec]).map((n) => win[n]).filter((x) => !!x && typeof x === 'object');
     const backend = create({
-      lab: lab, engine: win[names.engine], seed: win[names.seed], storage: storage,
+      lab: lab, engine: win[names.engine], seed: names.seed ? win[names.seed] : null, storage: storage,
       wall: () => Date.now() / 1000, rec: recData.length ? recData : null,
     });
 

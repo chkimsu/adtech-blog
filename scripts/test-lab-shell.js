@@ -43,7 +43,12 @@ eq('개요에서 꺼 두는 조작부가 없다', P.pages.index.hold, []);
 eq('기록 안내 줄을 붙이는 페이지는 실험, API 테스트, 지연 분석, 모니터링, Flink, 배치, 피처와 학습 데이터, 모델 학습과 배포, 투 타워, 추천 서빙, 모델 API 스펙', (G.recPages || {}).pipeline, ['experiments', 'console', 'latency', 'monitor', 'flink', 'batch', 'features', 'training', 'two-tower', 'serving', 'contract', 'deploy']);
 const nt = G.notices || {};
 eq('안내 칸 일곱에 글이 있다', ['storage', 'resetFailed', 'rec', 'recPage', 'notRecorded', 'recSettings', 'notListed'].map((k) => typeof nt[k] === 'string' && nt[k].length > 0), [true, true, true, true, true, true, true]);
-eq('안내 칸은 이 일곱과 새 네 칸(originOnly, recOrder, recReset, recResetTip)이다', Object.keys(nt).sort(), ['notListed', 'notRecorded', 'originOnly', 'rec', 'recOrder', 'recPage', 'recReset', 'recResetTip', 'recSettings', 'resetFailed', 'storage']);
+eq('안내 칸은 이 일곱과 새 여섯 칸(originOnly, recOrder, recPageLab, recReset, recResetTip, recResetTipLab)이다', Object.keys(nt).sort(), ['notListed', 'notRecorded', 'originOnly', 'rec', 'recOrder', 'recPage', 'recPageLab', 'recReset', 'recResetTip', 'recResetTipLab', 'recSettings', 'resetFailed', 'storage']);
+eq('되돌리기 단추의 랩별 title 은 검색 랩만 있다', nt.recResetTipLab, { search: '이 랩의 기록 재생 단추를 누르기 전 처음 화면으로 돌아갑니다. 체크한 기록은 남습니다.' });
+{
+  const s3e = G.labs.filter((l) => l.id === 'search')[0].rounds.filter((r) => r.n === 3)[0].steps.filter((x) => x.id === '3e')[0];
+  eq('검색 랩 3회차 3e 의 할 일 글', s3e.do, '17번 실험(쓰기와 읽기 분리)에서 「켜기」를 누르고 20초쯤 뒤 「끄기」를 누릅니다. 원본 랩에서는 2분 뒤에 끄며 이 페이지에서는 그 진행을 줄여서 보여 줍니다');
+}
 eq('되돌리기 단추의 글과 title 은 새 문구 그대로다', [nt.recReset, nt.recResetTip], ['누르기 전으로 되돌리기', '이 랩의 기록 재생 단추를 누르기 전 처음 화면으로 돌아갑니다. 가상 랩에 보낸 이벤트와 체크한 기록은 남습니다.']);
 eq('없앤 조작부 옆 글(originOnly)과 기록한 순서 줄의 글(recOrder)은 새 문구 그대로다', [nt.originOnly, nt.recOrder], ['원본 랩에서만', '이 페이지의 단추는 원본 랩에서 순서대로 한 번씩 눌러 기록한 것이라 순서를 건너뛰어 누르면 앞 단추의 결과가 이미 든 화면이 나옵니다.']);
 const isPlain = (x) => !!x && typeof x === 'object' && !Array.isArray(x);
@@ -116,6 +121,19 @@ eq('기록이 없으면 빈 문자열', L.recPageLine('{date}', undefined), '');
 eq('기록 안내 줄의 수는 천 단위로 끊는다', L.recPageLine('{kafka} {pairs}', { at: '2026-12-09', lab: { feature_pairs: 708, kafka_end_total: 5340 } }), '5,340 708');
 eq('기록 안내 줄의 날짜는 앞의 0을 뺀다', L.recPageLine('{date}', { at: '2026-12-09', lab: { feature_pairs: 1, kafka_end_total: 1 } }), '2026년 12월 9일');
 eq('날짜나 양이 깨졌으면 빈 문자열', [L.recPageLine('{date}', { at: '12/09', lab: REC.lab }), L.recPageLine('{kafka}', { at: REC.at, lab: { feature_pairs: 5 } }), L.recPageLine('{pairs}', { at: REC.at })], ['', '', '']);
+
+// 랩마다 다른 맨 위 줄: 검색 랩 문구는 날짜와 기록 파일 lab 칸의 같은 이름 숫자로 채운다
+const SREC = { at: '2026-12-14', lab: { docs: 30000, queries: 13 } };
+const SW = nt.recPageLab && nt.recPageLab.search;
+eq('검색 랩 문구는 날짜와 문서 수 자리를 하나씩 가진다', ['{date}', '{docs}'].map((t) => (SW || '').split(t).length - 1), [1, 1]);
+eq('recPageLab: 검색 랩 문구가 날짜와 문서 수로 채워진다', L.recPageText({ notices: nt }, 'search', SREC), '이 페이지의 상태 값과 측정값은 2026년 12월 14일에 원본 랩에서 기록했습니다. 기록을 시작할 때 읽기 인덱스에는 문서 30,000건이 들어 있었습니다.');
+eq('recPageLab: lab.docs 가 없으면 빈 글', [L.recPageText({ notices: nt }, 'search', { at: SREC.at, lab: { queries: 13 } }), L.recPageText({ notices: nt }, 'search', { at: SREC.at }), L.recPageText({ notices: nt }, 'search', { at: SREC.at, lab: { docs: '3' } })], ['', '', '']);
+eq('recPageLab: 날짜가 깨졌으면 빈 글', L.recPageText({ notices: nt }, 'search', { at: '12/14', lab: SREC.lab }), '');
+eq('recPageLab: 모르는 {이름} 이 남으면 빈 글', [L.recPageLineLab('{date} {nope}', SREC), L.recPageLineLab('{docs} {constructor}', SREC)], ['', '']);
+eq('recPageLab: 자리가 없는 글은 그대로, 비었거나 기록이 없으면 빈 글', [L.recPageLineLab('가나다', SREC), L.recPageLineLab('', SREC), L.recPageLineLab('{docs}', undefined)], ['가나다', '', '']);
+eq('recPageLab: 천 단위 쉼표는 지금 방식 그대로', L.recPageLineLab('{docs}', { at: SREC.at, lab: { docs: 1234567 } }), '1,234,567');
+eq('recPageLab: 파이프라인은 지금 문구 그대로(kafka 와 pairs 가 없으면 빈 글까지)', [L.recPageText({ notices: nt }, 'pipeline', REC), L.recPageText({ notices: nt }, 'pipeline', { at: REC.at, lab: { docs: 1 } }), L.recPageText({ notices: nt }, 'pipeline', REC) === L.recPageLine(nt.recPage, REC)], [L.recPageLine(nt.recPage, REC), '', true]);
+eq('recPageLab: 그 랩 문구가 없으면 recPage 로 돌아간다', L.recPageText({ notices: { recPage: '{kafka}' } }, 'x', REC), '9');
 
 // 페이지 맨 위 줄이 쓰는 기록 파일: recPart 에 적힌 번호의 LabRec.parts 값이고 적지 않았으면 0(첫 파일)이다
 const REC2 = { at: '2026-01-01', lab: REC.lab, parts: [{ at: '2026-01-01', lab: REC.lab }, { at: '2026-02-03', lab: { feature_pairs: 3, kafka_end_total: 7 } }] };
@@ -271,6 +289,8 @@ m = L.strip(G, 'pipeline', 'batch', prog([], 4));
 eq('4회차의 배치 페이지는 4e가 지금 칸이고 이전은 4d다', [nowOf(m), stepOf(m.prev), stepOf(m.next)], ['4-5', '4-4', '4-6']);
 m = L.strip(G, 'pipeline', 'system-design', prog(['5m', '5l'], 5));
 eq('5회차 마지막 단계는 설계 면접 페이지에 있고 다음은 표지다', [m.mode, m.round.n, m.cells.length, nowOf(m), m.next.cover, m.next.href], ['round', 5, 13, '5-13', true, 'labs.html#guide']);
+m = L.strip(G, 'search', 'index', { done: [], round: { search: 5 } }, '#sec-arch');
+eq('검색 랩 5회차 마지막 단계 다음의 표지 링크는 랩을 싣는다', [m.next.cover, m.next.href], [true, 'labs.html?lab=search#guide']);
 // 학습 페이지의 5회차 단계 다섯은 닻 셋에 나뉜다(한 닻에 둘, 다른 닻에 둘, 또 다른 닻에 하나)
 const trainSteps = P.rounds[4].steps.filter((s) => s.page === 'training');
 const trainAnchors = trainSteps.map((s) => s.href.split('#')[1]);
@@ -525,7 +545,7 @@ function fakeDom() {
     querySelector(sel) { return this.querySelectorAll(sel)[0] || null; }
     addEventListener(type, fn) { (this.on[type] = this.on[type] || []).push(fn); }
     fire(type) { (this.on[type] || []).forEach((fn) => fn({ type: type, target: this, preventDefault() {}, stopPropagation() {} })); }
-    focus() {}
+    focus() { this.focused = true; }
   }
   return { El: El, Text: Text };
 }
@@ -557,7 +577,7 @@ function runShell(o) {
     createElement: (tag) => new El(tag, HTML), createElementNS: (ns, tag) => new El(tag, ns), createTextNode: (t) => new Text(t),
     getElementById: (id) => html.querySelector('#' + id), querySelector: (sel) => html.querySelector(sel), querySelectorAll: (sel) => html.querySelectorAll(sel), addEventListener: hear(docOn) };
   const win = { document: doc, LabGuide: o.guide || G, LAB_BACKEND: o.backend, LabRec: o.rec, localStorage: o.storage,
-    location: { search: '', hash: o.hash || '', href: 'http://lab.test/page.html', origin: 'http://lab.test', reload: () => { reloads.n += 1; } },
+    history: o.history, location: { search: o.search || '', hash: o.hash || '', pathname: o.pathname || '/page.html', href: 'http://lab.test/page.html', origin: 'http://lab.test', reload: () => { reloads.n += 1; } },
     addEventListener: hear(on), setTimeout: () => 0, clearTimeout: () => {}, clearInterval: () => {}, setInterval: (fn) => { ticks.push(fn); return 0; }, fetch: () => Promise.resolve({ ok: false }) };
   new Function('window', 'self', 'module', shellSrc)(win, win, undefined);
   return { html: html, win: win, reloads: reloads, tick: () => ticks.forEach((fn) => fn()), fire: (type) => (on[type] || []).forEach((fn) => fn({ type: type })),
@@ -587,6 +607,62 @@ console.log('그리기 부분 — 표지와 랩 페이지의 안내 줄, 되돌�
   eq('회차 다섯이 모두 열린 표지: 탭 다섯이 모두 켜져 있고 준비 중 표시가 없다', [v.all('#lab-gd .lab-rt button').filter((b) => b.disabled).length, v.all('#lab-gd .lab-rt .lab-src-w').length], [0, 0]);
   v = runShell({ html: { 'data-lab': 'cover' }, body: coverBody, storage: store() });
   eq('표지에서 저장이 되면 저장 안내 줄이 없다', [v.all('.lab-note').length, v.all('#lab-gd .lab-gr').length], [0, 6]);
+
+  // 회차가 열린 랩이 둘이면 회차 탭 위에 랩 탭이 있고, 처음에는 첫 랩(파이프라인)이 보이며 진행 기록은 랩마다 따로다
+  const sm = 'x 파이프라인 랩을 따라가는 길';
+  const coverBody2 = [['section', { id: 'guide' }, ['div', { class: 'lab-maph' }, ['h2', {}, '회차 길잡이'], ['small', {}, sm]], ['div', { class: 'lab-gd', id: 'lab-gd' }]]];
+  const st2 = store();
+  v = runShell({ html: { 'data-lab': 'cover' }, body: coverBody2, storage: st2 });
+  eq('표지: 랩 탭은 파이프라인, 검색 랩 둘이고 처음에는 파이프라인의 회차 5개와 1회차 단계 6개', [v.all('#lab-gd .lab-lt button').map((b) => [b.textContent, b.getAttribute('aria-pressed')]), v.all('#lab-gd .lab-rt button').length, v.all('#lab-gd .lab-gr').length, v.text('.lab-maph small')], [[['파이프라인 랩', 'true'], ['검색 랩', 'false']], 5, 6, sm]);
+  v.one('#lab-lt-search').fire('click');
+  eq('표지: 검색 랩 탭을 누르면 검색 랩의 회차 5개와 1회차 단계 7개가 보이고 설명 줄의 랩 이름이 바뀐다', [v.all('#lab-gd .lab-rt button').length, v.all('#lab-gd .lab-gr').length, v.one('#lab-lt-search').getAttribute('aria-pressed'), v.text('.lab-maph small'), v.all('#lab-gd .lab-go')[0].getAttribute('href')], [5, 7, 'true', 'x 검색 랩을 따라가는 길', 'lab-search-concepts.html#c-inverted']);
+  const cb1 = v.all('#lab-gd .lab-cbx')[0]; cb1.checked = true; cb1.fire('change');
+  eq('표지: 검색 랩 1a 를 체크해도 파이프라인 1a 는 그대로다', [L.read(st2).done, v.one('#lab-rt-1').textContent.indexOf('1/7') >= 0], [['search:1a'], true]);
+  v.one('#lab-lt-pipeline').fire('click');
+  eq('표지: 파이프라인 탭으로 돌아가면 파이프라인 1회차 0/6', [v.one('#lab-rt-1').textContent.indexOf('0/6') >= 0, v.all('#lab-gd .lab-gr').length], [true, 6]);
+
+  // 표지는 ?lab= 값으로 처음 보일 랩을 고른다
+  {
+    const sm0 = 'x 파이프라인 랩을 따라가는 길';
+    const cb = [['section', { id: 'guide' }, ['div', { class: 'lab-maph' }, ['h2', {}, '회차 길잡이'], ['small', {}, sm0]], ['div', { class: 'lab-gd', id: 'lab-gd' }]]];
+    const first = (search) => { const vv = runShell({ html: { 'data-lab': 'cover' }, body: cb, storage: store(), search: search }); return [vv.one('#lab-lt-search').getAttribute('aria-pressed'), vv.all('#lab-gd .lab-gr').length]; };
+    eq('표지: ?lab=search 이면 검색 랩 탭이 처음에 열린다', first('?lab=search'), ['true', 7]);
+    eq('표지: 값이 없거나 모르는 랩이거나 다른 값과 함께 와도 규칙대로다', [first(''), first('?lab=nope'), first('?embed=1'), first('?embed=1&lab=search'), first('?lab=pipeline')], [['false', 6], ['false', 6], ['false', 6], ['true', 7], ['false', 6]]);
+  }
+
+  // 회차가 열린 랩이 하나뿐이면(검색 랩을 닫은 복사본) 랩 탭이 없고 머리 글은 원래 문장 그대로다
+  {
+    const GOne = { labs: G.labs.map((l) => (l.id === 'search' ? Object.assign({}, l, { ready: false }) : l)), cover: G.cover, notices: G.notices };
+    const w = runShell({ html: { 'data-lab': 'cover' }, body: coverBody2, storage: store(), guide: GOne });
+    eq('표지: 회차가 열린 랩이 하나뿐이면 랩 탭이 없고 머리 글이 원래 문장 그대로다', [w.all('#lab-gd .lab-lt').length, w.all('#lab-gd .lab-rt button').length, w.text('.lab-maph small')], [0, 5, sm]);
+  }
+  // 실제 labs.html 의 머리 문장에는 첫 랩의 이름이 들어 있다(머리 글의 랩 이름 바꾸기가 이 문장을 바탕으로 한다)
+  {
+    const m = /<div class="lab-maph">[\s\S]*?<small>([^<]*)<\/small>/.exec(readT('labs.html'));
+    eq('labs.html 의 머리 문장(.lab-maph small)에 첫 랩의 이름이 들어 있다', [!!m, !!m && m[1].indexOf(G.labs[0].title) >= 0], [true, true]);
+    const w = runShell({ html: { 'data-lab': 'cover' }, body: [['section', { id: 'guide' }, ['div', { class: 'lab-maph' }, ['h2', {}, '회차 길잡이'], ['small', {}, m ? m[1] : '']], ['div', { class: 'lab-gd', id: 'lab-gd' }]]], storage: store(), search: '?lab=search' });
+    eq('?lab=search 로 처음 열면 머리 글의 랩 이름이 검색 랩 이름이다', [w.text('.lab-maph small').indexOf(G.labs[1].title) >= 0, w.text('.lab-maph small').indexOf(G.labs[0].title) >= 0], [true, false]);
+  }
+  // 랩 탭을 누르면 주소의 lab 값이 바뀐다. 다른 값과 # 뒤는 그대로이고 기록은 늘지 않으며 history 가 없어도 오류가 없다
+  {
+    const calls = [];
+    const hist = { state: { k: 1 }, replaceState: (st, t, url) => { calls.push(url); } };
+    const w = runShell({ html: { 'data-lab': 'cover' }, body: coverBody2, storage: store(), history: hist, search: '?embed=1', hash: '#guide', pathname: '/labs.html' });
+    w.one('#lab-lt-search').fire('click');
+    w.one('#lab-lt-pipeline').fire('click');
+    eq('표지: 랩 탭을 누르면 주소의 lab 값이 바뀌고(검색 랩은 lab=search, 첫 랩은 값 없음) embed=1 과 #guide 가 남는다', calls, ['/labs.html?embed=1&lab=search#guide', '/labs.html?embed=1#guide']);
+    const calls2 = [];
+    const w2 = runShell({ html: { 'data-lab': 'cover' }, body: coverBody2, storage: store(), history: { replaceState: (st, t, url) => { calls2.push(url); } }, search: '?lab=search&embed=1' });
+    w2.one('#lab-lt-pipeline').fire('click');
+    eq('표지: 처음부터 lab 값이 있어도 첫 랩을 누르면 lab 값만 빠지고 다른 값은 남는다(주소에 # 가 없으면 그대로 없다)', calls2, ['/page.html?embed=1']);
+    let threw = null;
+    try { const w3 = runShell({ html: { 'data-lab': 'cover' }, body: coverBody2, storage: store() }); w3.one('#lab-lt-search').fire('click'); w3.one('#lab-lt-pipeline').fire('click'); } catch (e) { threw = String(e); }
+    eq('표지: history 가 없는 환경에서도 랩 탭을 눌러 오류가 나지 않는다', threw, null);
+    const w4 = runShell({ html: { 'data-lab': 'cover' }, body: coverBody2, storage: store(), history: {} });
+    let threw4 = null;
+    try { w4.one('#lab-lt-search').fire('click'); } catch (e) { threw4 = String(e); }
+    eq('표지: replaceState 가 없는 history 에서도 오류가 나지 않는다', threw4, null);
+  }
 
   // 되돌리기: 저장이 처음부터 막혀 있었으면 실패 안내 없이 새로 고친다. 저장이 되다가 되돌린 상태만 저장하지 못했으면 전처럼 실패 안내를 보이고 새로 고치지 않는다
   const backend = (first, afterReset) => { const b = { ok: first, resets: 0, info: () => ({ storageOk: b.ok, unhandled: [] }), reset: () => { b.resets += 1; b.ok = afterReset; } }; return b; };
@@ -660,6 +736,12 @@ console.log('그리기 부분 — 기록 파일 번호로 고른 맨 위 줄, �
   eq('장면이 있는 페이지의 recOrder 줄 안에 단추가 하나, 글과 title 이 길잡이 데이터 그대로', [rb.length, rb[0] && rb[0].textContent, rb[0] && rb[0].getAttribute('title'), rb[0] && rb[0].getAttribute('type')], [1, '되돌리기', '설명', 'button']);
   rb[0].fire('click');
   eq('누르면 장면만 되돌리고(reset 아님) 새로 고친다', [bk.scenes, bk.resets, v.reloads.n], [1, 0, 1]);
+  // 되돌리기 단추의 title 은 랩마다 다르게 둘 수 있다: 검색 랩 페이지는 검색 랩의 글, 파이프라인 랩 페이지는 종전 글 그대로
+  {
+    const gs = fake({ notices: { recOrder: '순서 안내', recReset: '되돌리기', recResetTip: '종전 글' }, recPart: {}, scenePages: { pipeline: ['experiments'], search: ['experiments'] } });
+    const tipOf = (lab) => { const w = runShell({ html: { 'data-lab': lab, 'data-lab-page': 'experiments' }, body: labBody, storage: store(), rec: { at: '2026-12-14', lab: { docs: 30000, kafka_end_total: 5110, feature_pairs: 358 } }, backend: sb(), guide: gs }); const b = w.all('.lab-note[data-notice="recOrder"] button')[0]; return b ? b.getAttribute('title') : null; };
+    eq('되돌리기 단추 title: 검색 랩 페이지는 검색 랩의 글, 파이프라인 랩 페이지는 종전 글 그대로', [tipOf('search'), tipOf('pipeline')], [G.notices.recResetTipLab.search, '종전 글']);
+  }
   v = runShell({ html: expPage, body: labBody, storage: store(), rec: recB, backend: sb(), guide: sg({ recReset: '' }) });
   eq('단추 글이 비면 단추를 그리지 않는다', v.all('.lab-note[data-notice="recOrder"] button').length, 0);
   v = runShell({ html: expPage, body: labBody, storage: store(), rec: recB, backend: sb(), guide: fake({ notices: { recOrder: '순서 안내', recReset: '되돌리기' }, recPart: { pipeline: { experiments: 1 } } }) });
@@ -683,6 +765,121 @@ console.log('그리기 부분 — 기록 파일 번호로 고른 맨 위 줄, �
   eq('originOnly 글이 비면 끄기만 하고 줄은 그리지 않는다', [v.one('#x-go').disabled, v.one('#x-go').getAttribute('aria-disabled'), v.all('[data-notice="originOnly"]').length, v.all('.lab-src').length], [true, 'true', 0, 0]);
   v = runShell({ html: expPage, body: ctlBody, storage: store(), guide: fake({ notices: { originOnly: '원본 랩에서만' }, offOrigin: { pipeline: { index: ['#x-go'] } } }) });
   eq('다른 페이지의 offOrigin 은 이 페이지의 조작부를 끄지 않는다', [v.one('#x-go').disabled, v.all('[data-notice="originOnly"]').length], [false, 0]);
+}
+
+console.log('두 번째 랩(검색 랩)의 길잡이 줄과 랩마다 따로 저장되는 진행 기록');
+{
+  const SE = G.labs.filter((l) => l.id === 'search')[0];
+  eq('검색 랩은 표지에서 열려 있고 회차 5개를 갖는다', [G.labs.map((l) => l.id), SE.ready, SE.rounds.map((r) => [r.n, r.ready]), SE.short, SE.title], [['pipeline', 'search', 'targeting'], true, [[1, true], [2, true], [3, true], [4, true], [5, true]], '검색', '검색 랩']);
+  const sIds = SE.rounds.map((r) => r.steps.map((s) => s.id));
+  eq('검색 랩 회차마다 단계 수는 7, 9, 6, 8, 5이고 모두 35단계다', [sIds.map((a) => a.length), sIds.flat().length], [[7, 9, 6, 8, 5], 35]);
+  eq('검색 랩 단계 id 는 1a 부터 5e 까지 원본 그대로다', sIds, [['1a', '1b', '1c', '1d', '1e', '1f', '1g'], ['2a', '2b', '2c', '2d', '2e', '2f', '2g', '2h', '2i'], ['3a', '3b', '3c', '3d', '3e', '3f'], ['4a', '4b', '4c', '4d', '4e', '4f', '4g', '4h'], ['5a', '5b', '5c', '5d', '5e']]);
+  const allSteps = SE.rounds.flatMap((r) => r.steps);
+  eq('검색 랩 단계의 page 는 모두 그 랩의 준비된 페이지이고 href 의 파일 이름이 그 페이지의 파일과 같다',
+    allSteps.filter((s) => !(SE.pages[s.page] && SE.pages[s.page].ready && s.href.split('#')[0] === SE.pages[s.page].file)).map((s) => s.id), []);
+  eq('검색 랩 단계는 여섯 칸(id, page, href, short, do, see)만 갖고 모두 글이 있다',
+    allSteps.filter((s) => Object.keys(s).sort().join() !== 'do,href,id,page,see,short' || Object.keys(s).some((k) => typeof s[k] !== 'string' || !s[k])).map((s) => s.id), []);
+  eq('검색 랩의 차례: 구역 이름과 페이지 순서', SE.groups, [['시작', ['index']], ['색인과 질의', ['concepts', 'anatomy', 'console', 'swap']], ['후보군과 실험', ['retrieval', 'experiments']], ['정리와 면접', ['interview', 'glossary']]]);
+  eq('검색 랩의 페이지 9쪽: 이름과 파일', Object.keys(SE.pages).map((k) => [k, SE.pages[k].title, SE.pages[k].file]), [
+    ['index', '개요', 'lab-search-index.html'], ['concepts', '기본 개념', 'lab-search-concepts.html'], ['anatomy', '색인 구조', 'lab-search-anatomy.html'],
+    ['console', '질의 콘솔', 'lab-search-console.html'], ['swap', '색인 교체', 'lab-search-swap.html'], ['retrieval', '후보군 추출', 'lab-search-retrieval.html'],
+    ['experiments', '실험', 'lab-search-experiments.html'], ['interview', '면접 준비', 'lab-search-interview.html'], ['glossary', '용어', 'lab-search-glossary.html']]);
+  eq('검색 랩의 페이지가 모두 차례에 한 번씩 들어 있고 준비된 페이지는 개요, 색인 구조, 질의 콘솔, 색인 교체, 후보군 추출, 실험, 읽는 3쪽이다', [SE.groups.flatMap((g) => g[1]).sort(), Object.keys(SE.pages).filter((k) => SE.pages[k].ready)], [Object.keys(SE.pages).sort(), ['index', 'concepts', 'anatomy', 'console', 'swap', 'retrieval', 'experiments', 'interview', 'glossary']]);
+  eq('파이프라인의 페이지 데이터는 검색 랩이 들어와도 그대로다', [Object.keys(P.pages).length, P.pages.index.file, P.pages.index.title, P.pages.serving.src], [25, 'lab-pipeline-index.html', '개요', 'rec']);
+
+  // 진행 기록은 한 저장 키에 두되 단계 키와 하던 회차에 랩 이름이 붙어, 같은 단계 id(1a)를 한쪽에서 체크해도 다른 쪽은 그대로다
+  const two = (id) => ({ id: id, title: id, ready: true, rounds: [{ n: 1, title: 'r', ready: true, steps: [
+    { id: '1a', page: 'index', href: `lab-${id}-index.html`, short: 'a', do: 'd', see: 'e' }, { id: '1b', page: 'index', href: `lab-${id}-index.html#x`, short: 'b', do: 'd', see: 'e' }] }],
+    groups: [['시작', ['index']]], pages: { index: { title: '개요', file: `lab-${id}-index.html`, ready: true } } });
+  const GT = { labs: [two('pipeline'), two('search')], cover: G.cover };
+  const sp = store();
+  L.setDone(sp, 'pipeline:1a', true);
+  eq('파이프라인의 1a 를 체크해도 검색 랩의 1a 는 안 한 단계다', [L.nextStep(GT, 'pipeline', L.read(sp)).id, L.nextStep(GT, 'search', L.read(sp)).id], ['1b', '1a']);
+  L.setDone(sp, 'search:1a', true); L.setDone(sp, 'pipeline:1a', false);
+  eq('체크를 풀어도 다른 랩의 체크는 남는다', [L.read(sp).done, L.nextStep(GT, 'pipeline', L.read(sp)).id, L.nextStep(GT, 'search', L.read(sp)).id], [['search:1a'], '1a', '1b']);
+  L.setRound(sp, 'pipeline', 2); L.setRound(sp, 'search', 1);
+  eq('하던 회차도 랩마다 따로이고 저장 키는 하나(lab:progress)이며 랩 이름이 붙은 키가 옛 값과 섞이지 않는다', [L.read(sp).round, Object.keys(sp.m)], [{ pipeline: 2, search: 1 }, ['lab:progress']]);
+  const sr = store();
+  L.setDone(sr, 'pipeline:1a', true);
+  eq('실제 길잡이 데이터에서도 파이프라인의 1a 를 체크해도 검색 랩의 1a 는 안 한 단계다', [L.nextStep(G, 'pipeline', L.read(sr)).id, L.nextStep(G, 'search', L.read(sr)).id], ['1b', '1a']);
+  L.setDone(sr, 'search:1a', true); L.setRound(sr, 'search', 2);
+  eq('실제 길잡이 데이터에서 검색 랩의 체크와 회차는 파이프라인 진행에 섞이지 않는다', [L.nextStep(G, 'pipeline', L.read(sr)).id, L.nextStep(G, 'search', L.read(sr)).id, L.read(sr).round], ['1b', '1b', { search: 2 }]);
+  const old = store(); old.setItem('lab:progress', JSON.stringify({ done: ['pipeline:1a', 'pipeline:3c'], round: { pipeline: 3 } }));
+  L.setDone(old, 'search:1a', true);
+  eq('파이프라인에서 이미 저장된 진행 기록은 검색 랩 체크를 더해도 잃지 않는다', JSON.parse(old.m['lab:progress']), { done: ['pipeline:1a', 'pipeline:3c', 'search:1a'], round: { pipeline: 3 } });
+
+  // 랩이 준비 중(ready false)이어도 준비된 페이지는 열린다. 틀은 랩이 아니라 페이지의 ready 만 본다
+  const GR2 = { labs: [two('pipeline'), Object.assign(two('search'), { ready: false, rounds: [], pages: { index: { title: '개요', file: 'lab-search-index.html', ready: true }, concepts: { title: '기본 개념', file: 'lab-search-concepts.html', ready: false } },
+    groups: [['시작', ['index']], ['색인과 질의', ['concepts']]] })], cover: G.cover };
+  const ms = L.strip(GR2, 'search', 'index', L.read(store()));
+  eq('준비 중인 랩의 준비된 페이지: 띠는 차례 모드이고 준비된 페이지만 센다', [ms.mode, ms.index, ms.total, ms.prev, ms.next, ms.back], ['toc', 1, 1, null, null, null]);
+  eq('준비 중인 랩의 준비 안 된 페이지는 차례 순서가 없다', [L.strip(GR2, 'search', 'concepts', L.read(store())).index], [null]);
+  const vs = runShell({ html: { 'data-lab': 'search', 'data-lab-page': 'index' }, body: labBody, storage: store(), guide: GR2 });
+  const links = vs.all('.lab-tp a').filter((a) => a.getAttribute('href') === 'lab-search-index.html' || a.textContent === '기본 개념');
+  eq('준비 중인 랩의 준비된 페이지는 차례 패널에서 링크이고 준비 안 된 페이지는 링크가 아니다', [vs.all('.lab-bar').length, links.map((a) => [a.textContent, a.getAttribute('href')])], [1, [['개요', 'lab-search-index.html'], ['기본 개념', null]]]);
+}
+
+{
+  const T = G.labs.filter((l) => l.id === 'targeting')[0];
+  const want = [['index', '개요'], ['conditions', '캠페인 조건'], ['segments', '세그먼트'], ['pool', '후보풀'], ['predict', 'pCTR과 pCVR'], ['auction', '경매'], ['unified', '통합 모델과 지면별 모델']];
+  eq('타겟팅 랩 줄: 제목, 준비 여부, 회차', [T.title, T.short, T.ready, T.rounds], ['타겟팅과 예측', '타겟팅', true, []]);
+  eq('타겟팅 랩의 페이지 7개가 순서와 제목대로 있다', T.groups.flatMap((g) => g[1]).map((id) => [id, T.pages[id].title]), want);
+  eq('타겟팅 랩의 차례 그룹 이름', T.groups.map((g) => [g[0], g[1]]), [['시작', ['index']], ['타겟팅', ['conditions', 'segments', 'pool']], ['예측과 경매', ['predict', 'auction', 'unified']]]);
+  eq('타겟팅 랩의 파일 이름', Object.keys(T.pages).map((id) => T.pages[id].file), want.map((w) => 'lab-targeting-' + w[0] + '.html'));
+  eq('타겟팅 랩은 개요, 캠페인 조건, 세그먼트, 후보풀, pCTR과 pCVR, 경매, 통합 모델과 지면별 모델 7쪽이 준비된 페이지이고 출처가 없다', Object.keys(T.pages).filter((id) => T.pages[id].ready).map((id) => [id, T.pages[id].src]), [['index', undefined], ['conditions', undefined], ['segments', undefined], ['pool', undefined], ['predict', undefined], ['auction', undefined], ['unified', undefined]]);
+  eq('타겟팅 랩의 개요는 꺼 두는 조작부가 없다', T.pages.index.hold, []);
+  eq('타겟팅 랩은 기록 재생 페이지 표에 없다', [G.recPages.targeting, G.scenePages.targeting], [undefined, undefined]);
+  const cover = readT('labs.html');
+  const lane3 = cover.slice(cover.indexOf('data-lab="targeting"'));
+  eq('표지 LAB-03 의 상자 5개가 읽는 페이지 5쪽으로 간다', (lane3.match(/data-go="[^"]+"/g) || []).map((s) => s.slice(9, -1)), ['targeting/conditions', 'targeting/segments', 'targeting/pool', 'targeting/predict', 'targeting/auction']);
+  const lane2 = cover.slice(cover.indexOf('data-lab="search"'), cover.indexOf('data-lab="targeting"'));
+  const SEv = G.labs.filter((l) => l.id === 'search')[0];
+  const goS = (lane2.match(/data-go="[^"]+"/g) || []).map((s) => s.slice(9, -1));
+  eq('표지 LAB-02 의 상자 6개가 검색 랩 페이지의 맞는 자리로 간다', goS, ['search/console#sec-console', 'search/index#sec-arch', 'search/anatomy#sec-nodes', 'search/retrieval#sec-query', 'search/retrieval#sec-funnel', 'search/retrieval#sec-cut']);
+  eq('표지가 가리키는 검색 랩 페이지는 모두 준비된 페이지다', goS.map((s) => SEv.pages[s.split('/')[1].split('#')[0]].ready), [true, true, true, true, true, true]);
+  eq('표지가 가리키는 타겟팅 페이지는 모두 준비된 페이지다', (lane3.match(/data-go="targeting\/([^"#]+)/g) || []).map((s) => T.pages[s.split('/')[1]].ready), [true, true, true, true, true]);
+}
+
+{
+  // 차례 패널의 랩 바꾸기와 다른 랩의 하던 회차
+  const P = G.labs.filter((l) => l.id === 'pipeline')[0];
+  const fp = L.firstPage(G, 'pipeline');
+  eq('firstPage: 파이프라인 랩은 첫 준비된 페이지의 파일을 돌려준다', fp && fp.href, P.pages[P.groups[0][1].filter((id) => P.pages[id].ready)[0]].file);
+  eq('firstPage: 타겟팅 랩은 개요 파일이다', L.firstPage(G, 'targeting'), { title: '개요', href: 'lab-targeting-index.html' });
+  const noPage = { labs: [{ id: 'x', title: 'x', short: 'x', ready: true, groups: [['g', ['a']]], pages: { a: { title: 'a', file: 'a.html', ready: false } }, rounds: [] }] };
+  eq('firstPage: 준비된 페이지가 없는 랩과 없는 랩 이름은 null', [L.firstPage(noPage, 'x'), L.firstPage(G, 'nope')], [null, null]);
+  const pstep = P.rounds.filter((r) => r.ready)[0].steps[0];
+  const empty = { done: [], round: {} };
+  eq('타겟팅 쪽: 진행 기록이 비어 있으면 하던 회차로가 없다', L.strip(G, 'targeting', 'conditions', empty).back, null);
+  const started = { done: [], round: { pipeline: P.rounds.filter((r) => r.ready)[0].n } };
+  const bk = L.strip(G, 'targeting', 'conditions', started).back;
+  eq('타겟팅 쪽: 파이프라인 회차가 저장되어 있으면 그 랩의 안 한 첫 단계로 돌아간다', bk && [bk.lab, bk.href], [P.short, pstep.href]);
+  const allDone = { done: [], round: started.round };
+  P.rounds.filter((r) => r.ready).forEach((r) => r.steps.forEach((st) => allDone.done.push('pipeline:' + st.id)));
+  eq('타겟팅 쪽: 파이프라인 준비된 단계를 모두 끝냈으면 하던 회차로가 없다', L.strip(G, 'targeting', 'conditions', allDone).back, null);
+  const GN = { labs: G.labs.map((l) => (l.id === 'search' ? Object.assign({}, l, { ready: false }) : l)), cover: G.cover };
+  eq('타겟팅 쪽: 준비되지 않은 랩(검색을 닫은 복사본)의 회차는 고르지 않는다', L.strip(GN, 'targeting', 'conditions', { done: [], round: { search: 1 } }).back, null);
+  const sb = L.strip(G, 'targeting', 'conditions', { done: [], round: { search: 1 } }).back;
+  eq('타겟팅 쪽: 검색 랩이 열려 있고 회차가 저장되어 있으면 그 랩의 안 한 첫 단계로 돌아간다', sb && [sb.lab, sb.href, sb.step], ['검색', 'lab-search-concepts.html#c-inverted', '1-1']);
+
+  // 준비되지 않은 가짜 랩에 회차와 단계가 있고 그 회차가 저장되어 있어도 고르지 않는다
+  const fakeStep = { id: 'z1', short: 'z단계', href: 'z.html' };
+  const GZ = { labs: [G.labs.filter((l) => l.id === 'targeting')[0], { id: 'zz', title: 'zz', short: 'zz', ready: false, groups: [], pages: {}, rounds: [{ n: 1, ready: true, steps: [fakeStep] }] }], cover: G.cover };
+  eq('다른 랩이 준비 중이면 회차와 단계가 있고 저장되어 있어도 하던 회차로로 고르지 않는다', L.strip(GZ, 'targeting', 'conditions', { done: [], round: { zz: 1 } }).back, null);
+  GZ.labs[1].ready = true;
+  eq('같은 가짜 랩이 준비되면 그 단계가 하던 회차로가 된다', (L.strip(GZ, 'targeting', 'conditions', { done: [], round: { zz: 1 } }).back || {}).href, 'z.html');
+
+  // 차례 패널: 파이프라인 랩 페이지에서 랩 칸의 링크는 타겟팅 랩으로 가는 것 하나이고, 열면 초점은 페이지 목록의 첫 링크로 간다
+  const tocPage = runShell({ html: expPage, body: labBody, storage: store() });
+  const goLinks = tocPage.all('.lab-tp a').filter((a) => a.classList.contains('lab-sw-go'));
+  eq('차례 패널의 랩 칸: 다른 랩으로 가는 링크는 검색 랩과 타겟팅 랩이고 글자와 주소가 맞다', goLinks.map((a) => [a.getAttribute('href'), a.textContent]), [['lab-search-index.html', '검색 랩 →'], ['lab-targeting-index.html', '타겟팅과 예측 →']]);
+  const closedToc = runShell({ html: expPage, body: labBody, storage: store(), guide: GN });
+  eq('차례 패널의 랩 칸: 준비 중인 랩(검색을 닫은 복사본)은 링크가 아니다', closedToc.all('.lab-tp a').filter((a) => a.classList.contains('lab-sw-go')).map((a) => a.getAttribute('href')), ['lab-targeting-index.html']);
+  const labCell = tocPage.one('.lab-sw3');
+  eq('차례 패널의 랩 칸: 지금 랩과 준비 중인 랩의 줄은 링크가 아니다', labCell.kids.filter((k) => k.tagName === 'DIV').map((k) => k.querySelectorAll('a').length), labCell.kids.filter((k) => k.tagName === 'DIV').map(() => 0));
+  tocPage.one('#lab-toc-btn').fire('click');
+  const focused = tocPage.all('a').filter((a) => a.focused);
+  eq('차례를 열면 초점은 랩 바꾸기 링크가 아니라 페이지 목록의 첫 링크로 간다', [focused.length, focused[0] && focused[0].classList.contains('lab-sw-go')], [1, false]);
 }
 
 console.log(fail ? `\n✗ ${fail}건 실패 (통과 ${pass}건)` : `\n✓ 전부 통과 (${pass}건)`);

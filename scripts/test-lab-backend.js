@@ -632,6 +632,41 @@ const RB = { recorded_at: '2026-01-02', lab: { kafka_end_total: 7, feature_pairs
   eq('over 의 답은 API 상자에 들지 않는다', J(k, 'GET', '/state').api.count, count0);
 }
 
+// ---- 두 번째 랩: 시드가 없는 엔진, 기록 조각(frag), 랩마다 다른 저장 키 -------------------
+// 엔진은 시드를 받지 않을 수 있다(create(null)). 이 가짜 엔진은 처음 받은 시드를 적어 두고 /state 에 지금 장면의 조각을 합쳐 돌려준다
+const seen2 = [];
+const E2 = { VERSION: 1, ROUTES: [['GET', '/state']], create: (seed) => { seen2.push(seed); let ms = 0; return {
+  now: () => ms / 1000, rev: () => 0, advance: (s) => { ms += s * 1000; }, snapshot: () => ({ rev: 0, ms: ms }),
+  handle: (m, p) => (m === 'GET' && p === '/state' ? { status: 200, body: { ok: true } } : null) }; } };
+const SR = { recorded_at: '2026-03-01', lab: { docs: 3 }, topics: { idx: ['base', 'built'], node: ['up'] },
+  frag: { idx: { base: { docs: 0, segments: 0 }, built: { docs: 3, segments: 1 } } }, items: [] };
+const SRB = { recorded_at: '2026-03-02', lab: { docs: 3 }, frag: { node: { up: { es: true } } }, series: {}, items: [] };
+{
+  const mk2 = (lab, rec, sto) => B.create({ lab: lab, engine: E2, seed: null, storage: sto || store(), wall: clock(10), rec: rec });
+  const k = mk2('search', [SR, SRB]);
+  eq('frag: 지금 칸이 아니어도 주제와 장면 이름으로 그 조각을 준다', [k.rec.frag('idx', 'base'), k.rec.frag('idx', 'built')], [{ docs: 0, segments: 0 }, { docs: 3, segments: 1 }]);
+  eq('frag: 둘째 기록 파일의 조각도 찾는다', k.rec.frag('node', 'up'), { es: true });
+  eq('frag: 없는 주제나 장면은 null', [k.rec.frag('idx', 'nope'), k.rec.frag('nope', 'base'), k.rec.frag('__proto__', 'base'), k.rec.frag('idx', 'constructor'), k.rec.frag(1, 'base')], [null, null, null, null, null]);
+  const got = k.rec.frag('idx', 'base'); got.docs = 99;
+  eq('frag: 돌려준 조각을 고쳐도 기록은 그대로다', k.rec.frag('idx', 'base').docs, 0);
+  eq('frag: frag 가 없는 기록 파일(지금의 파이프라인)에서는 언제나 null', [rb0().frag('t', 'start'), rb0().frag('idx', 'base')], [null, null]);
+  eq('시드가 없는 엔진도 요청에 답한다. 엔진은 시드로 null 을 받는다', [J(k, 'GET', '/state').ok, k.info().storageOk, seen2.every((x) => x === null)], [true, true, true]);
+
+  // 두 랩이 같은 저장소를 써도 장면, 단계 체크용 진행 기록 키, 엔진 상태가 랩 이름이 붙은 다른 키에 든다
+  const shared = store();
+  const ls = mk2('search', [SR], shared), lp = B.create({ lab: 'pipeline', engine: S, seed: SEED, storage: shared, wall: clock(10), rec: [REC, RB] });
+  ls.rec.setScene('idx', 'built'); lp.rec.setScene('t', 'b');
+  eq('장면은 랩마다 다른 키에 든다', Object.keys(shared.m).filter((x) => /:scenes$/.test(x)).sort(), ['lab:pipeline:scenes', 'lab:search:scenes']);
+  eq('한 랩의 장면을 옮겨도 다른 랩의 장면은 그대로다', [ls.rec.scene('idx'), lp.rec.scene('t'), JSON.parse(shared.m['lab:search:scenes']).at, JSON.parse(shared.m['lab:pipeline:scenes']).at], ['built', 'b', { idx: 'built', node: 'up' }, { t: 'b' }]);
+  const ls2 = mk2('search', [SR], shared), lp2 = B.create({ lab: 'pipeline', engine: S, seed: SEED, storage: shared, wall: clock(10), rec: [REC, RB] });
+  eq('다시 열어도 각자 자기 장면을 읽는다', [ls2.rec.scene('idx'), lp2.rec.scene('t')], ['built', 'b']);
+  ls2.resetScenes();
+  eq('한 랩의 장면만 되돌려도 다른 랩의 장면과 저장은 남는다', [ls2.rec.scene('idx'), lp2.rec.scene('t'), 'lab:pipeline:scenes' in shared.m, 'lab:search:scenes' in shared.m], ['base', 'b', true, false]);
+  ls2.reset();
+  eq('한 랩을 처음으로 되돌려도 다른 랩의 엔진 저장은 지우지 않는다', ['lab:pipeline:meta' in shared.m, 'lab:pipeline:scenes' in shared.m, 'lab:search:meta' in shared.m], [true, true, true]);
+}
+function rb0() { return B.create({ lab: 'pipeline', engine: S, seed: SEED, storage: store(), wall: clock(10), rec: [REC, RB] }).rec; }
+
 // install — 가짜 window
 const calls = [];
 const win = (lab) => ({
@@ -665,6 +700,23 @@ const win = (lab) => ({
   const w7 = win('pipeline'); w7.LAB_REC_PIPELINE_B = RB;
   B.install(w7);
   eq('없는 전역은 건너뛴다', [w7.LabRec.parts.length, w7.LabRec.at], [1, '2026-01-02']);
+  // 두 번째 랩: 엔진이나 기록 전역이 없으면 건너뛰고, 시드 전역은 없어도 된다
+  const w8 = win('search'), f8 = w8.fetch;
+  eq('검색 랩: 엔진 전역이 없으면 건드리지 않는다', [B.install(w8), w8.fetch === f8, 'LAB_BACKEND' in w8], [null, true, false]);
+  const w9 = win('search'); w9.LabSimSearch = E2;
+  const b9 = B.install(w9), r9 = await w9.fetch('/state');
+  eq('검색 랩: 시드 전역이 없어도 엔진이 있으면 켜진다. 기록 전역이 없으면 LabRec 은 없다', [!!b9, r9.status, (await r9.json()).ok, 'LabRec' in w9], [true, 200, true, false]);
+  const w10 = win('search'); w10.LabSimSearch = E2; w10.LAB_REC_SEARCH = SR;
+  B.install(w10);
+  eq('검색 랩: 기록 전역 하나만 있어도 읽고 없는 전역은 건너뛴다', [w10.LabRec.parts.length, w10.LabRec.frag('idx', 'built')], [1, { docs: 3, segments: 1 }]);
+  const w11 = win('search'); w11.LabSimSearch = E2; w11.LAB_REC_SEARCH = SR; w11.LAB_REC_SEARCH_B = SRB;
+  B.install(w11);
+  eq('검색 랩: 기록 전역 둘을 이 순서로 읽는다', [w11.LabRec.parts.map((p) => p.at), w11.LabRec.frag('node', 'up')], [['2026-03-01', '2026-03-02'], { es: true }]);
+  const w12 = win('pipeline'); w12.LabSimSearch = E2; w12.LAB_REC_SEARCH = SR;
+  B.install(w12);
+  eq('파이프라인 페이지는 검색 랩의 전역을 읽지 않는다', 'LabRec' in w12, false);
+  eq('파이프라인 랩은 시드가 없으면 여전히 건너뛴다', (() => { const w = win('pipeline'); delete w.LAB_SEED_PIPELINE; return B.install(w); })(), null);
+
   eq('install 이 가상 시계를 내보낸다', typeof B.now === 'function' && Math.abs(B.now() - be.now()) < 1, true);
 
   // fetch 감싸개는 설정에서 정해지는 시간만큼 실제로 기다린다. 요청 머리도 엔진에 닿는다

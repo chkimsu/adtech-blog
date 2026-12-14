@@ -271,7 +271,7 @@
               see: '지움 표시가 50개 쌓이고 같은 seq_no로 두 번째 쓰기를 하면 409가 납니다' },
             { id: '1g', page: 'glossary', href: 'lab-search-glossary.html', short: '용어 4개 찾기',
               do: '용어 페이지에서 역색인, 세그먼트, refresh, 샤드 4개를 찾아 읽습니다',
-              see: '4개 용어가 각각 개요 페이지 상자의 어느 숫자에 해당하는지 가리킬 수 있습니다' },
+              see: '세그먼트와 샤드가 개요 페이지 상자의 어느 숫자인지 가리킬 수 있고, 역색인과 refresh를 말로 설명할 수 있습니다' },
           ],
         },
         {
@@ -313,7 +313,7 @@
           steps: [
             { id: '3a', page: 'swap', href: 'lab-search-swap.html#sec-batch', short: '새벽 배치 한 바퀴',
               do: '「색인 교체」에서 「새벽 배치 한 바퀴」를 누릅니다',
-              see: '진행표에 단계 8개가 걸린 ms와 함께 채워지고 배치가 끝나면 별칭 표의 kw_read가 새 인덱스 이름으로 바뀝니다' },
+              see: '진행표에 단계 8개가 걸린 ms와 함께 채워지고 배치가 끝나면 인덱스 표의 「읽기」 표시가 새 인덱스로 옮겨 갑니다' },
             { id: '3b', page: 'experiments', href: 'lab-search-experiments.html#exp-segments_forcemerge', short: '세그먼트와 force merge',
               do: '14번 실험(세그먼트와 force merge)의 버튼을 누릅니다',
               see: '세그먼트가 여러 개에서 1개로 줄고 p50도 줄어듭니다' },

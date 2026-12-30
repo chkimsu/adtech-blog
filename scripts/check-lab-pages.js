@@ -213,6 +213,18 @@ const LAB_CHECK = {
     generated: [],
     pictures: false,
   },
+  // 에이전트 랩: 페이지 하나를 손으로 쓴다(handWritten). 단추는 원본 랩에서 기록한 응답(js/lab-rec-agent.js)을 재생하고,
+  // 작업 상태와 학습 순서처럼 누른 순서에 따라 달라지는 답은 엔진(js/lab-sim-agent.js)이 기록에서 골라 준다
+  agent: {
+    handWritten: true,
+    scripts: ['js/main.js', 'js/lab-rec-agent.js', 'js/lab-sim-agent.js', 'js/lab-backend.js', 'js/lab-guide-data.js', 'js/lab-shell.js', 'js/lab-agent-ui.js'],
+    browserTime: { 'js/lab-agent-ui.js': { 'performance.now': 0, 'Date.now': 0 } },
+    pageLeft: {},
+    codeLeft: {},
+    sameDocAllow: {},
+    generated: [],
+    pictures: false,
+  },
 };
 // 그 랩의 그 페이지가 싣는 스크립트의 순서. has 는 저장소에 그 파일이 있는지 알려 주는 함수다. 표에 없는 랩은 빈 목록이다
 function wantScripts(lab, pageId, has) {

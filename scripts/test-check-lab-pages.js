@@ -72,7 +72,7 @@ eq('Prometheus 의 질의 경로는 걸리지 않는다', C.oldApiNames('<code>/
 console.log('랩마다 한 줄(LAB_CHECK)');
 {
   const all = () => true;
-  eq('랩 3개가 표에 있다', Object.keys(C.LAB_CHECK), ['pipeline', 'search', 'targeting']);
+  eq('랩 4개가 표에 있다', Object.keys(C.LAB_CHECK), ['pipeline', 'search', 'targeting', 'agent']);
   eq('파이프라인 줄의 브라우저 시간 허용 수는 화면 코드 한 파일에 적힌다', C.LAB_CHECK.pipeline.browserTime, { 'js/lab-pipeline-ui.js': { 'performance.now': 4, 'Date.now': 2 } });
   eq('검색 랩의 브라우저 시간 허용 수는 지금 0이다', C.LAB_CHECK.search.browserTime, { 'js/lab-search-ui.js': { 'performance.now': 0, 'Date.now': 0 } });
   const pw = (id, has) => C.wantScripts('pipeline', id, has);

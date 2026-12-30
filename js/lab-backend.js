@@ -24,6 +24,7 @@
   const LABS = {
     pipeline: { engine: 'LabSimPipeline', seed: 'LAB_SEED_PIPELINE', rec: ['LAB_REC_PIPELINE', 'LAB_REC_PIPELINE_B'] },
     search: { engine: 'LabSimSearch', seed: null, rec: ['LAB_REC_SEARCH', 'LAB_REC_SEARCH_B'] },
+    agent: { engine: 'LabSimAgent', seed: null, rec: ['LAB_REC_AGENT'] },
   };
 
   // ---- 엔진 계약 ------------------------------------------------------------

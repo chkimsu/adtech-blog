@@ -63,6 +63,8 @@ jobs:
         run: node scripts/test-lab-rec.js
       - name: 랩 검색 기록 파일 (모양, 장면, 후보군 다시 계산, 기록한 기계의 흔적)
         run: node scripts/test-lab-rec-search.js
+      - name: 랩 에이전트 엔진과 기록 파일 (A2A 작업 상태, 저장된 평가, 학습 순서, 화면이 보내는 본문, 기록한 기계의 흔적)
+        run: node scripts/test-lab-sim-agent.js
       - name: 랩 길잡이 데이터와 회차 띠 계산 시험
         run: node scripts/test-lab-shell.js
       - name: 랩 페이지 구조

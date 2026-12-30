@@ -613,7 +613,7 @@ console.log('그리기 부분 — 표지와 랩 페이지의 안내 줄, 되돌�
   const coverBody2 = [['section', { id: 'guide' }, ['div', { class: 'lab-maph' }, ['h2', {}, '회차 길잡이'], ['small', {}, sm]], ['div', { class: 'lab-gd', id: 'lab-gd' }]]];
   const st2 = store();
   v = runShell({ html: { 'data-lab': 'cover' }, body: coverBody2, storage: st2 });
-  eq('표지: 랩 탭은 파이프라인, 검색 랩 둘이고 처음에는 파이프라인의 회차 5개와 1회차 단계 6개', [v.all('#lab-gd .lab-lt button').map((b) => [b.textContent, b.getAttribute('aria-pressed')]), v.all('#lab-gd .lab-rt button').length, v.all('#lab-gd .lab-gr').length, v.text('.lab-maph small')], [[['파이프라인 랩', 'true'], ['검색 랩', 'false']], 5, 6, sm]);
+  eq('표지: 랩 탭은 파이프라인, 검색 랩, 에이전트 랩 셋이고 처음에는 파이프라인의 회차 5개와 1회차 단계 6개', [v.all('#lab-gd .lab-lt button').map((b) => [b.textContent, b.getAttribute('aria-pressed')]), v.all('#lab-gd .lab-rt button').length, v.all('#lab-gd .lab-gr').length, v.text('.lab-maph small')], [[['파이프라인 랩', 'true'], ['검색 랩', 'false'], ['에이전트 랩', 'false']], 5, 6, sm]);
   v.one('#lab-lt-search').fire('click');
   eq('표지: 검색 랩 탭을 누르면 검색 랩의 회차 5개와 1회차 단계 7개가 보이고 설명 줄의 랩 이름이 바뀐다', [v.all('#lab-gd .lab-rt button').length, v.all('#lab-gd .lab-gr').length, v.one('#lab-lt-search').getAttribute('aria-pressed'), v.text('.lab-maph small'), v.all('#lab-gd .lab-go')[0].getAttribute('href')], [5, 7, 'true', 'x 검색 랩을 따라가는 길', 'lab-search-concepts.html#c-inverted']);
   const cb1 = v.all('#lab-gd .lab-cbx')[0]; cb1.checked = true; cb1.fire('change');
@@ -630,9 +630,9 @@ console.log('그리기 부분 — 표지와 랩 페이지의 안내 줄, 되돌�
     eq('표지: 값이 없거나 모르는 랩이거나 다른 값과 함께 와도 규칙대로다', [first(''), first('?lab=nope'), first('?embed=1'), first('?embed=1&lab=search'), first('?lab=pipeline')], [['false', 6], ['false', 6], ['false', 6], ['true', 7], ['false', 6]]);
   }
 
-  // 회차가 열린 랩이 하나뿐이면(검색 랩을 닫은 복사본) 랩 탭이 없고 머리 글은 원래 문장 그대로다
+  // 회차가 열린 랩이 하나뿐이면(검색 랩과 에이전트 랩을 닫은 복사본) 랩 탭이 없고 머리 글은 원래 문장 그대로다
   {
-    const GOne = { labs: G.labs.map((l) => (l.id === 'search' ? Object.assign({}, l, { ready: false }) : l)), cover: G.cover, notices: G.notices };
+    const GOne = { labs: G.labs.map((l) => (l.id === 'search' || l.id === 'agent' ? Object.assign({}, l, { ready: false }) : l)), cover: G.cover, notices: G.notices };
     const w = runShell({ html: { 'data-lab': 'cover' }, body: coverBody2, storage: store(), guide: GOne });
     eq('표지: 회차가 열린 랩이 하나뿐이면 랩 탭이 없고 머리 글이 원래 문장 그대로다', [w.all('#lab-gd .lab-lt').length, w.all('#lab-gd .lab-rt button').length, w.text('.lab-maph small')], [0, 5, sm]);
   }
@@ -770,7 +770,7 @@ console.log('그리기 부분 — 기록 파일 번호로 고른 맨 위 줄, �
 console.log('두 번째 랩(검색 랩)의 길잡이 줄과 랩마다 따로 저장되는 진행 기록');
 {
   const SE = G.labs.filter((l) => l.id === 'search')[0];
-  eq('검색 랩은 표지에서 열려 있고 회차 5개를 갖는다', [G.labs.map((l) => l.id), SE.ready, SE.rounds.map((r) => [r.n, r.ready]), SE.short, SE.title], [['pipeline', 'search', 'targeting'], true, [[1, true], [2, true], [3, true], [4, true], [5, true]], '검색', '검색 랩']);
+  eq('검색 랩은 표지에서 열려 있고 회차 5개를 갖는다', [G.labs.map((l) => l.id), SE.ready, SE.rounds.map((r) => [r.n, r.ready]), SE.short, SE.title], [['pipeline', 'search', 'targeting', 'agent'], true, [[1, true], [2, true], [3, true], [4, true], [5, true]], '검색', '검색 랩']);
   const sIds = SE.rounds.map((r) => r.steps.map((s) => s.id));
   eq('검색 랩 회차마다 단계 수는 7, 9, 6, 8, 5이고 모두 35단계다', [sIds.map((a) => a.length), sIds.flat().length], [[7, 9, 6, 8, 5], 35]);
   eq('검색 랩 단계 id 는 1a 부터 5e 까지 원본 그대로다', sIds, [['1a', '1b', '1c', '1d', '1e', '1f', '1g'], ['2a', '2b', '2c', '2d', '2e', '2f', '2g', '2h', '2i'], ['3a', '3b', '3c', '3d', '3e', '3f'], ['4a', '4b', '4c', '4d', '4e', '4f', '4g', '4h'], ['5a', '5b', '5c', '5d', '5e']]);
@@ -830,7 +830,7 @@ console.log('두 번째 랩(검색 랩)의 길잡이 줄과 랩마다 따로 저
   eq('타겟팅 랩의 개요는 꺼 두는 조작부가 없다', T.pages.index.hold, []);
   eq('타겟팅 랩은 기록 재생 페이지 표에 없다', [G.recPages.targeting, G.scenePages.targeting], [undefined, undefined]);
   const cover = readT('labs.html');
-  const lane3 = cover.slice(cover.indexOf('data-lab="targeting"'));
+  const lane3 = cover.slice(cover.indexOf('data-lab="targeting"'), cover.indexOf('data-lab="agent"'));
   eq('표지 LAB-03 의 상자 5개가 읽는 페이지 5쪽으로 간다', (lane3.match(/data-go="[^"]+"/g) || []).map((s) => s.slice(9, -1)), ['targeting/conditions', 'targeting/segments', 'targeting/pool', 'targeting/predict', 'targeting/auction']);
   const lane2 = cover.slice(cover.indexOf('data-lab="search"'), cover.indexOf('data-lab="targeting"'));
   const SEv = G.labs.filter((l) => l.id === 'search')[0];
@@ -838,6 +838,40 @@ console.log('두 번째 랩(검색 랩)의 길잡이 줄과 랩마다 따로 저
   eq('표지 LAB-02 의 상자 6개가 검색 랩 페이지의 맞는 자리로 간다', goS, ['search/console#sec-console', 'search/index#sec-arch', 'search/anatomy#sec-nodes', 'search/retrieval#sec-query', 'search/retrieval#sec-funnel', 'search/retrieval#sec-cut']);
   eq('표지가 가리키는 검색 랩 페이지는 모두 준비된 페이지다', goS.map((s) => SEv.pages[s.split('/')[1].split('#')[0]].ready), [true, true, true, true, true, true]);
   eq('표지가 가리키는 타겟팅 페이지는 모두 준비된 페이지다', (lane3.match(/data-go="targeting\/([^"#]+)/g) || []).map((s) => T.pages[s.split('/')[1]].ready), [true, true, true, true, true]);
+}
+
+console.log('');
+console.log('네 번째 랩(에이전트 랩)의 길잡이 줄, 표지 줄, 맨 위 안내 줄');
+{
+  const AG = G.labs.filter((l) => l.id === 'agent')[0];
+  eq('에이전트 랩은 페이지 하나이고 표지에서 열려 있으며 회차 3개를 갖는다', [AG.title, AG.short, AG.ready, Object.keys(AG.pages), AG.pages.index.file, AG.pages.index.ready, AG.pages.index.src, AG.rounds.map((r) => [r.n, r.ready])], ['에이전트 랩', '에이전트', true, ['index'], 'lab-agent-index.html', true, 'rec', [[1, true], [2, true], [3, true]]]);
+  const aSteps = AG.rounds.map((r) => r.steps);
+  eq('에이전트 랩 회차마다 단계 수는 7, 5, 8이고 모두 20단계다', [aSteps.map((a) => a.length), aSteps.flat().length], [[7, 5, 8], 20]);
+  eq('단계 id 는 회차 번호와 글자 하나이고 겹치지 않는다', [aSteps.flat().every((s) => /^[1-3][a-h]$/.test(s.id)), new Set(aSteps.flat().map((s) => s.id)).size], [true, 20]);
+  const page = readT('lab-agent-index.html');
+  const pageIds = (page.match(/ id="[^"]+"/g) || []).map((x) => x.slice(5, -1));
+  eq('단계가 가리키는 닻은 모두 그 페이지에 있는 절이다', aSteps.flat().filter((s) => s.page !== 'index' || s.href.split('#')[0] !== 'lab-agent-index.html' || pageIds.indexOf(s.href.split('#')[1]) < 0).map((s) => s.id), []);
+  eq('단계마다 할 일과 볼 것이 있다', aSteps.flat().filter((s) => !s.do || !s.see || !s.short).map((s) => s.id), []);
+  eq('에이전트 랩의 페이지는 기록 재생 페이지이고 장면은 없다', [G.recPages.agent, G.scenePages.agent, (G.recPart || {}).agent], [['index'], undefined, undefined]);
+  const rec = { at: '2026-12-30', lab: { queries: 6, segments: 40, golden: 20 } };
+  eq('맨 위 안내 줄은 기록한 날과 예시 요청 수, 세그먼트 수, 정답 수를 채운다', L.recPageText(G, 'agent', rec), '이 페이지의 응답은 2026년 12월 30일에 원본 랩에서 기록했습니다. 예시 요청 6개를 작은 모델로 보낸 결과이고 그때 랩에는 세그먼트 40개와 정답 20건이 있었습니다. 7번 평가와 9번 미세조정은 그 전에 원본 랩에서 실행해 저장해 둔 결과입니다.');
+  eq('숫자 하나가 없으면 맨 위 안내 줄을 그리지 않는다', L.recPageText(G, 'agent', { at: '2026-12-30', lab: { queries: 6, segments: 40 } }), '');
+  const cover = readT('labs.html');
+  const lane4 = cover.slice(cover.indexOf('data-lab="agent"'));
+  const goA = (lane4.match(/data-go="[^"]+"/g) || []).map((s) => s.slice(9, -1));
+  eq('표지 LAB-04 의 상자 7개가 에이전트 랩 페이지의 절로 간다', goA, ['agent/index#ask', 'agent/index#s1', 'agent/index#s2', 'agent/index#s3', 'agent/index#s4', 'agent/index#s5', 'agent/index#s7']);
+  eq('표지가 가리키는 에이전트 랩의 닻은 모두 그 페이지에 있다', goA.filter((g) => pageIds.indexOf(g.split('#')[1]) < 0), []);
+  eq('표지 지도의 높이는 줄 넷을 담는다', /<svg viewBox="0 0 1500 562"/.test(cover), true);
+  const stA = store();
+  const vA = runShell({ html: { 'data-lab': 'cover' }, body: [['section', { id: 'guide' }, ['div', { class: 'lab-maph' }, ['h2', {}, '회차 길잡이'], ['small', {}, 'x 파이프라인 랩을 따라가는 길']], ['div', { class: 'lab-gd', id: 'lab-gd' }]]], storage: stA, search: '?lab=agent' });
+  eq('표지: ?lab=agent 이면 에이전트 랩 탭이 열리고 회차 3개와 1회차 단계 7개가 보인다', [vA.one('#lab-lt-agent').getAttribute('aria-pressed'), vA.all('#lab-gd .lab-rt button').length, vA.all('#lab-gd .lab-gr').length, vA.text('.lab-maph small'), vA.all('#lab-gd .lab-go')[0].getAttribute('href')], ['true', 3, 7, 'x 에이전트 랩을 따라가는 길', 'lab-agent-index.html#ask']);
+  // 한 페이지에 단계가 모두 있으므로 띠는 언제나 회차 모드이고, 닻이 가리키는 절의 단계가 지금 칸이다
+  const m1 = L.strip(G, 'agent', 'index', { done: [], round: {} }, '');
+  eq('띠: 처음에는 1회차의 첫 단계가 지금 칸이고 할 일 7개가 보인다', [m1.mode, m1.round.n, m1.cells.length, m1.cells[0].state, m1.todo.length, m1.prev, m1.next.href], ['round', 1, 7, 'now', 7, null, 'lab-agent-index.html#s1']);
+  const m2 = L.strip(G, 'agent', 'index', { done: [], round: {} }, '#s2');
+  eq('띠: 닻이 #s2 이면 2번 절의 단계(1d)가 지금 칸이다', m2.cells.filter((c) => c.state === 'now').map((c) => c.id), ['1d']);
+  const m3 = L.strip(G, 'agent', 'index', { done: [], round: { agent: 3 } }, '#s9');
+  eq('띠: 3회차에서 닻이 #s9 이면 9번 절의 첫 단계(3e)가 지금 칸이고 마지막 단계의 다음은 표지다', [m3.round.n, m3.cells.filter((c) => c.state === 'now').map((c) => c.id), L.strip(G, 'agent', 'index', { done: ['agent:3e', 'agent:3f', 'agent:3g'], round: { agent: 3 } }, '#s9').next.cover], [3, ['3e'], true]);
 }
 
 {
@@ -872,9 +906,9 @@ console.log('두 번째 랩(검색 랩)의 길잡이 줄과 랩마다 따로 저
   // 차례 패널: 파이프라인 랩 페이지에서 랩 칸의 링크는 타겟팅 랩으로 가는 것 하나이고, 열면 초점은 페이지 목록의 첫 링크로 간다
   const tocPage = runShell({ html: expPage, body: labBody, storage: store() });
   const goLinks = tocPage.all('.lab-tp a').filter((a) => a.classList.contains('lab-sw-go'));
-  eq('차례 패널의 랩 칸: 다른 랩으로 가는 링크는 검색 랩과 타겟팅 랩이고 글자와 주소가 맞다', goLinks.map((a) => [a.getAttribute('href'), a.textContent]), [['lab-search-index.html', '검색 랩 →'], ['lab-targeting-index.html', '타겟팅과 예측 →']]);
+  eq('차례 패널의 랩 칸: 다른 랩으로 가는 링크는 검색 랩, 타겟팅 랩, 에이전트 랩이고 글자와 주소가 맞다', goLinks.map((a) => [a.getAttribute('href'), a.textContent]), [['lab-search-index.html', '검색 랩 →'], ['lab-targeting-index.html', '타겟팅과 예측 →'], ['lab-agent-index.html', '에이전트 랩 →']]);
   const closedToc = runShell({ html: expPage, body: labBody, storage: store(), guide: GN });
-  eq('차례 패널의 랩 칸: 준비 중인 랩(검색을 닫은 복사본)은 링크가 아니다', closedToc.all('.lab-tp a').filter((a) => a.classList.contains('lab-sw-go')).map((a) => a.getAttribute('href')), ['lab-targeting-index.html']);
+  eq('차례 패널의 랩 칸: 준비 중인 랩(검색을 닫은 복사본)은 링크가 아니다', closedToc.all('.lab-tp a').filter((a) => a.classList.contains('lab-sw-go')).map((a) => a.getAttribute('href')), ['lab-targeting-index.html', 'lab-agent-index.html']);
   const labCell = tocPage.one('.lab-sw3');
   eq('차례 패널의 랩 칸: 지금 랩과 준비 중인 랩의 줄은 링크가 아니다', labCell.kids.filter((k) => k.tagName === 'DIV').map((k) => k.querySelectorAll('a').length), labCell.kids.filter((k) => k.tagName === 'DIV').map(() => 0));
   tocPage.one('#lab-toc-btn').fire('click');

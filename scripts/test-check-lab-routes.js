@@ -187,8 +187,8 @@ console.log('');
 console.log('랩마다 한 줄(LABS)');
 {
   const fs = require('fs'), os = require('os'), path = require('path');
-  eq('두 랩이 표에 있고 파이프라인 줄은 지금 파일을 가리킨다', [Object.keys(C.LABS), C.LABS.pipeline.ui, C.LABS.pipeline.engine, C.LABS.pipeline.rec],
-    [['pipeline', 'search'], 'js/lab-pipeline-ui.js', 'js/lab-sim-pipeline.js', ['lab-rec-pipeline.js', 'lab-rec-pipeline-b.js']]);
+  eq('세 랩이 표에 있고 파이프라인 줄은 지금 파일을 가리킨다', [Object.keys(C.LABS), C.LABS.pipeline.ui, C.LABS.pipeline.engine, C.LABS.pipeline.rec],
+    [['pipeline', 'search', 'agent'], 'js/lab-pipeline-ui.js', 'js/lab-sim-pipeline.js', ['lab-rec-pipeline.js', 'lab-rec-pipeline-b.js']]);
   eq('검색 랩 줄은 화면 코드, 엔진, 기록 파일 둘을 적는다', [C.LABS.search.ui, C.LABS.search.engine, C.LABS.search.rec, C.LABS.search.allow], ['js/lab-search-ui.js', 'js/lab-sim-search.js', ['lab-rec-search.js', 'lab-rec-search-b.js'], C.LABS.search.allow]);
   eq('파이프라인 줄의 허용 목록은 내보내는 ALLOW 와 같다', C.LABS.pipeline.allow === C.ALLOW, true);
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'lab-routes2-'));

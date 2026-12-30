@@ -487,10 +487,17 @@ const SEARCH_ALLOW = [
   ['js/lab-search-ui.js', 'exchange', 'path', 1, 'api 가 받은 경로를 그대로 넘긴다'],
   ['js/lab-search-ui.js', 'api', 'path', 1, 'post 가 받은 경로를 그대로 넘긴다'],
 ];
+// 에이전트 랩 화면 코드의 공통 도우미(exchange, api, get, post)가 받은 경로를 그대로 넘기는 자리. 경로는 get 과 post 를 부르는 자리에서 모은다
+const AGENT_ALLOW = [
+  ['js/lab-agent-ui.js', 'fetch', 'path', 1, 'exchange 가 받은 경로를 그대로 넘긴다'],
+  ['js/lab-agent-ui.js', 'exchange', 'path', 1, 'api 가 받은 경로를 그대로 넘긴다'],
+  ['js/lab-agent-ui.js', 'api', 'path', 2, 'get 과 post 가 받은 경로를 그대로 넘긴다'],
+];
 const LABS = {
   pipeline: { ui: 'js/lab-pipeline-ui.js', engine: 'js/lab-sim-pipeline.js', rec: ['lab-rec-pipeline.js', 'lab-rec-pipeline-b.js'], allow: ALLOW },
   // presets: false 는 화면 코드의 const PRESETS 가 Elasticsearch 로 보낼 요청의 목록이라 가상 랩의 경로 목록이 아니라는 뜻이다. 그 요청은 POST /console 한 경로로 나간다
   search: { ui: 'js/lab-search-ui.js', engine: 'js/lab-sim-search.js', rec: ['lab-rec-search.js', 'lab-rec-search-b.js'], allow: SEARCH_ALLOW, presets: false },
+  agent: { ui: 'js/lab-agent-ui.js', engine: 'js/lab-sim-agent.js', rec: ['lab-rec-agent.js'], allow: AGENT_ALLOW },
 };
 
 // 랩 줄에 적은 파일 가운데 dir 에 없는 것

@@ -39,7 +39,7 @@
     </div>
 
     <div class="lab-map">
-      <svg viewBox="0 0 1500 452" aria-label="랩 전체 지도">
+      <svg viewBox="0 0 1500 562" aria-label="랩 전체 지도">
         <defs><marker id="lab-ah" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path class="s-h" d="M0,0 L7,4 L0,8 Z"/></marker></defs>
 
         <g class="lab-lane" data-lab="pipeline" data-y="82">
@@ -99,6 +99,22 @@
         <g class="lab-node" data-go="targeting/predict"><rect class="s-b" x="754" y="364" width="150" height="58"/><text class="s-m" x="762" y="380">T-04</text><text class="s-t" x="829" y="404" text-anchor="middle">pCTR과 pCVR</text></g>
         <path class="s-a" d="M904,393 H938" marker-end="url(#lab-ah)"/>
         <g class="lab-node" data-go="targeting/auction"><rect class="s-b" x="940" y="364" width="150" height="58"/><text class="s-m" x="948" y="380">T-05</text><text class="s-t" x="1015" y="404" text-anchor="middle">경매</text></g>
+
+        <line class="s-rule" x1="0" y1="452" x2="1500" y2="452"/>
+        <g class="lab-lane" data-lab="agent" data-y="532">
+          <text class="s-n" x="14" y="488">LAB-04</text><text class="s-lane" x="14" y="512">에이전트 랩</text><text class="s-m" x="14" y="532">단계 9개</text>
+        </g>
+        <g class="lab-node" data-go="agent/index#ask"><rect class="s-b" x="196" y="474" width="150" height="58"/><text class="s-m" x="204" y="490">A-01</text><text class="s-t" x="271" y="514" text-anchor="middle">광고주 요청</text></g>
+        <path class="s-a" d="M346,503 H380" marker-end="url(#lab-ah)"/>
+        <g class="lab-node" data-go="agent/index#s1"><rect class="s-b" x="382" y="474" width="150" height="58"/><text class="s-m" x="390" y="490">A-02</text><text class="s-t" x="457" y="514" text-anchor="middle">질의 판정</text></g>
+        <path class="s-a" d="M532,503 H566" marker-end="url(#lab-ah)"/>
+        <g class="lab-node" data-go="agent/index#s2"><rect class="s-b" x="568" y="474" width="150" height="58"/><text class="s-m" x="576" y="490">A-03</text><text class="s-t" x="643" y="514" text-anchor="middle">키워드 생성</text></g>
+        <path class="s-a" d="M718,503 H752" marker-end="url(#lab-ah)"/>
+        <g class="lab-node" data-go="agent/index#s3"><rect class="s-b" x="754" y="474" width="150" height="58"/><text class="s-m" x="762" y="490">A-04</text><text class="s-t" x="829" y="514" text-anchor="middle">검색</text></g>
+        <path class="s-a" d="M904,503 H938" marker-end="url(#lab-ah)"/>
+        <g class="lab-node" data-go="agent/index#s4"><rect class="s-b" x="940" y="474" width="150" height="58"/><text class="s-m" x="948" y="490">A-05</text><text class="s-t" x="1015" y="514" text-anchor="middle">재랭킹</text></g>
+        <g class="lab-node" data-go="agent/index#s5"><rect class="s-b" x="1126" y="474" width="150" height="58"/><text class="s-m" x="1134" y="490">A-06</text><text class="s-t" x="1201" y="514" text-anchor="middle">MCP와 A2A</text></g>
+        <g class="lab-node" data-go="agent/index#s7"><rect class="s-b" x="1312" y="474" width="150" height="58"/><text class="s-m" x="1320" y="490">A-07</text><text class="s-t" x="1387" y="514" text-anchor="middle">평가와 학습</text></g>
       </svg>
     </div>
 

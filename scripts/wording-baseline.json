@@ -13,7 +13,9 @@
   "middot": {},
   "analogy": {},
   "wordnum": {},
-  "coined": {},
+  "coined": {
+    "js/lab-rec-agent.js": 1
+  },
   "measure": {
     "js/label-ranker-cards-demo.js": 1,
     "posts-easy/llm-labeling-distillation.md": 1,

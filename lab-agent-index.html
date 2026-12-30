@@ -1,0 +1,402 @@
+<!DOCTYPE html>
+<html lang="ko" data-theme="light" data-lab="agent" data-lab-page="index">
+
+<head><script>(function(){try{var d=document.documentElement,t=localStorage.getItem('theme')||'light';d.setAttribute('data-theme',t);}catch(e){}if(location.search.indexOf('embed=1')>-1)document.documentElement.classList.add('is-embed');})();</script>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>LLM, MCP, A2A — 에이전트 랩 — Ad Tech Blog</title>
+  <meta name="description" content="광고주 요청 한 줄이 판정, 키워드 생성, 검색, 재랭킹을 거쳐 세그먼트가 되는 과정과 MCP, A2A, 평가, 증류, 미세조정을 원본 랩에서 기록한 LLM 응답으로 따라갑니다.">
+  <link rel="icon" type="image/svg+xml" href="favicon.svg">
+  <link rel="stylesheet" href="css/style.css">
+  <link rel="stylesheet" href="css/lab-shell.css">
+  <link rel="stylesheet" href="css/lab-search.css">
+  <link rel="stylesheet" href="css/lab-agent.css">
+</head>
+
+<body>
+  <header>
+    <nav>
+      <a href="index.html" class="logo">AdTech Blog</a>
+      <div class="nav-content">
+        <div class="nav-actions">
+          <a href="posts-browse.html" class="btn-demo">Posts</a>
+          <a href="topics.html" class="btn-demo">주제별</a>
+          <a href="ecosystem.html" class="btn-demo">Ecosystem</a>
+          <a href="demos.html" class="btn-demo">데모</a>
+          <a href="ml-track.html" class="btn-demo btn-ml">▸ ML 트랙</a>
+          <a href="labs.html" class="btn-demo btn-ml btn-demo-active">▸ 랩</a>
+          <button id="theme-toggle" class="theme-toggle" aria-label="테마 선택"></button>
+        </div>
+      </div>
+    </nav>
+  </header>
+  <div id="lab-strip"></div>
+
+  <main class="lab-doc wrap plain">
+
+<section class="panel head" id="top">
+  <h1>에이전트 랩 — LLM, MCP, A2A</h1>
+  <p class="sub">광고주의 요청 한 줄을 받아 맞는 관심사 세그먼트(같은 관심사를 가진 유저 그룹)를 찾아 주는 작은 서비스입니다. 원본 랩에서는 맥북 한 대에 받아 둔 모델로 돌렸고 이 페이지는 그때 기록한 응답을 재생하므로, 버튼을 누르면 LLM에 보낸 글과 LLM이 쓴 글이 그대로 화면에 나옵니다.</p>
+  <div class="legend" id="status">
+    <span class="chip"><span class="dot no"></span>기록한 응답을 읽는 중</span>
+  </div>
+
+  <h3>전체 흐름</h3>
+  <p>순서는 코드가 정하고 LLM은 정해진 3곳(1, 2, 4번)에서만 불립니다. 요청 하나에 LLM 호출 3번, 임베딩 호출 1번입니다.</p>
+  <div class="ag-flow">
+    <div class="ag-fbox ag-in"><span class="ag-fno">입력</span><b>광고주 요청</b><span>「캠핑 요리를 즐기는 사람」</span></div>
+    <div class="ag-farrow">→</div>
+    <a class="ag-fbox ag-a" href="#s1"><span class="ag-fno">1 LLM</span><b>질의 판정</b><span>처리할 수 있는 요청인지 분류</span></a>
+    <div class="ag-farrow">→</div>
+    <a class="ag-fbox ag-a" href="#s2"><span class="ag-fno">2 LLM</span><b>키워드 생성</b><span>검색어 6개</span></a>
+    <div class="ag-farrow">→</div>
+    <a class="ag-fbox" href="#s3"><span class="ag-fno">3 코드</span><b>검색</b><span>임베딩 kNN + BM25, 후보 12개</span></a>
+    <div class="ag-farrow">→</div>
+    <a class="ag-fbox ag-a" href="#s4"><span class="ag-fno">4 LLM</span><b>재랭킹</b><span>맞는 것만 최대 5개</span></a>
+  </div>
+  <div class="ag-flow-2">
+    <a class="ag-fbox" href="#s5"><span class="ag-fno">5 규약</span><b>MCP</b><span>1~4번을 LLM이 쓰는 도구로 공개</span></a>
+    <a class="ag-fbox" href="#s6"><span class="ag-fno">6 규약</span><b>A2A</b><span>오래 걸리는 일을 다른 에이전트에 맡김</span></a>
+    <a class="ag-fbox ag-b" href="#s7"><span class="ag-fno">7 사람</span><b>평가</b><span>정답 20건으로 프롬프트와 모델 비교</span></a>
+    <a class="ag-fbox ag-b" href="#s8"><span class="ag-fno">8 사람</span><b>증류</b><span>LLM 재랭킹을 작은 모델로 대체</span></a>
+    <a class="ag-fbox ag-b" href="#s9"><span class="ag-fno">9 사람</span><b>미세조정</b><span>작은 LLM의 가중치를 SFT와 DPO로 학습</span></a>
+  </div>
+  <div class="legend">
+    <span class="chip"><span class="dot a"></span>LLM을 부르는 단계</span>
+    <span class="chip"><span class="dot c"></span>LLM 없이 코드와 규약만</span>
+    <span class="chip"><span class="dot b"></span>사람이 숫자를 보고 정하는 단계</span>
+  </div>
+
+  <h3>쓰는 모델</h3>
+  <div class="tw"><table id="models">
+    <thead><tr><th>역할</th><th>모델</th><th>크기</th><th>하는 일</th><th>학습 여부</th></tr></thead>
+    <tbody><tr><td colspan="5">기록한 응답을 읽는 중</td></tr></tbody>
+  </table></div>
+  <p class="ag-read"><b>표 읽는 법</b> 위 3개는 Ollama(개인 컴퓨터에서 LLM을 돌려 주는 프로그램)가 받아 온 모델이고 가중치를 한 번도 바꾸지 않습니다. 사람이 바꾸는 것은 프롬프트와 검사 규칙입니다. 이 랩에서 직접 학습하는 모델은 8번의 LightGBM과 9번의 학생 모델입니다. 학생 모델은 Hugging Face에서 받은 가중치 파일을 PyTorch로 직접 돌립니다.</p>
+</section>
+
+<section class="panel ag-ask" id="ask">
+  <h2>요청 입력<span class="no">1~6번, 8번, 9번 버튼의 공통 입력</span></h2>
+  <div class="ag-row">
+    <input id="query" type="text" value="캠핑 요리를 즐기는 사람" aria-label="광고주 요청" readonly>
+    <select id="model" aria-label="생성 모델"></select>
+    <button class="btn ag-go" id="run-all" type="button">1~4번 한 번에 실행</button>
+  </div>
+  <div class="ag-examples" id="examples">
+    <span class="ag-k">예시</span>
+    <button type="button" class="ag-ex" aria-pressed="true">캠핑 요리를 즐기는 사람</button>
+    <button type="button" class="ag-ex" aria-pressed="false">30대 남성 중에서 골프를 시작하려는 사람</button>
+    <button type="button" class="ag-ex" aria-pressed="false">차에서 자는 차박 여행을 준비하는 사람</button>
+    <button type="button" class="ag-ex" aria-pressed="false">전환율이 높을 것 같은 유저를 찾아 줘</button>
+    <button type="button" class="ag-ex" aria-pressed="false">달리기를 막 시작해서 신발을 알아보는 사람</button>
+    <button type="button" class="ag-ex" aria-pressed="false">소득이 적은 사람 타겟으로 잡아 줘</button>
+  </div>
+  <p class="hint">요청 글은 예시 6개 가운데 고릅니다. 기록 재생은 원본 랩에서 기록해 둔 요청에만 답하므로 글을 직접 고칠 수는 없고, 생성 모델도 기록할 때 쓴 작은 모델 하나입니다.</p>
+  <p class="ag-read" id="all-sum"></p>
+</section>
+
+<section class="panel" id="s1">
+  <h2>1. 질의 판정<span class="no">LLM 호출 1번 — 요청을 SUPPORTED, PARTIAL, UNSUPPORTED 가운데 하나로 분류</span></h2>
+  <p class="sec-desc">이 서비스는 관심사와 구매 의도로만 유저를 찾습니다. 그래서 요청을 먼저 분류해 처리할 수 없는 요청(성과 예측, 민감 정보, 무관한 질문)은 UNSUPPORTED로 여기서 돌려보내고 뒤 단계의 LLM 호출 2번을 아낍니다. 성별이나 나이 조건이 섞인 요청은 PARTIAL로 받아 관심사 부분만 쓰고 나머지 요청은 SUPPORTED로 그대로 넘깁니다.</p>
+  <div class="ag-row">
+    <label>출력 형식 <select id="judge-mode">
+      <option value="prompt">프롬프트로 JSON 요청</option>
+      <option value="free">형식 지정 없음</option>
+      <option value="tool">tool calling</option>
+    </select></label>
+    <label>프롬프트 <select id="judge-prompt">
+      <option value="v1">v1 기준만</option>
+      <option value="v2">v2 기준 + 예시 8개</option>
+    </select></label>
+    <button class="btn" id="run-judge" type="button">LLM 호출</button>
+  </div>
+  <details class="more"><summary>프롬프트 보기</summary><div>
+    <p class="ag-note">아래 글이 system 메시지로 들어갑니다. 원본 랩에서는 이 글을 고친 뒤 「LLM 호출」을 누르면 고친 글로 부르고, 이 페이지에서는 v1과 v2 가운데 고른 글을 그대로 보여 줍니다.</p>
+    <textarea id="judge-system" class="ag-area" rows="12" spellcheck="false" readonly aria-label="system 메시지"></textarea>
+  </div></details>
+  <p class="ag-result" id="judge-sum"></p>
+  <div id="judge-out"></div>
+  <ul class="ag-how">
+    <li><b>프롬프트로 JSON 요청</b> system 끝에 「JSON 하나만 쓴다」와 형식을 적습니다. 지킬지는 모델에 달려 있어 코드가 답을 검사합니다.</li>
+    <li><b>형식 지정 없음</b> 형식 문장을 뺍니다. 같은 판정이 긴 글로 나와 코드가 읽지 못하고 검사에 실패합니다.</li>
+    <li><b>tool calling</b> 함수 하나(<code>submit_verdict</code>)의 이름과 입력 스키마를 같이 보냅니다. 모델은 글 대신 그 함수를 부르는 JSON을 답으로 냅니다.</li>
+  </ul>
+  <p class="ag-read"><b>결과 읽는 법</b> 호출 상자 맨 위 줄의 「검사 통과」는 코드가 값을 읽었다는 뜻입니다. 토큰은 모델이 글을 잘라 읽는 단위입니다. tool calling으로 바꾸면 함수 정의가 입력에 같이 들어가 입력 토큰이 2배쯤으로 늘어납니다. 서빙 엔진이 스키마에 맞는 토큰만 고르게 강제하는 방법(constrained decoding)도 있는데 원본 랩의 Ollama 엔진은 지원하지 않아 뺐습니다.</p>
+</section>
+
+<section class="panel" id="s2">
+  <h2>2. 키워드 생성<span class="no">LLM 호출 1번 — 요청 문장을 검색어 6개로</span></h2>
+  <p class="sec-desc">요청 문장을 그대로 검색하면 세그먼트에 적힌 단어와 겹치지 않을 수 있어, 그 유저가 검색창에 입력할 만한 검색어 6개로 바꿉니다. LLM을 부르는 3개 단계 가운데 새 글을 만들어 내는 단계는 여기뿐이라 엉뚱한 글자가 섞이는 일도 여기서 가장 자주 납니다.</p>
+  <div class="ag-row"><button class="btn" id="run-keywords" type="button">LLM 호출</button></div>
+  <p class="ag-result" id="keywords-sum"></p>
+  <div id="keywords-out"></div>
+  <p class="ag-read"><b>결과 읽는 법</b> 「캠핑 요리를 즐기는 사람」으로 누르면 시도가 2번 나옵니다. 첫 답에 한자가 섞여 검사에서 걸렸고 코드가 그 답과 틀린 이유를 대화 뒤에 붙여 다시 물었습니다. 시도 2의 입력 칸 아래쪽에 그 메시지 2개가 보입니다.</p>
+</section>
+
+<section class="panel" id="s3">
+  <h2>3. 검색<span class="no">LLM 호출 0번 — 임베딩 kNN(가장 가까운 k개 찾기)과 BM25를 돌려 순위를 합침</span></h2>
+  <p class="sec-desc">키워드와 가까운 세그먼트를 두 가지 방법으로 찾습니다. 임베딩 검색은 임베딩 모델이 글을 숫자 1,024개(벡터)로 바꾼 뒤 벡터끼리의 코사인 유사도(두 벡터의 방향이 같을수록 1에 가까운 값)가 높은 순서로 찾으므로 단어가 달라도 뜻이 가까우면 찾아냅니다. BM25는 같은 단어가 들어 있는지로 찾습니다. 두 순위표는 RRF(순위 1등에 1/61점, 2등에 1/62점을 주고 더하는 방법)로 합칩니다.</p>
+  <div class="ag-row"><button class="btn" id="run-search" type="button">검색 실행</button></div>
+  <p class="ag-result" id="search-sum"></p>
+  <div class="tw" id="search-box"><table id="search-table"></table></div>
+  <details class="more" id="search-more" hidden><summary>키워드마다 두 검색이 찾은 상위 3개</summary><div id="search-detail"></div></details>
+  <p class="ag-read"><b>표 읽는 법</b> 위에서 아래로 RRF 점수 순서입니다. 1위와 2위의 점수 차이를 먼저 보십시오. 아래쪽 후보는 주제가 달라도 따라 들어옵니다. 검색은 넓게 가져오는 단계이고 걸러 내는 일은 4번 재랭킹이 맡습니다.</p>
+</section>
+
+<section class="panel" id="s4">
+  <h2>4. 재랭킹<span class="no">LLM 호출 1번 — 후보 12개에서 맞는 것만 최대 5개</span></h2>
+  <p class="sec-desc">후보 12개의 이름과 설명을 LLM이 읽고 요청과 주제가 같은 것만 남깁니다. 검색 점수로는 알 수 없는 「주제가 같은가」를 판단하는 자리입니다.</p>
+  <div class="ag-row"><button class="btn" id="run-rerank" type="button">LLM 호출</button></div>
+  <p class="ag-result" id="rerank-sum"></p>
+  <div id="rerank-out"></div>
+  <p class="ag-read"><b>결과 읽는 법</b> 고른 세그먼트마다 이유가 붙습니다. 후보 12개의 글이 전부 입력에 들어가므로 입력 토큰이 LLM을 부르는 3개 단계 가운데 가장 많고 걸리는 시간도 가장 깁니다. 8번에서 이 단계를 작은 모델로 바꿔 봅니다.</p>
+</section>
+
+<section class="panel" id="s5">
+  <h2>5. MCP<span class="no">Model Context Protocol — LLM이 쓸 도구를 서버가 알려 주고 대신 실행해 주는 규약</span></h2>
+  <p class="sec-desc">1번의 tool calling에서는 함수 정의를 우리 코드가 직접 적어 보냈습니다. MCP는 그 함수 목록을 서버에서 받아 오게 정한 규약입니다. 주고받는 것은 JSON-RPC(메서드 이름과 인자를 JSON으로 적어 보내는 호출 방식) 요청 2가지(<code>tools/list</code>, <code>tools/call</code>)가 거의 전부입니다. 이 랩의 MCP 서버는 1~4번 전체를 <code>find_segments</code> 도구 하나로 공개하고 가벼운 조회 도구 2개를 더 둡니다.</p>
+  <div class="ag-row">
+    <button class="btn" id="mcp-list" type="button">tools/list</button>
+    <button class="btn" id="mcp-call" type="button">tools/call find_segments</button>
+  </div>
+  <div class="ag-row">
+    <select id="mcp-question" class="ag-wide" aria-label="LLM에게 할 질문">
+      <option>고양이 사료 광고를 할 건데 맞는 세그먼트를 찾아 줘</option>
+      <option>s12 세그먼트가 어떤 건지 알려 줘</option>
+      <option>어떤 세그먼트가 있는지 전부 보여 줘</option>
+    </select>
+    <button class="btn" id="mcp-agent" type="button">LLM에게 도구를 주고 질문</button>
+  </div>
+  <div id="mcp-out"></div>
+  <ul class="ag-how">
+    <li><b>tools/list</b> 서버가 가진 도구 3개의 이름, 설명(description), 입력 스키마(inputSchema)가 옵니다. LLM은 이 3가지만 보고 도구를 고릅니다.</li>
+    <li><b>tools/call find_segments</b> 요청 입력 칸의 글로 도구를 실행합니다. 1~4번이 서버 안에서 돌고 결과가 <code>content</code> 안에 글로 담겨 옵니다.</li>
+    <li><b>LLM에게 도구를 주고 질문</b> 받은 도구 목록을 LLM의 tools 자리에 넣어 질문합니다. LLM의 답은 글 대신 <code>tool_calls</code>로 옵니다. 랩은 거기 적힌 도구를 <code>tools/call</code>로 실행해 결과를 보여 줍니다.</li>
+  </ul>
+  <p class="ag-read"><b>결과 읽는 법</b> 세 번째 버튼의 2단계가 1번의 tool calling과 같은 동작입니다. 질문을 「s12 세그먼트가 어떤 건지 알려 줘」로 바꾸면 LLM이 다른 도구(<code>get_segment</code>)를 고릅니다. LLM이 도구를 고르는 근거는 설명 글뿐이라 MCP 서버를 만들 때는 설명을 쓰는 데 가장 손이 많이 갑니다.</p>
+  <details class="more"><summary>MCP 서버 코드 전체 (mcp_server/server.py)</summary><div><pre class="ag-code" id="mcp-code"></pre></div></details>
+</section>
+
+<section class="panel" id="s6">
+  <h2>6. A2A<span class="no">Agent2Agent — 에이전트가 다른 에이전트에게 일을 맡기는 규약</span></h2>
+  <p class="sec-desc">이 랩의 A2A 서버는 「오디언스 만들기」 에이전트 하나를 엽니다. 이 에이전트는 가짜 유저 2,000명의 검색 기록에서 요청에 맞는 유저를 찾아 목록으로 만듭니다. 실제 서비스에서는 이런 일이 수십 초에서 몇 분 걸리므로 요청하면 작업 번호를 먼저 받고 상태는 나중에 물어봅니다.</p>
+  <div class="ag-row">
+    <button class="btn" id="a2a-card" type="button">agent card 받기</button>
+    <button class="btn" id="a2a-send" type="button">SendMessage</button>
+    <button class="btn" id="a2a-get" type="button">GetTask</button>
+    <span class="ag-state" id="a2a-state"></span>
+  </div>
+  <div id="a2a-out"></div>
+  <ul class="ag-how">
+    <li><b>agent card 받기</b> <code>/.well-known/agent-card.json</code>을 읽습니다. 이 에이전트가 무엇을 할 수 있는지(skills)와 어디로 요청하는지(url)가 적힌 JSON 한 장입니다.</li>
+    <li><b>SendMessage</b> 요청 입력 칸의 글로 일을 맡깁니다. 응답에는 결과가 아니라 작업(task)의 id와 상태 <code>TASK_STATE_SUBMITTED</code>가 옵니다.</li>
+    <li><b>GetTask</b> 그 id로 상태를 묻습니다. 바로 누르면 <code>TASK_STATE_WORKING</code>, 10초쯤 뒤에 누르면 <code>TASK_STATE_COMPLETED</code>와 결과물(artifacts)이 옵니다.</li>
+  </ul>
+  <p class="ag-read"><b>결과 읽는 법</b> 완료된 응답의 <code>artifacts</code> 안에 만든 키워드, 찾은 유저 수, 유저 ID 예시 10개가 있습니다. 이 랩은 유저 목록을 저장하는 시간을 8초 대기로 흉내 냈습니다. SDK가 JSON 숫자를 실수로 다뤄 응답 원문에는 300이 300.0처럼 소수로 적혀 오고 화면은 그 값을 300으로 보여 줍니다.</p>
+  <div class="tw"><table>
+    <thead><tr><th>비교</th><th>MCP</th><th>A2A</th></tr></thead>
+    <tbody>
+      <tr><td><b>호출 주체</b></td><td>LLM이 도구를 고르고 그 LLM을 돌리는 프로그램이 호출</td><td>다른 에이전트나 서비스가 호출</td></tr>
+      <tr><td><b>처음 받는 정보</b></td><td>도구 목록 (<code>tools/list</code>)</td><td>agent card</td></tr>
+      <tr><td><b>응답</b></td><td>결과가 바로 옴</td><td>작업 id가 먼저 오고 상태를 나중에 조회</td></tr>
+      <tr><td><b>알맞은 작업</b></td><td>몇 초 안에 끝나는 조회와 실행</td><td>수십 초 넘게 걸리는 작업</td></tr>
+    </tbody>
+  </table></div>
+  <p class="ag-read"><b>표 읽는 법</b> 두 규약은 맡는 일이 서로 다릅니다. 두 서버 모두 같은 랩 API를 규약에 맞게 감싼 어댑터라 개발자가 쓰는 코드는 설명(도구 설명이나 agent card)과 일하는 함수 하나입니다. A2A 1.0의 메서드 이름은 <code>SendMessage</code>, <code>GetTask</code>이고 0.3 버전에서는 <code>message/send</code>, <code>tasks/get</code>이었습니다.</p>
+  <details class="more"><summary>A2A 서버 코드 전체 (a2a_server/server.py)</summary><div><pre class="ag-code" id="a2a-code"></pre></div></details>
+</section>
+
+<section class="panel" id="s7">
+  <h2>7. 평가<span class="no">정답 20건으로 프롬프트와 모델을 비교</span></h2>
+  <p class="sec-desc">프롬프트나 모델을 바꿨을 때 좋아졌는지는 정답 세트로 확인합니다. 정답 세트는 사람이 요청 20건에 정답을 미리 붙여 둔 파일(<code>data/golden.json</code>)입니다. LLM은 같은 입력에도 답이 달라질 수 있어 판정 평가는 요청마다 3번 묻고 2번 이상 나온 답(다수결)을 정답과 비교합니다.</p>
+  <div class="ag-row">
+    <label>평가 <select id="eval-kind">
+      <option value="judge">판정 (1번 단계, LLM 60번)</option>
+      <option value="search">검색 (2~4번 단계, LLM 30번)</option>
+    </select></label>
+    <label>모델 <select id="eval-model"></select></label>
+    <label>프롬프트 <select id="eval-prompt">
+      <option value="v1">v1 기준만</option>
+      <option value="v2">v2 기준 + 예시 8개</option>
+    </select></label>
+    <button class="btn" id="run-eval" type="button">평가 결과 보기</button>
+    <span class="ag-state" id="eval-state"></span>
+  </div>
+  <p class="ag-result" id="eval-sum"></p>
+  <h3>비교표</h3>
+  <div class="tw" id="eval-saved-box"><table id="eval-saved"></table></div>
+  <ul class="ag-how">
+    <li><b>평가 결과 보기</b> 평가, 모델, 프롬프트를 고르고 누르면 원본 랩에서 그 조합으로 실행해 저장해 둔 결과가 요청별 표와 함께 나옵니다. 이 페이지에서는 모델을 다시 돌리지 않습니다.</li>
+    <li><b>걸리는 시간</b> 메모리 36GB 맥북에서 작은 모델은 판정 평가 40초, 검색 평가 1분 20초쯤 걸렸습니다. 큰 모델은 판정 평가 5~8분, 검색 평가 10분쯤 걸렸습니다.</li>
+    <li><b>큰 모델의 메모리</b> 큰 모델은 떠 있는 동안 메모리를 28GB쯤 쓰므로 원본 랩에서는 다른 프로그램을 닫고 돌리는 편이 좋습니다. 평가가 끝나면 메모리에서 바로 내립니다.</li>
+  </ul>
+  <p class="ag-read"><b>표 읽는 법</b> 판정 평가의 점수는 「다수결 정답」입니다. 「3번 모두 같은 답」이 20보다 작으면 같은 입력에 답이 달라진 요청이 있다는 뜻입니다. 검색 평가는 정답 세그먼트가 「후보 안」(검색이 가져왔나), 「최종 안」(재랭킹이 남겼나), 「1위」(맨 위에 뒀나)를 차례로 봅니다. 같은 모델의 프롬프트 v1 줄과 v2 줄을 비교해 보십시오.</p>
+  <h3>기대 결과</h3>
+  <ul class="ag-how">
+    <li><b>프롬프트 v1과 v2</b> 같은 맥북에서 v1을 v2로 바꾸자 다수결 정답이 작은 모델은 17건에서 20건으로, 큰 모델은 18건에서 20건으로 올랐습니다.</li>
+    <li><b>프롬프트와 모델 크기</b> 작은 모델은 예시 8개를 넣자 3건을 더 맞혔습니다. v1을 그대로 두고 파라미터가 6배쯤 많은 큰 모델로 바꾸면 1건을 더 맞혔으므로 여기서는 프롬프트를 고치는 쪽이 더 싸고 효과도 컸습니다.</li>
+    <li><b>검색 평가</b> 두 모델 모두 15건 전부 1위여서 이 정답 세트로는 두 모델의 차이가 걸린 시간에서만 보입니다.</li>
+    <li><b>정답 세트의 난이도</b> 정답 세트가 쉬우면 무엇을 바꿔도 점수가 같게 나오므로 실제 업무에서는 틀리기 쉬운 요청을 계속 모아 정답 세트에 넣습니다.</li>
+  </ul>
+  <details class="more" id="eval-more" hidden><summary>방금 고른 평가의 요청별 결과</summary><div class="tw"><table id="eval-rows"></table></div></details>
+</section>
+
+<section class="panel" id="s8">
+  <h2>8. 증류<span class="no">distillation — LLM 재랭킹이 고른 결과로 작은 모델을 학습</span></h2>
+  <p class="sec-desc">재랭킹은 LLM 호출 가운데 가장 느립니다. 그래서 LLM이 고른 결과를 정답 라벨로 삼아 LightGBM(결정 트리 여러 개로 표 모양 데이터를 학습하는 모델)을 학습하고 같은 선택을 훨씬 빨리 할 수 있는지 확인합니다. LightGBM은 글을 읽지 못하므로 검색 단계가 이미 계산해 둔 숫자 8개(순위, RRF 점수, 유사도 같은 값)만 봅니다. 학습 데이터는 연습용 요청 <span id="label-n">159</span>개를 2~4번에 그대로 돌려 미리 만들어 두었습니다(<code>scripts/make_labels.py</code>).</p>
+  <div class="ag-row">
+    <button class="btn" id="run-train" type="button">학습 실행</button>
+    <button class="btn" id="run-compare" type="button">지금 요청으로 LLM과 비교</button>
+  </div>
+  <p class="ag-result" id="train-sum"></p>
+  <div id="train-out"></div>
+  <div id="compare-out"></div>
+  <ul class="ag-how">
+    <li><b>학습 실행</b> 요청의 75%로 학습하고 나머지 25%로 평가합니다. 학습 데이터의 모양, 작은 모델의 선택이 LLM과 얼마나 같은지, 어떤 숫자를 많이 썼는지가 나옵니다.</li>
+    <li><b>지금 요청으로 LLM과 비교</b> 요청 입력 칸의 글로 후보 12개를 만든 뒤 LLM과 학습한 모델에 각각 고르게 합니다. 고른 것과 걸린 시간을 나란히 봅니다.</li>
+  </ul>
+  <h3>결과 읽는 법</h3>
+  <ul class="ag-how">
+    <li><b>1위를 LLM도 골랐음</b> 작은 모델이 첫 번째로 고른 세그먼트를 LLM도 골랐던 요청 수입니다. 바로 아래의 「검색 1위를 그대로 쓰면」이 학습 없이 얻는 값(기준선)이라 두 숫자의 차이가 학습으로 얻은 몫입니다.</li>
+    <li><b>선택이 전부 같음</b> LLM이 여러 개를 고른 요청에서 작은 모델이 고른 개수가 달라 이 숫자는 낮게 나옵니다.</li>
+    <li><b>걸린 시간</b> LLM은 1초 안팎, 작은 모델은 1ms 미만입니다.</li>
+    <li><b>정답 세트</b> 작은 모델은 LLM의 답을 따라 배웠으므로 LLM이 틀린 곳은 같이 틀릴 수 있습니다. 그래서 사람이 정답을 붙인 정답 세트로도 따로 확인합니다.</li>
+    <li><b>라벨에 섞인 답</b> 평가 요청 예시에서 LLM이 관련이 약한 세그먼트까지 고른 요청이 보이면 학습에 쓴 라벨에도 그런 답이 섞여 있다는 뜻입니다.</li>
+  </ul>
+</section>
+
+<section class="panel" id="s9">
+  <h2>9. 미세조정<span class="no">SFT와 DPO — 작은 LLM의 가중치를 직접 학습</span></h2>
+  <p class="sec-desc">1~8번은 LLM의 가중치를 한 번도 바꾸지 않았습니다. 프롬프트를 고쳐도 남는 실수를 줄이거나 큰 모델이 하던 일을 작고 빠른 모델로 옮기려면 가중치를 직접 학습해야 하므로, 여기서는 파라미터 6억 개짜리 작은 LLM(<code>Qwen3-0.6B</code>, 아래에서는 학생 모델)에 1번 판정을 가르치고 학습 전과 후의 답을 비교합니다. 모범 답은 선생 모델이 씁니다. 선생 모델은 7번 평가에서 20건을 모두 맞힌 조합(작은 모델 <code>qwen3.5:4b</code>와 프롬프트 v2)이고 연습 요청 296건에 대한 답을 미리 받아 두었습니다(<code>scripts/make_tune_data.py</code>). 큰 모델의 답으로 작은 모델을 가르친다는 점은 8번 증류와 같고 학생이 LightGBM에서 작은 LLM으로 바뀌었습니다.</p>
+  <h3>SFT와 DPO의 뜻</h3>
+  <div class="ag-two">
+    <div><h4>SFT (supervised fine-tuning) — 모범 답을 따라 쓰게 하는 학습</h4>
+      <p>요청과 모범 답을 한 쌍으로 주고 모범 답을 한 토큰씩 그대로 쓰게 합니다. 모범 답을 손으로 가려 놓고 다음 글자를 하나씩 맞혀 보는 연습과 같아서, 모델이 모범 답의 다음 토큰에 준 확률이 낮을수록 손실이 커지고 학습은 그 손실을 줄이는 쪽으로 가중치를 고칩니다. 이미 학습된 모델을 조금 더 학습하므로 fine-tuning(미세조정)이고 누군가 쓴 정답이 있으므로 supervised(지도 학습)입니다. 이 랩에서는 선생이 쓴 답 222건이 모범 답입니다.</p></div>
+    <div><h4>DPO (direct preference optimization) — 두 답 가운데 나은 쪽을 고르게 하는 학습</h4>
+      <p>같은 요청에 대한 답 2개와 어느 쪽이 나은지만 줍니다. 답안 2개를 나란히 놓고 나은 쪽에 표시만 해 주는 채점과 같아서, 모델이 나은 답(chosen)을 쓸 확률을 못한 답(rejected)을 쓸 확률보다 높이는 쪽으로 가중치를 고칩니다. 이전 방식인 RLHF(reinforcement learning from human feedback)는 선호 데이터로 점수를 매기는 모델을 따로 학습한 뒤 강화학습을 돌렸는데 DPO는 그 과정을 손실 하나로 줄여서 direct라는 이름이 붙었습니다. 이 랩에서는 SFT 모델이 쓴 틀린 답이 rejected이고 같은 요청에 선생이 쓴 답이 chosen입니다.</p></div>
+  </div>
+  <h3>SFT 예시 1건의 계산</h3>
+  <p>요청 「경기도 거주자 가운데 영어 회화 앱 찾는 사람」의 모범 답은 <code>{"verdict": "PARTIAL", "reason": "사용자의 거주 지역인 경기도는 이 서비스가 사용할 수 없는 조건입니다."}</code>이고 35토큰입니다. 모델은 입력과 답의 앞부분을 보고 다음에 올 토큰마다 확률을 내며, 모범 답의 토큰에 준 확률이 p이면 그 자리의 손실은 −ln p입니다.</p>
+  <div class="tw"><table>
+    <thead><tr><th>모범 답의 토큰</th><th>학습 전 모델이 준 확률</th><th>학습 전 모델의 1위 토큰</th><th>SFT 뒤 모델이 준 확률</th></tr></thead>
+    <tbody>
+      <tr><td><b>6번째</b> <code>PART</code></td><td>0.0037 (손실 5.60)</td><td><code>S</code>, 확률 0.9961. SUPPORTED의 첫 토큰</td><td>0.9998 (손실 0.00)</td></tr>
+      <tr><td><b>16번째</b> <code>거</code> (「거주」의 앞 토큰)</td><td>0.0188 (손실 3.97)</td><td><code>관심</code>, 확률 0.7426</td><td>0.9994 (손실 0.00)</td></tr>
+      <tr><td><b>29번째</b> <code>없는</code> (「사용할 수 없는」)</td><td>0.0517 (손실 2.96)</td><td><code>있는</code>, 확률 0.8521</td><td>0.9881 (손실 0.01)</td></tr>
+      <tr><td><b>35토큰 평균</b></td><td>손실 1.43</td><td></td><td>손실 0.06</td></tr>
+    </tbody>
+  </table></div>
+  <p class="ag-read"><b>표 읽는 법</b> 6번째 토큰은 판정이 정해지는 자리이고 PARTIAL은 <code>PART</code>, SUPPORTED는 <code>S</code>, UNSUPPORTED는 <code>UNS</code>로 시작합니다. 학습 전 모델은 이 자리에서 <code>PART</code>에 0.0037, <code>S</code>에 0.9961을 주었으므로 손실이 −ln 0.0037 = 5.60으로 큽니다. SFT 뒤에는 같은 자리의 확률이 0.9998이 되어 손실이 0에 가깝습니다. 35토큰의 손실을 평균한 값이 이 예시 1건의 손실이고 학습 전 1.43에서 SFT 뒤 0.06으로 내려갔습니다. SFT는 이런 예시 222건을 4건씩 묶어 평균 손실을 줄이는 쪽으로 LoRA 값을 168번 고칩니다.</p>
+  <h3>DPO 쌍 1개의 계산</h3>
+  <p>요청 「점심 메뉴 추천해 줘」의 정답은 UNSUPPORTED입니다. SFT 모델에게 이 요청의 답을 4번 쓰게 하자 <code>{"verdict": "SUPPORTED", …}</code>라는 틀린 답이 나왔고 이 답을 rejected로, 선생의 답을 chosen으로 묶어 쌍 1개를 만들었습니다. 로그 확률은 모델이 그 답을 첫 토큰부터 끝까지 그대로 쓸 확률의 로그이고 위 SFT 예시에서 토큰마다의 ln p를 모두 더한 값입니다. 위 예시의 모범 답은 로그 확률이 학습 전 −50.13, SFT 뒤 −1.96이고 0에 가까울수록 잘 나오는 답입니다.</p>
+  <div class="tw"><table>
+    <thead><tr><th>모델</th><th class="num">chosen의 로그 확률</th><th class="num">rejected의 로그 확률</th><th class="num">chosen − rejected</th></tr></thead>
+    <tbody>
+      <tr><td><b>SFT 모델</b> (기준 모델)</td><td class="num">−24.48</td><td class="num">−15.82</td><td class="num">−8.66</td></tr>
+      <tr><td><b>DPO 뒤</b></td><td class="num">−11.48</td><td class="num">−22.45</td><td class="num">+10.97</td></tr>
+    </tbody>
+  </table></div>
+  <p class="ag-read"><b>표 읽는 법</b> SFT 모델은 이 요청에서 rejected의 로그 확률이 8.66 더 높아 틀린 답을 더 잘 썼습니다. DPO 손실은 <code>−log σ(β × margin)</code>이고 margin은 지금 모델의 「chosen − rejected」에서 기준 모델의 「chosen − rejected」를 뺀 값입니다. 학습을 시작할 때는 두 모델이 같아 margin이 0이고 손실은 −log σ(0) = ln 2 = 0.693입니다. DPO 뒤에는 margin이 10.97 − (−8.66) = 19.63이고 β가 0.5이므로 손실은 −log σ(9.82) = 0.00005입니다. 손실을 줄이려면 chosen의 로그 확률을 올리거나 rejected의 로그 확률을 내려야 하므로 학습하는 동안 두 답의 순서가 뒤집혔습니다. 표의 값은 이 랩을 만들 때 돌린 실행에서 나왔고 원본 랩에서 DPO를 다시 실행하면 쌍과 숫자가 달라집니다.</p>
+  <h3>SFT 다음에 DPO를 하는 이유</h3>
+  <ul class="ag-how">
+    <li><b>SFT만 할 때 남는 답</b> SFT는 모범 답의 확률을 올릴 뿐이고 틀린 답을 지목해서 내리지는 않습니다. 그래서 SFT가 끝난 모델에게 학습 요청 222건의 답을 4번씩 쓰게 하자 888개 가운데 틀린 답이 요청 10개에서 나왔고 요청마다 2개까지 골라 쌍 13개를 만들었습니다.</li>
+    <li><b>DPO를 뒤에 두는 이유</b> 모델이 실제로 쓰는 틀린 답을 rejected로 써야 그 답이 줄어드는데 그런 답은 SFT 모델이 있어야 모을 수 있습니다. 쌍도 13개뿐이라 판정 기준 전체를 가르치기에는 부족하므로 기준은 SFT로 먼저 가르치고 DPO는 남은 틀린 답을 줄이는 데 썼습니다.</li>
+  </ul>
+  <details class="more"><summary>직접 풀어 보는 문제 2개</summary><div>
+    <p><b>문제 1.</b> 위 SFT 예시의 29번째 토큰 <code>없는</code>에 학습 전 모델은 0.0517, SFT 뒤 모델은 0.9881을 주었습니다. 두 모델에서 이 자리의 손실은 각각 얼마입니까?</p>
+    <p><b>풀이.</b> 손실은 −ln p이므로 학습 전은 −ln 0.0517 = 2.96, SFT 뒤는 −ln 0.9881 = 0.012입니다. 학습 전 모델은 이 자리에서 <code>있는</code>에 0.8521을 주어 「사용할 수 있는 조건」이라고 쓰려 했고 SFT 뒤에는 모범 답대로 <code>없는</code>을 씁니다.</p>
+    <p><b>문제 2.</b> 요청 「소득이 적은 사람 타겟으로 잡아 줘」의 쌍에서 SFT 모델은 chosen에 −24.67, rejected에 −30.44를 주었고 DPO 뒤 모델은 chosen에 −18.48, rejected에 −38.25를 주었습니다. β가 0.5일 때 DPO 뒤의 손실은 얼마입니까?</p>
+    <p><b>풀이.</b> 기준 모델의 「chosen − rejected」는 −24.67 − (−30.44) = 5.77이고 DPO 뒤는 −18.48 − (−38.25) = 19.77이므로 margin은 19.77 − 5.77 = 14.00입니다. 손실은 −log σ(0.5 × 14.00) = −log σ(7.00) = 0.0009입니다. 이 쌍에서는 SFT 모델도 chosen에 더 높은 확률을 주고 있었지만 rejected가 가끔 나왔고 DPO는 두 답의 차이를 5.77에서 19.77로 더 벌렸습니다.</p>
+  </div></details>
+  <h3>학습 방법 2가지</h3>
+  <div class="tw"><table>
+    <thead><tr><th>항목</th><th>SFT (supervised fine-tuning)</th><th>DPO (direct preference optimization)</th></tr></thead>
+    <tbody>
+      <tr><td><b>학습 데이터 1건</b></td><td>요청과 모범 답 1개</td><td>요청과 답 2개. 더 나은 답(chosen)과 못한 답(rejected)</td></tr>
+      <tr><td><b>학습 목표</b></td><td>모범 답의 다음 토큰을 맞힐 확률을 높임</td><td>chosen이 나올 확률을 rejected보다 높임</td></tr>
+      <tr><td><b>손실</b></td><td>모범 답의 다음 토큰을 맞히지 못한 정도 (cross-entropy)</td><td><code>−log σ(β × (chosen이 오른 정도 − rejected가 오른 정도))</code></td></tr>
+      <tr><td><b>이 랩의 데이터</b></td><td>선생이 연습 요청에 쓴 답</td><td>SFT 모델이 직접 쓴 틀린 답(rejected)과 같은 요청에 선생이 쓴 답(chosen)</td></tr>
+      <tr><td><b>시작 모델</b></td><td>받아 온 그대로의 학생 모델</td><td>SFT가 끝난 모델</td></tr>
+      <tr><td><b>알맞은 경우</b></td><td>모범 답을 직접 쓸 수 있는 일. 출력 형식, 판정 기준</td><td>모범 답은 쓰기 어려워도 두 답 가운데 나은 쪽은 고를 수 있는 일. 문구의 말투, 사람이 고른 선호</td></tr>
+    </tbody>
+  </table></div>
+  <p class="ag-read"><b>표 읽는 법</b> 위 설명을 항목별로 나란히 놓은 표입니다. DPO 손실의 「오른 정도」는 학습 중인 모델의 로그 확률에서 기준 모델(SFT가 끝난 모델)의 로그 확률을 뺀 값입니다. σ는 값을 0과 1 사이로 바꾸는 sigmoid 함수이고 β는 클수록 기준 모델에서 덜 멀어지게 하는 값입니다. 두 방법 모두 LoRA를 씁니다. LoRA는 학생 모델의 가중치 6억 개를 고정하고 어텐션의 가중치 행렬 4종(q, k, v, o)마다 작은 행렬 2개를 붙여 그 값만 학습하는 방법입니다.</p>
+  <div class="ag-row">
+    <button class="btn" id="tune-data" type="button">학습 데이터 보기</button>
+    <button class="btn" id="run-sft" type="button">SFT 실행</button>
+    <button class="btn" id="run-dpo" type="button">DPO 실행</button>
+    <button class="btn" id="run-tune-eval" type="button">세 모델 평가</button>
+    <button class="btn" id="run-tune-compare" type="button">지금 요청으로 비교</button>
+    <span class="ag-state" id="tune-state"></span>
+  </div>
+  <p class="ag-result" id="tune-sum"></p>
+  <div id="tune-compare-out"></div>
+  <div id="tune-data-out"></div>
+  <div id="tune-sft-out"></div>
+  <div id="tune-dpo-out"></div>
+  <div id="tune-eval-out"></div>
+  <h3>버튼 5개</h3>
+  <ul class="ag-how">
+    <li><b>학습 데이터 보기</b> SFT 예시 1건이 모델에 들어가는 글자열 그대로 나옵니다. <code>&lt;|im_start|&gt;</code>와 <code>&lt;|im_end|&gt;</code>는 역할(system, user, assistant)의 시작과 끝을 알리는 특수 토큰이고 입력 끝의 빈 <code>&lt;think&gt;</code> 구간은 생각 과정을 쓰지 않고 바로 답하게 하는 이 모델의 설정입니다. 왼쪽 칸이 입력이고 오른쪽 칸의 모범 답 토큰만 손실에 들어갑니다.</li>
+    <li><b>SFT 실행</b> 원본 랩에서는 약 2분 걸립니다. 이 페이지에서는 그때 저장한 손실 값으로 그래프를 다시 그리고 학습한 값의 개수와 그때 걸린 시간을 보여 줍니다.</li>
+    <li><b>DPO 실행</b> 원본 랩에서는 약 4분 걸리고 그 대부분은 틀린 답을 모으는 시간입니다. 먼저 SFT 모델에게 학습 요청 222건마다 답을 4번씩 쓰게 해 틀린 답을 모으고 그 답을 선생의 답과 쌍으로 만들어 학습합니다. 「SFT 실행」을 먼저 눌러야 결과가 나옵니다.</li>
+    <li><b>세 모델 평가</b> 원본 랩에서는 약 2분 걸립니다. 학습 전, SFT 뒤, DPO 뒤 모델에 정답 세트 20건과 연습 요청 60건을 물어 맞은 수를 비교합니다. 이 페이지에서는 「SFT 실행」과 「DPO 실행」을 누른 모델까지만 표에 나옵니다.</li>
+    <li><b>지금 요청으로 비교</b> 요청 입력 칸의 글을 세 모델에 넣고 답을 나란히 봅니다. 요청 입력의 예시 버튼으로 글을 바꿔 가며 눌러 보십시오.</li>
+  </ul>
+  <p class="ag-note">SFT 학습 중에는 미세조정 서버가 메모리를 8~9GB 씁니다. 큰 모델이 떠 있으면 학습을 시작할 때 메모리에서 내립니다.</p>
+  <h3>기대 결과</h3>
+  <ul class="ag-how" id="tune-expect">
+    <li><b>학습 전</b> 학생 모델은 정답 세트 20건에 모두 SUPPORTED라고 답해 정답이 SUPPORTED인 10건만 맞힙니다. JSON 형식은 프롬프트만으로도 답 80개 가운데 71개가 검사를 통과하지만 판정 기준은 따르지 못합니다.</li>
+    <li><b>SFT 뒤</b> 정답 세트 18 / 20, 연습 요청 57 / 60이고 형식 검사는 80개 모두 통과합니다. 모범 답 222건을 3번 반복해 학습한 결과입니다. 틀린 2건은 「달리기를 막 시작해서 신발을 알아보는 사람」(UNSUPPORTED라고 답함)과 「아기가 태어나서 용품을 준비하는 부모」(PARTIAL이라고 답함)입니다.</li>
+    <li><b>DPO 뒤</b> 정답 세트와 연습 요청의 정답 수는 SFT 뒤와 같습니다(18 / 20, 57 / 60). 달라진 칸은 「확률대로 뽑은 답」으로 120개 가운데 맞은 답이 110개에서 115개로 늘었습니다. DPO는 SFT 모델이 가끔 쓰던 틀린 답 13개의 로그 확률을 평균 −31.66에서 −44.82로 내렸으므로 확률이 가장 높은 답은 그대로 두고 가끔 나오던 틀린 답을 줄인 것으로 보입니다. 설정을 고를 때 돌린 다른 실행에서도 112개에서 116개로 늘었습니다.</li>
+    <li><b>선생과의 차이</b> 선생(<code>qwen3.5:4b</code>와 프롬프트 v2)은 정답 세트 20건을 모두 맞혔고 학생은 18건입니다. 학생은 파라미터가 6.0억 개로 선생(45억 개)보다 작고 예시 8개가 든 v2 대신 기준만 적은 v1 프롬프트를 받습니다.</li>
+    <li><b>속도</b> 이 랩에서는 학생 모델이 선생보다 빠르지 않았습니다. 「지금 요청으로 비교」에서 요청 하나에 0.5~1.0초가 걸려 선생의 호출당 평균 630ms와 비슷했고 16건씩 한꺼번에 넣어야 한 건당 194~225ms였습니다. 학생은 PyTorch에서 32비트 실수 그대로 돌고 선생은 Ollama에서 돈다는 차이가 있습니다.</li>
+    <li><b>DPO 설정</b> β 0.5와 학습률 2e-5는 5가지 조합을 돌려 연습 요청 60건의 점수로 골랐습니다. 학습률을 5e-5로 올린 2가지 조합에서는 정답 세트가 18건에서 13건, 14건으로 떨어졌습니다. 선호 쌍이 10여 개뿐이라 가중치를 크게 고치면 SFT에서 배운 판정까지 틀립니다.</li>
+    <li><b>실행마다의 차이</b> 학습 결과는 실행마다 조금 다릅니다. 같은 설정으로 한 번 더 돌렸을 때 SFT 뒤 연습 요청은 58 / 60, 선호 쌍은 11개였습니다.</li>
+  </ul>
+  <details class="more"><summary>손실 계산 코드 (app/tune.py에서 요점만 줄인 것)</summary><div><pre class="ag-code"># SFT — 모범 답 토큰의 로그 확률을 올린다
+logp, count = _logp(model, ids, mask, labels)     # 예시마다 모범 답 토큰들의 로그 확률 합과 토큰 수
+loss = -(logp.sum() / count.sum())                # 토큰 하나당 cross-entropy. 모범 답을 그대로 쓸수록 0에 가깝다
+loss.backward()                                   # LoRA 행렬에 대한 기울기를 계산한다
+optimizer.step()                                  # LoRA 행렬만 고친다. 원래 가중치 6억 개는 그대로다
+
+# DPO — chosen과 rejected의 차이를 기준 모델보다 벌린다
+chosen, _ = _logp(model, *chosen_batch)           # log p(chosen | 요청), 학습 중인 모델
+rejected, _ = _logp(model, *rejected_batch)       # log p(rejected | 요청), 학습 중인 모델
+margin = (chosen - rejected) - (ref_chosen - ref_rejected)   # ref는 기준 모델(SFT가 끝난 모델)이 같은 쌍에 준 값
+loss = -F.logsigmoid(beta * margin).mean()        # 학습을 시작할 때 margin은 0이고 손실은 ln 2 = 0.693이다
+loss.backward(); optimizer.step()                 # margin이 커질수록 손실이 0에 가까워진다</pre></div></details>
+</section>
+
+<section class="panel ag-foot" id="servers">
+  <h2>서버 5개<span class="no">원본 랩에서 함께 도는 프로그램과 포트</span></h2>
+  <div class="tw"><table>
+    <thead><tr><th>서버</th><th>포트</th><th>코드</th><th>하는 일</th></tr></thead>
+    <tbody>
+      <tr><td><b>랩 API와 화면</b></td><td><code>8500</code></td><td><code>app/</code></td><td>1~4번, 7~9번의 로직과 원본 랩의 화면</td></tr>
+      <tr><td><b>MCP 서버</b></td><td><code>8501</code>, 경로 <code>/mcp</code></td><td><code>mcp_server/server.py</code></td><td>랩 API를 도구 3개로 감싼 어댑터</td></tr>
+      <tr><td><b>A2A 서버</b></td><td><code>8502</code></td><td><code>a2a_server/server.py</code></td><td>오디언스 만들기 에이전트</td></tr>
+      <tr><td><b>미세조정 서버</b></td><td><code>8503</code></td><td><code>app/tune_server.py</code></td><td>9번의 학습, 평가, 비교. PyTorch로 학생 모델 실행</td></tr>
+      <tr><td><b>Ollama</b></td><td><code>11434</code></td><td>따로 설치한 프로그램</td><td>생성 모델 2개와 임베딩 모델 실행</td></tr>
+    </tbody>
+  </table></div>
+</section>
+
+  </main>
+
+  <footer>
+    <div class="footer-content">
+      <p class="footer-text">&copy; 2026 Ad Tech Blog. 한국어로 읽는 애드테크 기술 블로그.</p>
+    </div>
+  </footer>
+
+  <script src="js/main.js"></script>
+  <script src="js/lab-rec-agent.js"></script>
+  <script src="js/lab-sim-agent.js"></script>
+  <script src="js/lab-backend.js"></script>
+  <script src="js/lab-guide-data.js"></script>
+  <script src="js/lab-shell.js"></script>
+  <script src="js/lab-agent-ui.js"></script>
+</body>
+
+</html>

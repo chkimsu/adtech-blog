@@ -29,6 +29,8 @@
     index: '개요', conditions: '캠페인 조건', segments: '세그먼트', pool: '후보풀',
     predict: 'pCTR과 pCVR', auction: '경매', unified: '통합 모델과 지면별 모델',
   };
+  // 에이전트 랩은 페이지가 하나다. 단계 9개가 그 페이지의 절이다
+  TITLES.agent = { index: 'LLM, MCP, A2A' };
   // 준비된 페이지의 출처(sim, rec, 아직 출처가 없으면 null). 이 표에 없는 페이지는 준비 중이다. 랩이 준비 중(ready: false)이어도 이 표에 있는 페이지는 열린다
   const READY = {};
   READY.pipeline = { easy: 'sim', index: 'sim', trace: 'sim', experiments: 'sim', inspect: 'sim', console: 'sim', latency: 'rec', monitor: 'rec', glossary: null, redis: null, bypass: null, concepts: null, depth: null, logs: null, interview: null, platform: null, 'system-design': null,
@@ -36,6 +38,8 @@
   READY.search = { index: 'rec', anatomy: 'rec', console: 'rec', swap: 'rec', retrieval: 'rec', experiments: 'rec', concepts: null, glossary: null, interview: null };
   // 타겟팅과 예측 랩은 읽는 페이지만 있어 기록 파일도 가상 랩도 없다. 준비된 페이지는 출처를 null 로 적는다
   READY.targeting = { index: null, conditions: null, segments: null, pool: null, predict: null, auction: null, unified: null };
+  // 에이전트 랩의 단추는 모두 원본 랩에서 기록한 응답을 재생한다
+  READY.agent = { index: 'rec' };
   // 준비된 페이지에서 아직 쓸 수 없는 조작부의 선택자다. 가상 랩이 아직 답하지 않는 경로를 부르거나
   // 누른 값을 엔진이 쓰지 않는 조작부이고, 틀이 그 조작부를 끈다. 그 경로가 준비되면 여기서 뺀다.
   // 랩마다 { 랩: { 페이지 id: [선택자, …] } } 꼴이다
@@ -394,6 +398,93 @@
       pages: pagesOf('targeting'),
       rounds: [],
     },
+    {
+      id: 'agent', title: '에이전트 랩', short: '에이전트', ready: true,
+      groups: [
+        ['단계 9개', ['index']],
+      ],
+      pages: pagesOf('agent'),
+      rounds: [
+        {
+          n: 1, title: '요청 하나의 흐름', ready: true,
+          say: '요청 한 줄이 판정, 키워드 생성, 검색, 재랭킹을 거쳐 세그먼트가 되는 순서와 LLM이 불리는 3곳을 말합니다',
+          steps: [
+            { id: '1a', page: 'index', href: 'lab-agent-index.html#ask', short: '1~4번 한 번에 실행',
+              do: '「요청 입력」에서 예시 「캠핑 요리를 즐기는 사람」을 고르고 「1~4번 한 번에 실행」을 누릅니다',
+              see: '1번 판정이 SUPPORTED로 나오고 2번에서 키워드 6개, 3번에서 후보 12개가 나온 뒤 4번에서 「캠핑 조리도구 구매 관심」과 「밀키트와 간편식 관심」 2개가 남습니다' },
+            { id: '1b', page: 'index', href: 'lab-agent-index.html#s1', short: '출력 형식 3가지',
+              do: '1번의 출력 형식을 「형식 지정 없음」과 「tool calling」으로 바꿔 가며 「LLM 호출」을 누릅니다',
+              see: '형식 지정 없음에서는 긴 글이 나와 「읽지 못함」이 되고, tool calling에서는 글 대신 tool_calls가 오며 입력 토큰이 219에서 483으로 늘어납니다' },
+            { id: '1c', page: 'index', href: 'lab-agent-index.html#s1', short: '프롬프트 v1과 v2',
+              do: '출력 형식을 「프롬프트로 JSON 요청」으로 되돌리고 예시를 「차에서 자는 차박 여행을 준비하는 사람」으로 바꾼 뒤 프롬프트 v1과 v2로 한 번씩 「LLM 호출」을 누릅니다',
+              see: 'v1에서는 UNSUPPORTED가 나오고 예시 8개가 든 v2에서는 SUPPORTED가 나옵니다' },
+            { id: '1d', page: 'index', href: 'lab-agent-index.html#s2', short: '검사에 걸린 답',
+              do: '예시를 「캠핑 요리를 즐기는 사람」으로 되돌리고 2번의 「LLM 호출」을 누릅니다',
+              see: '시도가 2번 나옵니다. 첫 답에 한자가 섞여 검사에 걸렸고 시도 2의 입력 칸 아래쪽에 그 답과 틀린 이유가 붙어 있습니다' },
+            { id: '1e', page: 'index', href: 'lab-agent-index.html#s3', short: '두 검색을 합친 순위',
+              do: '3번의 「검색 실행」을 누르고 「키워드마다 두 검색이 찾은 상위 3개」를 펼칩니다',
+              see: '후보 12개가 RRF 점수 순서로 나오고 키워드마다 임베딩 검색과 BM25가 찾은 세그먼트가 따로 보입니다' },
+            { id: '1f', page: 'index', href: 'lab-agent-index.html#s4', short: '재랭킹이 남긴 것',
+              do: '4번의 「LLM 호출」을 누릅니다',
+              see: '후보 12개 가운데 2개가 이유와 함께 남고 입력 칸에는 후보 12개의 이름과 설명이 모두 들어 있습니다' },
+            { id: '1g', page: 'index', href: 'lab-agent-index.html#ask', short: '처리할 수 없는 요청',
+              do: '예시를 「전환율이 높을 것 같은 유저를 찾아 줘」로 바꾸고 「1~4번 한 번에 실행」을 누릅니다',
+              see: '1번에서 UNSUPPORTED로 끝나고 2~4번은 실행되지 않습니다' },
+          ],
+        },
+        {
+          n: 2, title: 'MCP와 A2A', ready: true,
+          say: 'MCP가 도구 목록을 주고받는 방식과 A2A가 오래 걸리는 일을 맡기는 방식을 요청 이름과 함께 말합니다',
+          steps: [
+            { id: '2a', page: 'index', href: 'lab-agent-index.html#s5', short: '도구 목록 받기',
+              do: '5번의 「tools/list」를 누릅니다',
+              see: '도구 3개(find_segments, list_segments, get_segment)의 이름, 설명, 입력 스키마가 옵니다' },
+            { id: '2b', page: 'index', href: 'lab-agent-index.html#s5', short: '도구 실행',
+              do: '「tools/call find_segments」를 누릅니다',
+              see: '1~4번이 서버 안에서 실행된 결과가 content 안에 글로 담겨 옵니다' },
+            { id: '2c', page: 'index', href: 'lab-agent-index.html#s5', short: 'LLM이 고른 도구',
+              do: '질문을 3가지로 바꿔 가며 「LLM에게 도구를 주고 질문」을 누릅니다',
+              see: '질문에 따라 LLM이 find_segments, get_segment, list_segments를 하나씩 고릅니다' },
+            { id: '2d', page: 'index', href: 'lab-agent-index.html#s6', short: 'agent card',
+              do: '6번의 「agent card 받기」를 누릅니다',
+              see: '에이전트의 이름, 할 수 있는 일(skills), 요청을 보낼 url이 적힌 JSON 한 장이 옵니다' },
+            { id: '2e', page: 'index', href: 'lab-agent-index.html#s6', short: '작업 맡기기와 상태 조회',
+              do: '「SendMessage」를 누른 뒤 바로 「GetTask」를 누르고 10초쯤 뒤에 「GetTask」를 한 번 더 누릅니다',
+              see: '작업 상태가 SUBMITTED, WORKING, COMPLETED 순서로 바뀌고 마지막 응답의 artifacts에 찾은 유저 수와 유저 ID 10개가 있습니다' },
+          ],
+        },
+        {
+          n: 3, title: '평가, 증류, 미세조정', ready: true,
+          say: '프롬프트와 모델을 정답 세트로 비교하는 방법, LLM의 답으로 작은 모델을 학습하는 증류, 작은 LLM의 가중치를 고치는 SFT와 DPO를 숫자와 함께 말합니다',
+          steps: [
+            { id: '3a', page: 'index', href: 'lab-agent-index.html#s7', short: '비교표 읽기',
+              do: '7번의 비교표에서 작은 모델의 v1 줄과 v2 줄, 큰 모델의 v1 줄을 읽습니다',
+              see: '다수결 정답이 작은 모델은 v1에서 17 / 20, v2에서 20 / 20이고 큰 모델은 v1에서 18 / 20입니다' },
+            { id: '3b', page: 'index', href: 'lab-agent-index.html#s7', short: '요청별 결과',
+              do: '평가 「판정」, 작은 모델, 프롬프트 v1을 고르고 「평가 결과 보기」를 누른 뒤 요청별 결과를 펼칩니다',
+              see: '틀린 3건과 3번의 답이 서로 달랐던 요청 2건이 표에서 보입니다' },
+            { id: '3c', page: 'index', href: 'lab-agent-index.html#s8', short: '증류 학습',
+              do: '8번의 「학습 실행」을 누릅니다',
+              see: 'AUC 0.877, 「1위를 LLM도 골랐음」 35 / 40(검색 1위를 그대로 쓰면 24 / 40), 요청 하나에 걸린 시간 0.3ms가 나옵니다' },
+            { id: '3d', page: 'index', href: 'lab-agent-index.html#s8', short: 'LLM과 나란히 비교',
+              do: '「지금 요청으로 LLM과 비교」를 누릅니다',
+              see: '같은 후보 12개에서 LLM과 LightGBM이 고른 세그먼트와 걸린 시간이 나란히 나옵니다' },
+            { id: '3e', page: 'index', href: 'lab-agent-index.html#s9', short: '학습 데이터',
+              do: '9번의 「학습 데이터 보기」를 누릅니다',
+              see: '연습 요청 296건 가운데 222건이 SFT 학습에 쓰이고 예시 1건의 입력과 모범 답이 글자열 그대로 나옵니다' },
+            { id: '3f', page: 'index', href: 'lab-agent-index.html#s9', short: 'SFT',
+              do: '「SFT 실행」을 누른 뒤 「세 모델 평가」를 누릅니다',
+              see: '손실이 1.47에서 0.25로 내려가고 정답 세트가 학습 전 10 / 20에서 SFT 뒤 18 / 20이 됩니다' },
+            { id: '3g', page: 'index', href: 'lab-agent-index.html#s9', short: 'DPO',
+              do: '「DPO 실행」을 누른 뒤 「세 모델 평가」를 다시 누릅니다',
+              see: '선호 쌍 13개가 나오고 「확률대로 뽑은 답」이 110 / 120에서 115 / 120으로 늘어납니다' },
+            { id: '3h', page: 'index', href: 'lab-agent-index.html#s9', short: '세 모델의 답',
+              do: '예시를 「30대 남성 중에서 골프를 시작하려는 사람」으로 바꾸고 「지금 요청으로 비교」를 누릅니다',
+              see: '학습 전 모델은 SUPPORTED라고 답하고 SFT 뒤와 DPO 뒤 모델은 PARTIAL이라고 답합니다' },
+          ],
+        },
+      ],
+    },
   ];
 
   // 실험 20개. 번호순이고 rec 는 랩에서 기록해 둔 응답을 재생하는 것이다.
@@ -424,7 +515,7 @@
   // 코어와 배포(deploy)는 Gunicorn 부하 측정 단추 둘이 모두 둘째 기록 파일의 답이다.
   // Flink(flink)는 클러스터, 작업, 체크포인트, 컨슈머 그룹, 세이브포인트를 둘째 기록 파일이 답하고 보낸 데이터의 결과는 Flink 가상 모델이 답한다
   const recPages = { pipeline: ['experiments', 'console', 'latency', 'monitor', 'flink', 'batch', 'features', 'training', 'two-tower', 'serving', 'contract', 'deploy'],
-    search: ['index', 'anatomy', 'console', 'swap', 'retrieval', 'experiments'] };
+    search: ['index', 'anatomy', 'console', 'swap', 'retrieval', 'experiments'], agent: ['index'] };
   // recPages 의 페이지마다 맨 위 줄이 LabRec.parts 의 몇째 기록 파일 값(기록한 날과 그때 쌓여 있던 양)을 쓰는지. 적지 않은 페이지는 0(첫 파일)이다
   const recPart = { pipeline: { flink: 1, batch: 1, features: 1, training: 1, 'two-tower': 1, serving: 1, contract: 1, deploy: 1 } };
   // 단추를 기록한 순서가 화면에 드러나는 페이지, 곧 기록 재생에 장면이 있는 페이지의 키다. 틀이 이 페이지의 맨 위 줄 바로 다음에 notices.recOrder 줄을 그린다.
@@ -456,6 +547,7 @@
     notListed: '가상 랩은 목록에 있는 예시 요청만 답합니다. 목록에서 다시 고릅니다.',
     recPageLab: {
       search: '이 페이지의 상태 값과 측정값은 {date}에 원본 랩에서 기록했습니다. 기록을 시작할 때 읽기 인덱스에는 문서 {docs}건이 들어 있었습니다.',
+      agent: '이 페이지의 응답은 {date}에 원본 랩에서 기록했습니다. 예시 요청 {queries}개를 작은 모델로 보낸 결과이고 그때 랩에는 세그먼트 {segments}개와 정답 {golden}건이 있었습니다. 7번 평가와 9번 미세조정은 그 전에 원본 랩에서 실행해 저장해 둔 결과입니다.',
     },
     originOnly: '원본 랩에서만',
     recOrder: '이 페이지의 단추는 원본 랩에서 순서대로 한 번씩 눌러 기록한 것이라 순서를 건너뛰어 누르면 앞 단추의 결과가 이미 든 화면이 나옵니다.',
